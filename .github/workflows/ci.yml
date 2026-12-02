@@ -58,6 +58,31 @@ jobs:
           cache-on-failure: true
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
+  # `cfg(windows)` code is invisible to the Linux job above, so lint the
+  # crates the Windows unit tests build on a Windows runner too.
+  clippy-windows:
+    name: Clippy (windows)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Rust toolchain
+        run: rustup show
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: "v2"
+          shared-key: "clippy-${{ runner.os }}"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+      - run: >-
+          cargo clippy --locked --all-targets --all-features --workspace
+          --exclude vouch-server --exclude vouch-agent --exclude vouch-tests
+          -- -D warnings
+
   test:
     name: Unit Tests (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}

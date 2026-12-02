@@ -22,7 +22,7 @@ pub(crate) async fn get(cache_key: &str) -> Option<serde_json::Value> {
     #[cfg(not(unix))]
     {
         let _ = cache_key;
-        return None;
+        None
     }
 
     #[cfg(unix)]
