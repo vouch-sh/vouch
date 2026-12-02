@@ -84,6 +84,7 @@ windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Networking_WindowsWebServices",
     "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
 ] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

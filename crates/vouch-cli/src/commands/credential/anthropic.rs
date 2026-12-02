@@ -45,8 +45,11 @@ pub(crate) async fn get_token(server: &ServerUrl) -> Result<SecretString> {
     let audience = fed.audience.clone();
 
     let agent = super::aws::detect_agent_source();
-    let cache_key =
-        super::wif::build_cache_key("anthropic", &fed.federation_rule_id, agent.as_deref());
+    let cache_key = super::wif::build_cache_key(
+        "anthropic",
+        &fed.federation_rule_id,
+        agent.as_ref().map(|a| a.name.as_str()),
+    );
     let server = server.clone();
 
     let data = super::cache::get_or_fetch(&cache_key, "Anthropic token", || async move {

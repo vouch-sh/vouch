@@ -7,6 +7,7 @@
 #![warn(clippy::disallowed_methods)]
 
 pub mod aaguid;
+pub mod agent;
 pub(crate) mod api;
 pub mod aws;
 pub mod dns;

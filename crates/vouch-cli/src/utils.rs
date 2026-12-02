@@ -180,14 +180,13 @@ pub(crate) fn create_symlink_with_fallback(
 
         crate::tr_println!("utils-created-file", path = bat_path.display().to_string());
 
-        if let Some(parent) = bat_path.parent() {
-            if let Ok(path_var) = std::env::var("PATH")
-                && !std::env::split_paths(&path_var).any(|p| p == parent)
-            {
-                println!();
-                crate::tr_println!("utils-path-note", path = parent.display().to_string());
-                crate::tr_println!("utils-path-windows-hint");
-            }
+        if let Some(parent) = bat_path.parent()
+            && let Ok(path_var) = std::env::var("PATH")
+            && !std::env::split_paths(&path_var).any(|p| p == parent)
+        {
+            println!();
+            crate::tr_println!("utils-path-note", path = parent.display().to_string());
+            crate::tr_println!("utils-path-windows-hint");
         }
     }
 

@@ -27,6 +27,7 @@ use crate::integrations::aws::sigv4::{
     PresignedUrlParams, build_presigned_url, validate_sigv4_input,
 };
 use crate::server_url::ServerUrl;
+use vouch_common::agent::AgentAttribution;
 use vouch_common::aws::Partition;
 
 /// RDS auth tokens are valid for 15 minutes (900 seconds).
@@ -79,13 +80,14 @@ pub(crate) async fn fetch_rds_token(
     // cached entry, which would otherwise hand the agent credentials minted
     // without ReadOnlyAccess / `vouch:AccessType=ai` tags (issue #426).
     let agent = detect_agent_source();
+    let agent_key = agent.as_ref().map(AgentAttribution::cache_discriminator);
     let key = cache_key(
         hostname,
         port,
         username,
         region_name,
         role_arn,
-        agent.as_deref(),
+        agent_key.as_deref(),
     );
     let data = cache::get_or_fetch(&key, "RDS token", || async {
         let token = generate_rds_token(
@@ -95,7 +97,7 @@ pub(crate) async fn fetch_rds_token(
             username,
             region_name,
             resolved.target(),
-            agent.as_deref(),
+            agent.as_ref(),
         )
         .await?;
         let expires_at = rds_cache_expiry()?;
@@ -119,7 +121,7 @@ async fn generate_rds_token(
     username: &str,
     region: &str,
     role: aws::RoleTarget<'_>,
-    agent_source: Option<&str>,
+    agent_source: Option<&AgentAttribution>,
 ) -> Result<String> {
     let result = exchange_for_sts_credentials(StsRequest {
         server,

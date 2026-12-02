@@ -144,7 +144,7 @@ async fn get_idc_console_creds(server: &ServerUrl, args: &ConsoleArgs) -> Result
         idc,
         account_id,
         permission_set,
-        detect_agent_source().as_deref(),
+        detect_agent_source().as_ref(),
     )
     .await
     .with_context(|| tr!("aws-console-err-aws-credentials"))?;
@@ -196,7 +196,11 @@ async fn get_sts_console_creds(server: &ServerUrl, args: ConsoleArgs) -> Result<
 
     let agent_source = detect_agent_source();
     if let Some(m) = management_role.as_deref()
-        && let Some(idc) = account_access_identity_center(&vouch_config, m, agent_source.as_deref())
+        && let Some(idc) = account_access_identity_center(
+            &vouch_config,
+            m,
+            agent_source.as_ref().map(|a| a.name.as_str()),
+        )
     {
         let http_client = credential_client(&format!("vouch-cli/{}", env!("CARGO_PKG_VERSION")))
             .context(tr!("err-failed-create-http-client"))?;
@@ -218,7 +222,7 @@ async fn get_sts_console_creds(server: &ServerUrl, args: ConsoleArgs) -> Result<
         role,
         region: &region,
         management_role: management_role.as_deref(),
-        agent_source: agent_source.as_deref(),
+        agent_source: agent_source.as_ref(),
     })
     .await
     .with_context(|| tr!("aws-console-err-aws-credentials"))?;

@@ -93,12 +93,12 @@ fn detect_screen_lock(posture: &mut DevicePosture) {
          'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System' \
          -ErrorAction SilentlyContinue).InactivityTimeoutSecs",
     );
-    if let Some(ref val) = gp_output {
-        if let Ok(secs) = val.trim().parse::<u64>() {
-            posture.screen_lock_enabled = Some(secs > 0);
-            posture.screen_lock_idle_timeout_secs = Some(secs);
-            return;
-        }
+    if let Some(ref val) = gp_output
+        && let Ok(secs) = val.trim().parse::<u64>()
+    {
+        posture.screen_lock_enabled = Some(secs > 0);
+        posture.screen_lock_idle_timeout_secs = Some(secs);
+        return;
     }
 
     // Legacy: screensaver-based lock

@@ -276,16 +276,17 @@ impl FidoDevice for YubiKey {
         let mut cancel_id = new_cancellation_id()?;
         let _cancel_slot = CancellationSlot::install(cancel_id);
 
-        let mut options = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS::default();
-        options.dwVersion = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_CURRENT_VERSION;
-        options.dwTimeoutMilliseconds = self.timeout_ms;
-        options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
-        options.bRequireResidentKey = TRUE;
-        options.dwUserVerificationRequirement = WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED;
-        options.dwAttestationConveyancePreference =
-            WEBAUTHN_ATTESTATION_CONVEYANCE_PREFERENCE_DIRECT;
-        options.pExcludeCredentialList = exclude_list_ptr;
-        options.pCancellationId = &mut cancel_id;
+        let options = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS {
+            dwVersion: WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_CURRENT_VERSION,
+            dwTimeoutMilliseconds: self.timeout_ms,
+            dwAuthenticatorAttachment: WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM,
+            bRequireResidentKey: TRUE,
+            dwUserVerificationRequirement: WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED,
+            dwAttestationConveyancePreference: WEBAUTHN_ATTESTATION_CONVEYANCE_PREFERENCE_DIRECT,
+            pExcludeCredentialList: exclude_list_ptr,
+            pCancellationId: &mut cancel_id,
+            ..Default::default()
+        };
 
         let hwnd = parent_hwnd();
 
@@ -365,14 +366,16 @@ impl FidoDevice for YubiKey {
         let mut cancel_id = new_cancellation_id()?;
         let _cancel_slot = CancellationSlot::install(cancel_id);
 
-        let mut options = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS::default();
-        options.dwVersion = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS_CURRENT_VERSION;
-        options.dwTimeoutMilliseconds = self.timeout_ms;
-        options.dwAuthenticatorAttachment = WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM;
-        options.dwUserVerificationRequirement = WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED;
-        options.pCancellationId = &mut cancel_id;
         // CredentialList intentionally left empty (default) — discoverable
         // credentials only.
+        let options = WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS {
+            dwVersion: WEBAUTHN_AUTHENTICATOR_GET_ASSERTION_OPTIONS_CURRENT_VERSION,
+            dwTimeoutMilliseconds: self.timeout_ms,
+            dwAuthenticatorAttachment: WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM,
+            dwUserVerificationRequirement: WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED,
+            pCancellationId: &mut cancel_id,
+            ..Default::default()
+        };
 
         let hwnd = parent_hwnd();
 

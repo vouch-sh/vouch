@@ -203,10 +203,6 @@ impl AuthorizeResponseTarget {
     /// Used for Direct, PAR, and pending_auth flows.
     /// `oauth_state` is the request's `state` parameter, which RFC 6749
     /// Section 4.1.2.1 requires on the error response this may produce.
-    #[expect(
-        clippy::result_large_err,
-        reason = "Err is an HTTP Response; size is acceptable in error path"
-    )]
     async fn resolve(
         state: &Arc<AppState>,
         client_id: &str,
@@ -225,10 +221,6 @@ impl AuthorizeResponseTarget {
     /// Section 4.1.2.1): an unusable requested mode goes back in the default
     /// `query` encoding, and an unregistered response type in the request's
     /// mode.
-    #[expect(
-        clippy::result_large_err,
-        reason = "Err is an HTTP Response; size is acceptable in error path"
-    )]
     async fn finish(
         state: &Arc<AppState>,
         client: OAuthClient,
@@ -284,10 +276,6 @@ impl AuthorizeResponseTarget {
     /// Used for JAR and request_uri_fetch flows, where the client must be
     /// loaded before JWT verification. The client has already been through
     /// `lookup_and_check_active`.
-    #[expect(
-        clippy::result_large_err,
-        reason = "Err is an HTTP Response; size is acceptable in error path"
-    )]
     async fn from_validated_client(
         state: &Arc<AppState>,
         client: OAuthClient,
@@ -357,10 +345,6 @@ enum AuthFlowKind {
 ///
 /// All errors redirect to the validated `resolved.redirect_uri`. Returns `Ok(())`
 /// if all checks pass, or `Err(Response)` on the first failure.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn run_security_pipeline(
     state: &Arc<AppState>,
     validated: &ValidatedAuthRequest,
@@ -849,10 +833,6 @@ async fn handle_jar_request(
 ///
 /// The fallback-redirect path validates `fallback_redirect_uri` against the client's
 /// registered URIs before issuing any 302 (RFC 9126 §7.2, RFC 6749 §4.1.2.1).
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn lookup_par(
     state: &Arc<AppState>,
     ctx: ParRequestContext<'_>,
@@ -1087,10 +1067,6 @@ async fn handle_request_uri_fetch(
 ///
 /// Returns `Ok((AuthorizeResponseTarget, AuthorizeRequestParams))` on success,
 /// or `Err(Response)` (always an error page) on failure.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn fetch_and_resolve_request_uri(
     state: &Arc<AppState>,
     request_uri: &str,
@@ -1562,10 +1538,6 @@ async fn complete_pending_auth(
 /// Look up a client by client_id and verify it is active.
 ///
 /// Returns `Err(Response)` with an error page on any failure.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn lookup_and_check_active(
     state: &Arc<AppState>,
     client_id: &str,
@@ -1602,10 +1574,6 @@ async fn lookup_and_check_active(
 /// Resolve the redirect_uri from the request parameter or the client's single registered URI.
 ///
 /// Returns `Err(Response)` with an error page when the URI cannot be determined.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 fn resolve_redirect_uri(
     redirect_uri_param: Option<&str>,
     client: &OAuthClient,
@@ -1883,10 +1851,6 @@ async fn authorize_authenticated_user(
 /// was missing from the pending path: for the same client, `resource`, and
 /// user, the answer must not depend on whether the session needed
 /// (re-)authentication.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn validate_code_request_constraints(
     state: &Arc<AppState>,
     client: &OAuthClient,

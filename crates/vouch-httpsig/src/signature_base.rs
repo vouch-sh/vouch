@@ -398,9 +398,17 @@ mod tests {
     // §2.1, so no base is produced either way — which is the property this
     // pins. The check in `finish` remains the backstop for the rest of the
     // base, the `@signature-params` line included.
+    //
+    // `http` 1.6 refuses non-ASCII in `HeaderValue` string conversions, but a
+    // value parsed off the wire is built from bytes, which still admit
+    // obs-text, so the request is assembled the same way here.
     #[test]
     fn test_non_ascii_component_value_never_reaches_a_base() {
-        let req = make_request("GET", "https://example.com/p", &[("x-val", "caf\u{e9}")]);
+        let mut req = make_request("GET", "https://example.com/p", &[]);
+        req.headers_mut().insert(
+            "x-val",
+            http::HeaderValue::from_bytes("caf\u{e9}".as_bytes()).unwrap(),
+        );
         assert!(base_for(&req, vec![ComponentIdentifier::field("x-val")]).is_err());
     }
 
