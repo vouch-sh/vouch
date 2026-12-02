@@ -122,6 +122,24 @@ repos:
         pass_filenames: false
         stages: [pre-push]
 
+      # Same checks and cargo-deny version as the License & Advisory Check
+      # job (EmbarkStudios/cargo-deny-action@v2.1.3 runs cargo-deny 0.22.0):
+      # bump this pin with the action. Runs on every push, like CI, because a
+      # new advisory or a tool change fails it without any file changing.
+      # A stale or withdrawn ignore in deny.toml is only a warning to
+      # cargo-deny, so it is raised to an error here; duplicate-version
+      # warnings stay warnings (see deny.toml `[bans]`).
+      - id: cargo-deny
+        name: cargo deny check advisories bans licenses sources
+        entry: >-
+          cargo deny check -D advisory-not-detected -D advisory-withdrawn
+          advisories bans licenses sources
+        language: rust
+        additional_dependencies: ["cli:cargo-deny:0.22.0"]
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+
       - id: cargo-test
         name: cargo test --all-features
         entry: cargo test --all-features
