@@ -232,10 +232,6 @@ pub(crate) fn extract_client_credentials<T: ClientAuthFields>(
 /// Callers that do not go through [`extract_client_auth`] call this directly:
 /// [`extract_client_credentials`] reads the Basic header first and would drop a
 /// body secret.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 pub(crate) fn enforce_client_auth_mutual_exclusion<T: ClientAuthFields>(
     headers: &HeaderMap,
     params: &T,
@@ -276,10 +272,6 @@ pub(crate) fn enforce_client_auth_mutual_exclusion<T: ClientAuthFields>(
 ///
 /// Refuses more than one authentication method per request via
 /// [`enforce_client_auth_mutual_exclusion`].
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 pub(crate) fn extract_client_auth<T: ClientAuthFields>(
     headers: &HeaderMap,
     params: &T,
@@ -361,10 +353,6 @@ pub(crate) struct ClientAuthWitnesses {
 /// certificate", so an mTLS-registered client that presents no certificate,
 /// or one that does not match its registration, fails here rather than in
 /// each caller.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 pub(crate) async fn complete_client_auth(
     state: &Arc<AppState>,
     auth: ExtractedClientAuth,
@@ -455,10 +443,6 @@ pub(crate) async fn complete_client_auth(
 /// Every proof carries the witness the dispatched method produced; a client
 /// with no witness must be registered public (RFC 6749 §2.1), which
 /// [`NoClientAuth::for_public_client`] checks.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 pub(crate) fn client_auth_proof(
     witnesses: ClientAuthWitnesses,
     client: &OAuthClient,

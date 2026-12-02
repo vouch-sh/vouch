@@ -118,6 +118,7 @@ use crate::services::oidc::{
     AwsClaimError, AwsSessionTags, AwsSourceIdentity, AwsTagValue, OidcIdTokenClaimsBuilder,
     VouchSessionContext,
 };
+use vouch_common::agent::{AgentAttribution, AgentSessionId};
 
 /// Error types for AWS integration operations.
 #[derive(Debug, thiserror::Error)]
@@ -162,8 +163,9 @@ impl std::fmt::Debug for AwsTokenResult {
 /// Two provenances meet here, and they carry different weight.
 ///
 /// `vouch:Email` and `vouch:Domain` come from server-side session state, so
-/// they state what Vouch established. `vouch:AccessType` and `vouch:Agent`
-/// come from the `source` claim the client puts in its own DPoP proof. The
+/// they state what Vouch established. `vouch:AccessType`, `vouch:Agent`,
+/// `vouch:AgentSession`, and `vouch:AgentEvidence` come from the `source*`
+/// claims the client puts in its own DPoP proof. The
 /// proof's signature shows the client sent that value; it does not show the
 /// value is true. A client may name any agent, or omit the claim and be
 /// tagged as neither.
@@ -177,7 +179,8 @@ impl std::fmt::Debug for AwsTokenResult {
 /// domain (`hd`) is known. `vouch:AccessType=ai` is added whenever the proof
 /// claims a `source`, since that claim is what attaches the agent session
 /// policy; `vouch:Agent` is added only when the claimed name is not blank.
-/// No tag is set with an empty value. All tags are transitive, so they
+/// `vouch:AgentEvidence` accompanies every agent claim; `vouch:AgentSession`
+/// is added when the client sent the agent's session ID. No tag is set with an empty value. All tags are transitive, so they
 /// propagate through role chains and carry their provenance with them.
 ///
 /// # Errors
@@ -187,7 +190,7 @@ impl std::fmt::Debug for AwsTokenResult {
 fn build_aws_session_tags(
     user_email: &str,
     hd: Option<&str>,
-    source: Option<&str>,
+    source: Option<&AgentAttribution>,
 ) -> AwsResult<AwsSessionTags> {
     let mut tags = vec![(
         "vouch:Email",
@@ -196,14 +199,22 @@ fn build_aws_session_tags(
     if let Some(domain) = AwsTagValue::parse_optional("vouch:Domain", hd)? {
         tags.push(("vouch:Domain", domain));
     }
-    if source.is_some() {
+    if let Some(source) = source {
         tags.push((
             "vouch:AccessType",
             AwsTagValue::parse("vouch:AccessType", "ai")?,
         ));
-    }
-    if let Some(agent) = AwsTagValue::parse_optional("vouch:Agent", source)? {
-        tags.push(("vouch:Agent", agent));
+        if let Some(agent) = AwsTagValue::parse_optional("vouch:Agent", Some(&source.name))? {
+            tags.push(("vouch:Agent", agent));
+        }
+        let session = source.session.as_ref().map(AgentSessionId::as_str);
+        if let Some(session) = AwsTagValue::parse_optional("vouch:AgentSession", session)? {
+            tags.push(("vouch:AgentSession", session));
+        }
+        tags.push((
+            "vouch:AgentEvidence",
+            AwsTagValue::parse("vouch:AgentEvidence", source.evidence.as_str())?,
+        ));
     }
 
     let mut principal_tags = std::collections::HashMap::new();
@@ -269,10 +280,10 @@ pub(crate) async fn issue_aws_token(
     let aws_tags = build_aws_session_tags(
         user_email,
         token.org_domain.as_deref(),
-        token.dpop_source.as_deref(),
+        token.dpop_source.as_ref(),
     )?;
     let source_identity = AwsSourceIdentity::parse(user_email)?;
-    let vouch_context = VouchSessionContext::from_dpop_source(token.dpop_source.as_deref())?;
+    let vouch_context = VouchSessionContext::from_dpop_source(token.dpop_source.as_ref())?;
 
     // Build OIDC claims
     // For AWS, the audience is the issuer URL (AWS matches against the OIDC provider)
@@ -320,6 +331,25 @@ mod tests {
     use super::*;
     use crate::crypto::keys::OidcRsaSigningKey;
     use secrecy::ExposeSecret;
+    use vouch_common::agent::AgentEvidence;
+
+    /// An env-detected agent with no session ID.
+    fn agent(name: &str) -> AgentAttribution {
+        AgentAttribution {
+            name: name.to_string(),
+            session: None,
+            evidence: AgentEvidence::Env,
+        }
+    }
+
+    /// An agent detected both ways, carrying its own session ID.
+    fn agent_in_session(name: &str, session: &str) -> AgentAttribution {
+        AgentAttribution {
+            name: name.to_string(),
+            session: Some(AgentSessionId::parse(session).expect("valid test session ID")),
+            evidence: AgentEvidence::EnvAndProcess,
+        }
+    }
 
     /// The signed OIDC ID token is a bearer credential for AWS STS and
     /// must never appear in `{:?}` output.
@@ -384,7 +414,7 @@ mod tests {
     fn test_token(
         hardware_aaguid: Option<String>,
         org_domain: Option<String>,
-        dpop_source: Option<String>,
+        dpop_source: Option<AgentAttribution>,
     ) -> super::ValidatedResourceToken {
         use crate::db::SessionPurpose;
 
@@ -436,7 +466,7 @@ mod tests {
             SESSION_HOURS,
             test_rsa_key(),
             USER_EMAIL,
-            &test_token(None, None, Some("agent'name".to_string())),
+            &test_token(None, None, Some(agent("agent'name"))),
             None,
             test_now(),
         )
@@ -458,15 +488,19 @@ mod tests {
     // agent claim itself still yields `vouch:AccessType=ai`.
     #[test]
     fn test_session_tags_omit_blank_optional_values() {
-        let tags = build_aws_session_tags(USER_EMAIL, Some(""), Some("  "))
+        let tags = build_aws_session_tags(USER_EMAIL, Some(""), Some(&agent("  ")))
             .expect("blank optional values are omitted, not refused");
         let keys: std::collections::BTreeSet<&str> =
             tags.principal_tags.keys().map(String::as_str).collect();
         assert_eq!(
             keys,
-            std::collections::BTreeSet::from(["vouch:Email", "vouch:AccessType"])
+            std::collections::BTreeSet::from([
+                "vouch:Email",
+                "vouch:AccessType",
+                "vouch:AgentEvidence"
+            ])
         );
-        assert_eq!(tags.transitive_tag_keys.len(), 2);
+        assert_eq!(tags.transitive_tag_keys.len(), 3);
     }
 
     // `vouch:Email` is required, so an empty email refuses the token rather
@@ -595,7 +629,7 @@ mod tests {
             &test_token(
                 Some(TEST_AAGUID.to_string()),
                 None,
-                Some("claude-code".to_string()),
+                Some(agent("claude-code")),
             ),
             None,
             test_now(),
@@ -622,6 +656,43 @@ mod tests {
             serde_json::json!([USER_EMAIL]),
             "vouch:Email must still be present alongside agent tags"
         );
+    }
+
+    /// The agent's session ID and the detection evidence reach CloudTrail as
+    /// `vouch:AgentSession` and `vouch:AgentEvidence` principal tags.
+    #[test]
+    fn test_agent_session_and_evidence_tags() {
+        let tags = build_aws_session_tags(
+            USER_EMAIL,
+            None,
+            Some(&agent_in_session("codex", "T-01a23088-452b")),
+        )
+        .expect("valid agent attribution");
+        let value = |key: &str| {
+            tags.principal_tags
+                .get(key)
+                .and_then(|v| v.first())
+                .map(|v| serde_json::to_value(v).expect("tag value serializes"))
+        };
+        assert_eq!(value("vouch:Agent"), Some(serde_json::json!("codex")));
+        assert_eq!(
+            value("vouch:AgentSession"),
+            Some(serde_json::json!("T-01a23088-452b"))
+        );
+        assert_eq!(
+            value("vouch:AgentEvidence"),
+            Some(serde_json::json!("env+process"))
+        );
+    }
+
+    /// An agent that exports no session ID gets no `vouch:AgentSession` tag,
+    /// but still states its evidence.
+    #[test]
+    fn test_agent_session_tag_omitted_without_session() {
+        let tags = build_aws_session_tags(USER_EMAIL, None, Some(&agent("claude-code")))
+            .expect("valid agent attribution");
+        assert!(!tags.principal_tags.contains_key("vouch:AgentSession"));
+        assert!(tags.principal_tags.contains_key("vouch:AgentEvidence"));
     }
 
     /// Agent tags absent without source: when `source` is `None`, neither
@@ -656,6 +727,12 @@ mod tests {
             principal_tags.get("vouch:Agent").is_none(),
             "vouch:Agent must be absent when source is None"
         );
+        for key in ["vouch:AgentSession", "vouch:AgentEvidence"] {
+            assert!(
+                principal_tags.get(key).is_none(),
+                "{key} must be absent for a human"
+            );
+        }
     }
 
     /// All tags are transitive: `transitive_tag_keys` must include every key
@@ -670,7 +747,7 @@ mod tests {
             &test_token(
                 Some(TEST_AAGUID.to_string()),
                 Some("example.com".to_string()),
-                Some("cursor".to_string()),
+                Some(agent_in_session("cursor", "session-1")),
             ),
             None,
             test_now(),
@@ -708,6 +785,8 @@ mod tests {
             "vouch:Domain",
             "vouch:AccessType",
             "vouch:Agent",
+            "vouch:AgentSession",
+            "vouch:AgentEvidence",
         ] {
             assert!(
                 transitive_keys.contains(expected),
@@ -874,8 +953,24 @@ mod tests {
         let cases = [
             (None, serde_json::json!({ "subject_type": "user" })),
             (
-                Some("claude-code".to_string()),
-                serde_json::json!({ "subject_type": "workload", "agent": "claude-code" }),
+                Some(agent("claude-code")),
+                serde_json::json!({
+                    "subject_type": "workload",
+                    "agent": "claude-code",
+                    "agent_evidence": "env",
+                }),
+            ),
+            (
+                Some(agent_in_session(
+                    "claude-code",
+                    "9dd291bf-5d22-4112-9442-6bdb70abd10e",
+                )),
+                serde_json::json!({
+                    "subject_type": "workload",
+                    "agent": "claude-code",
+                    "agent_session": "9dd291bf-5d22-4112-9442-6bdb70abd10e",
+                    "agent_evidence": "env+process",
+                }),
             ),
         ];
         for (source, expected) in cases {
@@ -906,7 +1001,7 @@ mod tests {
             SESSION_HOURS,
             test_rsa_key(),
             USER_EMAIL,
-            &test_token(None, None, Some("a".repeat(129))),
+            &test_token(None, None, Some(agent(&"a".repeat(129)))),
             None,
             test_now(),
         )

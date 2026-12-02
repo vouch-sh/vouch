@@ -143,10 +143,6 @@ pub(crate) struct DeviceGrant<'a> {
 /// RFC 7591 §2 `grant_types`: the client must also be registered for the
 /// `device_code` grant, checked here so an unauthorized client neither gets
 /// a usable `user_code` nor burns a single-use device code.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 pub(crate) async fn authenticate_device_client<T: ClientAuthFields>(
     state: &Arc<AppState>,
     headers: &HeaderMap,
@@ -329,10 +325,6 @@ async fn revoke_sessions_for_device_replay(
 #[expect(
     clippy::too_many_lines,
     reason = "linear RFC 8628 device token grant validation sequence"
-)]
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
 )]
 pub(crate) async fn device_token(
     State(state): State<Arc<AppState>>,

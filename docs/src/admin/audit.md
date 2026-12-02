@@ -82,6 +82,12 @@ code, ASN, and network organization resolved from the client IP.
 | `org_issuer_key_emergency_rotation` | Emergency rotation of per-org issuer keys (one event per algorithm) |
 <!-- generated:audit-events:end -->
 
+When an AI coding agent made the request, the credential events also record
+`agent` (its name), `agent_evidence` (`env`, `process`, or `env+process`: how
+the CLI detected it), and `agent_session` (the agent's own session ID, when it
+exports one). These come from the CLI's DPoP proof: they attribute the request,
+and they prove nothing a malicious agent could not forge.
+
 ## Retention
 
 Events fall into three retention classes. The class is a property of the event type; it is not

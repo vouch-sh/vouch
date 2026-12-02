@@ -61,7 +61,7 @@ async fn describe_cluster(
         role,
         region,
         management_role: None,
-        agent_source: agent_source.as_deref(),
+        agent_source: agent_source.as_ref(),
     })
     .await?;
 

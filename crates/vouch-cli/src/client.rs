@@ -16,6 +16,7 @@ use vouch_cli::http::{
     HttpClient, HttpResponse, ReqwestClient, format_http_error, parse_www_authenticate,
 };
 use vouch_cli::{tr, tr_args};
+use vouch_common::agent::AgentAttribution;
 use vouch_common::protocol;
 use vouch_httpsig::{DigestAlgorithm, SignatureBuilder, digest};
 
@@ -54,9 +55,9 @@ pub(crate) struct VouchClient<H: HttpClient = ReqwestClient> {
     /// Updated from the `Signature-Nonce` response header after each request.
     /// Uses `Mutex` for interior mutability (updated through `&self`).
     sig_nonce: std::sync::Mutex<Option<String>>,
-    /// Optional source identifier embedded in DPoP proofs (custom claim).
+    /// Optional AI agent attribution embedded in DPoP proofs (custom claims).
     /// When set, the server uses this for credential attribution (e.g., AI tags).
-    dpop_source: Option<String>,
+    dpop_source: Option<AgentAttribution>,
 }
 
 impl VouchClient<ReqwestClient> {
@@ -150,8 +151,8 @@ impl<H: HttpClient> VouchClient<H> {
     /// DPoP proof JWTs (RFC 9449 §4.2 allows additional claims). The
     /// server extracts this to determine credential attribution (e.g.,
     /// adding AI session tags when an agent is detected).
-    pub(crate) fn set_dpop_source(&mut self, source: &str) {
-        self.dpop_source = Some(source.to_string());
+    pub(crate) fn set_dpop_source(&mut self, source: &AgentAttribution) {
+        self.dpop_source = Some(source.clone());
     }
 
     /// Get the base URL.

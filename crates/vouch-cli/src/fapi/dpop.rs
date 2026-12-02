@@ -12,6 +12,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;
+use vouch_common::agent::{AgentAttribution, AgentEvidence, AgentSessionId};
 use vouch_common::protocol;
 
 use super::error::FapiError;
@@ -45,10 +46,18 @@ struct DpopClaims {
     /// Base64url-encoded SHA-256 hash of the access token (optional, RFC 9449 Section 4.2).
     #[serde(skip_serializing_if = "Option::is_none")]
     ath: Option<String>,
-    /// Credential source identifier (custom claim, RFC 9449 §4.2 allows additional claims).
-    /// When present, the server adds AI-specific session tags to issued tokens.
+    /// AI agent name (custom claim). RFC 9449 §4.2: "A DPoP proof MAY
+    /// contain other JOSE Header Parameters or claims as defined by
+    /// extension, profile, or deployment-specific requirements." When
+    /// present, the server adds AI-specific session tags to issued tokens.
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    /// The agent's own session ID (custom claim).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_session: Option<AgentSessionId>,
+    /// How the agent was detected (custom claim); sent with every `source`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_evidence: Option<AgentEvidence>,
 }
 
 /// Builder for DPoP proof JWTs per RFC 9449.
@@ -69,8 +78,8 @@ pub struct DpopProofBuilder {
     nonce: Option<String>,
     /// Optional access token hash (base64url SHA-256).
     ath: Option<String>,
-    /// Optional credential source identifier (custom claim).
-    source: Option<String>,
+    /// Optional AI agent attribution (custom `source*` claims).
+    source: Option<AgentAttribution>,
 }
 
 impl DpopProofBuilder {
@@ -109,14 +118,14 @@ impl DpopProofBuilder {
         self
     }
 
-    /// Set the credential source identifier (custom claim).
+    /// Attribute the request to a detected AI agent (custom claims).
     ///
-    /// When present, the server adds AI-specific session tags
-    /// (`vouch:AccessType=AI`, `vouch:Agent=<value>`) to issued tokens.
-    /// The value is the detected agent name (e.g., "claude-code", "cursor").
+    /// The server adds AI-specific session tags (`vouch:AccessType=ai`,
+    /// `vouch:Agent`, `vouch:AgentSession`, `vouch:AgentEvidence`) to issued
+    /// tokens.
     #[must_use]
-    pub fn source(mut self, source: &str) -> Self {
-        self.source = Some(source.to_string());
+    pub fn source(mut self, source: &AgentAttribution) -> Self {
+        self.source = Some(source.clone());
         self
     }
 
@@ -148,7 +157,9 @@ impl DpopProofBuilder {
             iat: jiff::Timestamp::now().as_second(),
             nonce: self.nonce,
             ath: self.ath,
-            source: self.source,
+            source: self.source.as_ref().map(|a| a.name.clone()),
+            source_session: self.source.as_ref().and_then(|a| a.session.clone()),
+            source_evidence: self.source.as_ref().map(|a| a.evidence),
         };
 
         // Manually encode header and claims as base64url(JSON)
@@ -270,6 +281,34 @@ mod tests {
         let parts: Vec<&str> = proof.split('.').collect();
         let claims = decode_b64_json(parts[1]);
         assert_eq!(claims["nonce"], "server-nonce-abc123");
+    }
+
+    #[test]
+    fn test_dpop_carries_agent_attribution_claims() {
+        let key = ClientKey::generate().unwrap();
+        let agent = AgentAttribution {
+            name: "claude-code".to_string(),
+            session: Some(AgentSessionId::parse("9dd291bf-5d22").unwrap()),
+            evidence: AgentEvidence::EnvAndProcess,
+        };
+        let proof = DpopProofBuilder::new("GET", "https://example.com/resource")
+            .source(&agent)
+            .build(&key)
+            .unwrap();
+        let parts: Vec<&str> = proof.split('.').collect();
+        let claims = decode_b64_json(parts[1]);
+        assert_eq!(claims["source"], "claude-code");
+        assert_eq!(claims["source_session"], "9dd291bf-5d22");
+        assert_eq!(claims["source_evidence"], "env+process");
+
+        let human = DpopProofBuilder::new("GET", "https://example.com/resource")
+            .build(&key)
+            .unwrap();
+        let parts: Vec<&str> = human.split('.').collect();
+        let claims = decode_b64_json(parts[1]);
+        for absent in ["source", "source_session", "source_evidence"] {
+            assert!(claims.get(absent).is_none(), "{absent}");
+        }
     }
 
     #[test]

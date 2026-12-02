@@ -9,6 +9,7 @@ use crate::services::oidc::mtls::CertThumbprint;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
+use vouch_common::agent::AgentAttribution;
 use vouch_common::protocol;
 
 /// Confirmation claim for sender-constrained token binding.
@@ -270,10 +271,12 @@ pub struct OidcIdTokenClaims {
 /// are not supported."
 /// (<https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_tip_federation_configure_oidc.html>).
 /// A customer maps `vouch/subject_type` with `SubjectTypeSourceKey` and
-/// `vouch/agent` as a runtime claim.
+/// `vouch/agent`, `vouch/agent_session`, and `vouch/agent_evidence` as
+/// runtime claims.
 ///
-/// Both members come from the client's DPoP `source` claim, like the
-/// `vouch:AccessType` and `vouch:Agent` session tags. `workload` narrows
+/// Every member comes from the client's DPoP `source*` claims, like the
+/// `vouch:AccessType`, `vouch:Agent`, `vouch:AgentSession`, and
+/// `vouch:AgentEvidence` session tags. `workload` narrows
 /// the caller; `user` proves nothing. Policies deny on `workload` and never
 /// grant on `user`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -285,30 +288,49 @@ pub struct VouchSessionContext {
     /// name; STS omits an absent optional runtime claim.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent: Option<TipClaimValue>,
+    /// The agent's own session ID, when the client sent one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_session: Option<TipClaimValue>,
+    /// How the client detected the agent. Present whenever `subject_type`
+    /// is `workload`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_evidence: Option<TipClaimValue>,
 }
 
 impl VouchSessionContext {
-    /// Build the context from the DPoP proof's `source` claim. A claimed
-    /// source, even a blank one, makes the session a `workload`, matching
-    /// the `vouch:AccessType=ai` tag and the agent session policy.
+    /// Build the context from the DPoP proof's `source*` claims. A claimed
+    /// agent, even a blank-named one, makes the session a `workload`,
+    /// matching the `vouch:AccessType=ai` tag and the agent session policy.
     ///
     /// # Errors
     ///
     /// Returns [`AwsClaimError::TipValue`] when the agent name is one STS
     /// would refuse as a TIP value.
-    pub fn from_dpop_source(source: Option<&str>) -> Result<Self, AwsClaimError> {
-        let agent = source
+    pub fn from_dpop_source(source: Option<&AgentAttribution>) -> Result<Self, AwsClaimError> {
+        let Some(source) = source else {
+            return Ok(Self {
+                subject_type: TipSubjectType::User,
+                agent: None,
+                agent_session: None,
+                agent_evidence: None,
+            });
+        };
+        let agent = Some(source.name.as_str())
             .filter(|s| !s.trim().is_empty())
             .map(|s| TipClaimValue::parse("vouch/agent", s))
             .transpose()?;
-        let subject_type = if source.is_some() {
-            TipSubjectType::Workload
-        } else {
-            TipSubjectType::User
-        };
+        let agent_session = source
+            .session
+            .as_ref()
+            .map(|s| TipClaimValue::parse("vouch/agent_session", s.as_str()))
+            .transpose()?;
+        let agent_evidence =
+            TipClaimValue::parse("vouch/agent_evidence", source.evidence.as_str())?;
         Ok(Self {
-            subject_type,
+            subject_type: TipSubjectType::Workload,
             agent,
+            agent_session,
+            agent_evidence: Some(agent_evidence),
         })
     }
 }
@@ -782,6 +804,7 @@ impl Default for OidcIdTokenClaimsBuilder {
 )]
 mod tests {
     use super::*;
+    use vouch_common::agent::{AgentEvidence, AgentSessionId};
 
     // STS `SourceIdentity` (AssumeRole API reference): "Pattern:
     // [\w+=,.@-]*". Each case below was sent to STS on 2026-10-09: the
@@ -929,21 +952,39 @@ mod tests {
     // be `user` or `workload`".
     #[test]
     fn test_vouch_session_context_subject_type() {
+        let agent = |name: &str, session: Option<&str>, evidence| AgentAttribution {
+            name: name.to_string(),
+            session: session.map(|s| AgentSessionId::parse(s).unwrap()),
+            evidence,
+        };
         let cases = [
             (None, serde_json::json!({ "subject_type": "user" })),
             (
-                Some("claude-code"),
-                serde_json::json!({ "subject_type": "workload", "agent": "claude-code" }),
+                Some(agent("claude-code", None, AgentEvidence::Env)),
+                serde_json::json!({
+                    "subject_type": "workload",
+                    "agent": "claude-code",
+                    "agent_evidence": "env",
+                }),
+            ),
+            (
+                Some(agent("amp", Some("T-01a2"), AgentEvidence::Process)),
+                serde_json::json!({
+                    "subject_type": "workload",
+                    "agent": "amp",
+                    "agent_session": "T-01a2",
+                    "agent_evidence": "process",
+                }),
             ),
             // A claimed but blank source still attaches the agent session
             // policy, so the session is a workload with no agent name.
             (
-                Some("  "),
-                serde_json::json!({ "subject_type": "workload" }),
+                Some(agent("  ", None, AgentEvidence::Env)),
+                serde_json::json!({ "subject_type": "workload", "agent_evidence": "env" }),
             ),
         ];
         for (source, expected) in cases {
-            let context = VouchSessionContext::from_dpop_source(source).unwrap();
+            let context = VouchSessionContext::from_dpop_source(source.as_ref()).unwrap();
             assert_eq!(
                 serde_json::to_value(&context).unwrap(),
                 expected,
@@ -955,7 +996,11 @@ mod tests {
     #[test]
     fn test_vouch_session_context_refuses_unmappable_agent() {
         assert!(matches!(
-            VouchSessionContext::from_dpop_source(Some("agent,with,commas")),
+            VouchSessionContext::from_dpop_source(Some(&AgentAttribution {
+                name: "agent,with,commas".to_string(),
+                session: None,
+                evidence: AgentEvidence::Env,
+            })),
             Err(AwsClaimError::TipValue {
                 key: "vouch/agent",
                 ..

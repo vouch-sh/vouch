@@ -145,9 +145,9 @@ pub(crate) async fn issue_ssh_certificate(
             CredentialAuditEnvelope {
                 org_id: user.org_id.clone(),
                 authenticator_id: token.authenticator_id.clone(),
-                agent: token.dpop_source.clone(),
                 ..CredentialAuditEnvelope::succeeded(db::CERTIFICATE_ISSUED, &client_info)
-            },
+            }
+            .attributed_to(token.dpop_source.as_ref()),
             &SshCredentialDetails {
                 serial: signed.serial,
                 principals: signed.principals.clone(),
@@ -550,9 +550,9 @@ pub(crate) async fn get_aws_token(
             CredentialAuditEnvelope {
                 org_id: ctx.org.as_ref().map(|o| o.id.clone()),
                 authenticator_id: ctx.token.authenticator_id.clone(),
-                agent: ctx.token.dpop_source.clone(),
                 ..CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, &client_info)
-            },
+            }
+            .attributed_to(ctx.token.dpop_source.as_ref()),
             &AwsCredentialDetails {
                 role_arn: pinned_role.map(str::to_string),
                 token_expires_at,
@@ -788,9 +788,9 @@ pub(crate) async fn get_github_token(
             CredentialAuditEnvelope {
                 org_id: Some(org_id.to_string()),
                 authenticator_id: token.authenticator_id.clone(),
-                agent: token.dpop_source.clone(),
                 ..CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, &client_info)
-            },
+            }
+            .attributed_to(token.dpop_source.as_ref()),
             &GitHubCredentialDetails {
                 installation_id: Some(installation.installation_id),
                 repositories: request.repositories.clone(),
@@ -840,6 +840,7 @@ mod tests {
     use crate::infra::router;
     use crate::test_utils::*;
     use axum::http::StatusCode;
+    use vouch_common::agent::{AgentAttribution, AgentEvidence, AgentSessionId};
     use vouch_common::jwk::JwkThumbprintKey;
 
     // ========================================================================
@@ -1425,7 +1426,8 @@ mod tests {
     }
 
     /// Build and sign a DPoP proof JWT (RFC 9449 §4.2) carrying an optional
-    /// `source` claim, for the given method/URI/nonce/access token.
+    /// agent attribution in the `source*` claims, for the given
+    /// method/URI/nonce/access token.
     fn create_dpop_proof_with_source(
         key: &aws_lc_rs::signature::EcdsaKeyPair,
         jwk: &serde_json::Value,
@@ -1433,7 +1435,7 @@ mod tests {
         uri: &str,
         nonce: Option<&str>,
         access_token: Option<&str>,
-        source: Option<&str>,
+        source: Option<&AgentAttribution>,
     ) -> String {
         use base64::Engine;
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -1459,8 +1461,15 @@ mod tests {
                 ));
                 obj.insert("ath".to_string(), serde_json::json!(ath));
             }
-            if let Some(s) = source {
-                obj.insert("source".to_string(), serde_json::json!(s));
+            if let Some(agent) = source {
+                obj.insert("source".to_string(), serde_json::json!(agent.name));
+                obj.insert(
+                    "source_evidence".to_string(),
+                    serde_json::json!(agent.evidence),
+                );
+                if let Some(session) = &agent.session {
+                    obj.insert("source_session".to_string(), serde_json::json!(session));
+                }
             }
         }
         let claims_b64 =
@@ -1563,7 +1572,11 @@ mod tests {
             &resource_uri,
             Some(&nonce),
             Some(&token),
-            Some("claude-code"),
+            Some(&AgentAttribution {
+                name: "claude-code".to_string(),
+                session: Some(AgentSessionId::parse("sess-42").expect("valid session ID")),
+                evidence: AgentEvidence::EnvAndProcess,
+            }),
         );
 
         // 5. POST /v1/credentials/github/token with owner=acme.
@@ -1603,6 +1616,8 @@ mod tests {
             data["agent"], "claude-code",
             "GitHub credential audit row must carry the DPoP proof's source claim as agent"
         );
+        assert_eq!(data["agent_session"], "sess-42");
+        assert_eq!(data["agent_evidence"], "env+process");
         // Sibling fields are unchanged: the fix touches only the audit row's
         // `agent`, not the issued token or the rest of the audit payload.
         assert_eq!(data["event_type"], "token_issued");

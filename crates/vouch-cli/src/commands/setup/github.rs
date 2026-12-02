@@ -179,9 +179,13 @@ fn detect_existing_helper(host: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[expect(
-    clippy::expect_used,
-    reason = "test code: panic on assertion failure is acceptable"
+// Only the Unix-only `run_helper_via_git` tests call `expect`.
+#[cfg_attr(
+    unix,
+    expect(
+        clippy::expect_used,
+        reason = "test code: panic on assertion failure is acceptable"
+    )
 )]
 mod tests {
     use super::credential_helper_command;

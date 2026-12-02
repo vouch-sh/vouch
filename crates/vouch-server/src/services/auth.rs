@@ -44,6 +44,7 @@ use crate::services::oidc::fapi::{self, SenderConstraints};
 use crate::services::oidc::jwt_bearer::client_auth::JwtAuthSucceeded;
 use crate::services::oidc::resource;
 use crate::services::oidc::token::{ClientSecretVerification, MtlsCertVerification};
+use vouch_common::agent::AgentAttribution;
 use vouch_common::protocol;
 
 /// A session that still authorizes requests, and the security key it was
@@ -1340,8 +1341,8 @@ pub(crate) struct ValidatedResourceToken {
     pub exp: Timestamp,
     /// SHA-256 hash of the access token (for DB lookups/revocation).
     pub token_hash: String,
-    /// AI coding agent identifier from DPoP proof custom claim (e.g., "claude-code").
-    pub dpop_source: Option<String>,
+    /// AI coding agent attribution from the DPoP proof's custom claims.
+    pub dpop_source: Option<AgentAttribution>,
     /// AAGUID snapshot from the session record (federation claim).
     pub hardware_aaguid: Option<String>,
     /// Organization domain snapshot from the session record (`hd` claim).

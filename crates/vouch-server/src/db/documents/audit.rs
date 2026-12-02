@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+use vouch_common::agent::AgentAttribution;
 
 use crate::client_info::ClientInfo;
 use crate::db::audit::AuditEventKind;
@@ -333,6 +334,14 @@ pub struct CredentialAuditEnvelope {
     /// AI coding agent from the DPoP `source` claim (e.g. "claude-code");
     /// mirrors the `vouch:Agent` session tag minted into AWS tokens.
     pub agent: Option<String>,
+    /// The agent's own session ID from the DPoP `source_session` claim;
+    /// mirrors the `vouch:AgentSession` session tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_session: Option<String>,
+    /// How the client detected the agent, from the DPoP `source_evidence`
+    /// claim; mirrors the `vouch:AgentEvidence` session tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_evidence: Option<String>,
     pub success: bool,
     #[serde(alias = "ip_address")]
     pub client_ip: Option<String>,
@@ -354,10 +363,25 @@ impl CredentialAuditEnvelope {
             org_id: None,
             authenticator_id: None,
             agent: None,
+            agent_session: None,
+            agent_evidence: None,
             success: true,
             client_ip: ip.map(|a| a.to_string()),
             user_agent: client.user_agent().map(String::from),
             geo: GeoFields::from_ip(ip),
+        }
+    }
+
+    /// Record the AI agent the request's DPoP proof named, if any.
+    #[must_use]
+    pub fn attributed_to(self, agent: Option<&AgentAttribution>) -> Self {
+        Self {
+            agent: agent.map(|a| a.name.clone()),
+            agent_session: agent
+                .and_then(|a| a.session.as_ref())
+                .map(|s| s.as_str().to_string()),
+            agent_evidence: agent.map(|a| a.evidence.as_str().to_string()),
+            ..self
         }
     }
 

@@ -185,6 +185,25 @@ identity is what CloudTrail records and trust policies match. The
 tag rule. The only fix is an email address in the upstream IdP that AWS
 accepts.
 
+**Which AI agent session made an AWS call**
+
+When the CLI detects an AI coding agent, the AWS token carries four session
+tags, all transitive, which CloudTrail records under `principalTags`:
+
+| Tag | Value |
+|-----|-------|
+| `vouch:AccessType` | `ai` |
+| `vouch:Agent` | The agent's name, e.g. `claude-code` |
+| `vouch:AgentSession` | The agent's own session ID (Claude Code's `CLAUDE_CODE_SESSION_ID`, Codex's `CODEX_THREAD_ID`, Amp's `AMP_THREAD_ID`); omitted when the agent exports none |
+| `vouch:AgentEvidence` | `env` (an agent environment variable), `process` (an agent binary among the CLI's parent processes), or `env+process` |
+
+The nested `vouch` claim carries the same values as `vouch/agent`,
+`vouch/agent_session`, and `vouch/agent_evidence` for an IAM OIDC provider
+that maps trusted identity propagation runtime claims.
+
+Every one of these is the CLI's own assertion. Use them to trace a call back
+to an agent transcript, or to deny agents; never grant access on them.
+
 ## Debug Logging
 
 Enable verbose logging for troubleshooting:
