@@ -24,6 +24,7 @@ use crate::integrations::aws::redshift::{
 };
 use crate::integrations::aws::sigv4::validate_sigv4_input;
 use crate::server_url::ServerUrl;
+use vouch_common::agent::AgentAttribution;
 
 /// Default duration for Redshift temporary credentials (seconds).
 const DEFAULT_DURATION_SECONDS: u32 = 900;
@@ -87,7 +88,8 @@ pub(crate) async fn fetch_cached_redshift_credentials(
     // cached entry, which would otherwise hand the agent credentials minted
     // without ReadOnlyAccess / `vouch:AccessType=ai` tags (issue #426).
     let agent = detect_agent_source();
-    let key = cache_key(target, db_name, region_name, role_arn, agent.as_deref());
+    let agent_key = agent.as_ref().map(AgentAttribution::cache_discriminator);
+    let key = cache_key(target, db_name, region_name, role_arn, agent_key.as_deref());
     let data = cache::get_or_fetch(&key, "Redshift credentials", || async {
         let creds = fetch_redshift_credentials(
             server,
@@ -95,7 +97,7 @@ pub(crate) async fn fetch_cached_redshift_credentials(
             db_name,
             region_name,
             resolved.target(),
-            agent.as_deref(),
+            agent.as_ref(),
         )
         .await?;
         Ok((credentials_json(&creds), creds.expiration.clone()))
@@ -158,7 +160,7 @@ async fn fetch_redshift_credentials(
     db_name: Option<&str>,
     region: &str,
     role: aws::RoleTarget<'_>,
-    agent_source: Option<&str>,
+    agent_source: Option<&AgentAttribution>,
 ) -> Result<RedshiftCredentials> {
     let result = exchange_for_sts_credentials(StsRequest {
         server,

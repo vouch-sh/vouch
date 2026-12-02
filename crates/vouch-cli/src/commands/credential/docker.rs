@@ -249,7 +249,7 @@ async fn get_ecr_credential(
         role: profile.target(),
         region,
         management_role: None,
-        agent_source: agent_source.as_deref(),
+        agent_source: agent_source.as_ref(),
     })
     .await?;
 

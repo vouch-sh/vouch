@@ -22,6 +22,7 @@ use crate::integrations::aws::codeartifact::{
 };
 use crate::integrations::aws::{ProfileOverride, RoleTarget, resolve_vouch_profile};
 use crate::server_url::ServerUrl;
+use vouch_common::agent::AgentAttribution;
 
 /// A CodeArtifact domain plus the AWS account that mints tokens for it.
 #[derive(Debug, Clone)]
@@ -242,11 +243,14 @@ pub(crate) async fn get_token(
     // ReadOnlyAccess session policy / `vouch:AccessType=ai` tags
     // (issues #398, #426).
     let agent_source = aws::detect_agent_source();
-    let cache_key = build_cache_key(target, &profile.role_arn, agent_source.as_deref());
+    let agent_key = agent_source
+        .as_ref()
+        .map(AgentAttribution::cache_discriminator);
+    let cache_key = build_cache_key(target, &profile.role_arn, agent_key.as_deref());
 
     let agent = agent_source;
     let data = cache::get_or_fetch(&cache_key, "CodeArtifact token", || async {
-        let token = fetch_token(server, target, profile.target(), agent.as_deref()).await?;
+        let token = fetch_token(server, target, profile.target(), agent.as_ref()).await?;
         let expires_at = jiff::Timestamp::from_second(token.expiration)
             .map_or_else(|_| cache::default_expiry(), |ts| ts.to_string());
         let data = serde_json::json!({
@@ -296,7 +300,7 @@ async fn fetch_token(
     server: &ServerUrl,
     target: &CodeArtifactTarget,
     role: RoleTarget<'_>,
-    agent_source: Option<&str>,
+    agent_source: Option<&AgentAttribution>,
 ) -> Result<CodeArtifactToken> {
     let result = exchange_for_sts_credentials(StsRequest {
         server,

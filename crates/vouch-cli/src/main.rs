@@ -44,6 +44,7 @@ pub(crate) use vouch_cli::{tr, tr_args, tr_eprintln, tr_println};
 // them too; re-exported so `crate::server_url` paths resolve unchanged.
 pub(crate) use vouch_cli::server_url;
 
+mod ancestry;
 mod client;
 mod commands;
 mod config;

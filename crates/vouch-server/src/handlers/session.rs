@@ -18,6 +18,7 @@ use axum::http::StatusCode;
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use std::sync::Arc;
 use time::Duration;
+use vouch_common::agent::AgentAttribution;
 use vouch_common::protocol;
 
 // ============================================================================
@@ -90,7 +91,7 @@ async fn extract_resource_token(
     arrival: ArrivalTime,
 ) -> Result<AuthenticatedToken, ServiceError> {
     // Track DPoP source claim (custom claim for MCP attribution)
-    let mut dpop_source: Option<String> = None;
+    let mut dpop_source: Option<AgentAttribution> = None;
 
     // 1. Extract token from Authorization header or cookie
     let (token, auth_scheme) = extract_token_from_request(headers, jar)?;

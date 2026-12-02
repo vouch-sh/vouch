@@ -11,6 +11,7 @@ use vouch_cli::{tr, tr_args};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
+use crate::ancestry;
 use crate::client::VouchClient;
 use crate::config::{AwsIdentityCenter, AwsOrganization, AwsOrgsConfig, Config};
 use crate::exit_code::{self, CliError};
@@ -18,6 +19,7 @@ use crate::integrations::aws::RoleTarget;
 use crate::integrations::aws::sts::StsCredentials;
 use crate::integrations::aws::{self, identity_center, sts};
 use crate::server_url::ServerUrl;
+use vouch_common::agent::{AgentAttribution, AgentEvidence, AgentSessionId};
 use vouch_common::http;
 
 /// AWS credential process output format.
@@ -163,7 +165,7 @@ pub(crate) struct StsRequest<'a> {
     pub(crate) role: RoleTarget<'a>,
     pub(crate) region: &'a str,
     pub(crate) management_role: Option<&'a str>,
-    pub(crate) agent_source: Option<&'a str>,
+    pub(crate) agent_source: Option<&'a AgentAttribution>,
 }
 
 /// Detect if running inside an AI coding agent by checking environment variables.
@@ -187,21 +189,107 @@ pub(crate) struct StsRequest<'a> {
 /// - `CURSOR_TRACE_ID` / `CURSOR_AGENT`: <https://cursor.com/docs/agent/tools/terminal>
 /// - `GEMINI_CLI`: <https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/shellExecutionService.ts#L56>
 /// - `CODEX_SANDBOX` / `CODEX_THREAD_ID`: <https://github.com/openai/codex/blob/main/codex-rs/core/src/spawn.rs#L25>
+/// - `AMP_THREAD_ID`: <https://awsteele.com/blog/2026/12/01/agent-attribution-via-trusted-identity-propagation.html>
 /// - `COPILOT_MODEL`: <https://github.com/microsoft/vscode/issues/265446>
 /// - `AUGMENT_AGENT`: <https://docs.augmentcode.com/cli/reference>
 /// - `ANTIGRAVITY_AGENT`: <https://github.com/vercel/vercel/blob/main/packages/detect-agent/src/index.ts>
 /// - `OPENCODE_CLIENT`: <https://github.com/vercel/vercel/blob/main/packages/detect-agent/src/index.ts>
 /// - `CLINE_ACTIVE`: <https://github.com/cline/cline/discussions/5366>
-pub(crate) fn detect_agent_source() -> Option<String> {
-    detect_agent_source_from(|k| std::env::var(k).ok())
+///
+/// Detection also walks this process's ancestors for an agent CLI binary, so
+/// an agent that starts a tool with a scrubbed environment is still caught.
+/// The result says which signal fired ([`AgentEvidence`]) and carries the
+/// agent's own session ID when it exports one. Both are best-effort: an agent
+/// can still forge or hide them, so they serve attribution, not authorization.
+pub(crate) fn detect_agent_source() -> Option<AgentAttribution> {
+    detect_agent_from(|k| std::env::var(k).ok(), &ancestry::process_ancestry())
+}
+
+/// Agent CLI binaries recognized among this process's ancestors, by file
+/// name, and the agent name each maps to. IDEs (Cursor, VS Code) are left
+/// out: a person types into their integrated terminals too.
+const ANCESTOR_AGENTS: &[(&str, &str)] = &[
+    ("claude", "claude-code"),
+    ("codex", "codex"),
+    ("amp", "amp"),
+    ("gemini", "gemini"),
+    ("opencode", "opencode"),
+    ("goose", "goose"),
+];
+
+/// Combine the environment and process-ancestry signals into one attribution.
+fn detect_agent_from<F>(get: F, ancestors: &[String]) -> Option<AgentAttribution>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let from_process = ancestors.iter().find_map(|command| {
+        // Windows reports `claude.exe`; macOS may report a full path.
+        let file_name = command
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(command)
+            .to_ascii_lowercase();
+        let stem = file_name.strip_suffix(".exe").unwrap_or(&file_name);
+        ANCESTOR_AGENTS
+            .iter()
+            .find(|(binary, _)| *binary == stem)
+            .map(|(_, agent)| *agent)
+    });
+    let (name, evidence) = match (detect_agent_source_from(&get), from_process) {
+        (Some(name), Some(process))
+            if agent_family(&name).is_some() && agent_family(&name) == agent_family(process) =>
+        {
+            (name, AgentEvidence::EnvAndProcess)
+        }
+        (Some(name), Some(_) | None) => (name, AgentEvidence::Env),
+        (None, Some(process)) => (process.to_string(), AgentEvidence::Process),
+        (None, None) => return None,
+    };
+    let session = agent_session_id(&name, &get);
+    Some(AgentAttribution {
+        name,
+        session,
+        evidence,
+    })
+}
+
+/// The agent family a detected name belongs to. `AI_AGENT` is forwarded
+/// verbatim (`claude-code/2.1.120/agent`, `claude-code_2-1-332_agent`), so
+/// families match on the leading name.
+fn agent_family(name: &str) -> Option<&'static str> {
+    ["claude-code", "codex", "amp", "gemini", "opencode", "goose"]
+        .into_iter()
+        .find(|family| name.starts_with(family))
+}
+
+/// The detected agent's own session ID, read only from that agent's
+/// variable, so a nested agent's ID is never borrowed. An ID that STS or
+/// trusted identity propagation would refuse is dropped rather than sent.
+///
+/// - `CLAUDE_CODE_SESSION_ID`: "Set automatically to the current session ID
+///   in Bash and PowerShell tool subprocesses" (<https://code.claude.com/docs/en/env-vars>)
+/// - `CODEX_THREAD_ID`: <https://github.com/openai/codex/blob/main/codex-rs/core/src/spawn.rs#L25>
+/// - `AMP_THREAD_ID`: <https://awsteele.com/blog/2026/12/01/agent-attribution-via-trusted-identity-propagation.html>
+fn agent_session_id<F>(name: &str, get: F) -> Option<AgentSessionId>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let var = match agent_family(name)? {
+        "claude-code" => "CLAUDE_CODE_SESSION_ID",
+        "codex" => "CODEX_THREAD_ID",
+        "amp" => "AMP_THREAD_ID",
+        _ => return None,
+    };
+    AgentSessionId::parse(&get(var)?).ok()
 }
 
 /// Build the cache key for AWS STS credentials.
 ///
-/// The agent source is folded into the key so that agent and non-agent
-/// invocations (and invocations from different agents) never share a
-/// cached entry — they receive credentials with different session
-/// policies and principal tags. See issue #398.
+/// The agent attribution ([`AgentAttribution::cache_discriminator`]) is
+/// folded into the key so that agent and non-agent invocations, different
+/// agents, and different sessions of one agent never share a cached entry —
+/// they receive credentials with different session policies and principal
+/// tags. See issue #398.
 fn build_cache_key(role_arn: &str, mgmt: Option<&str>, agent: Option<&str>) -> String {
     let suffix = match agent {
         Some(src) => format!(":agent:{src}"),
@@ -257,6 +345,11 @@ where
     // OpenAI Codex: https://github.com/openai/codex
     if get("CODEX_SANDBOX").is_some() || get("CODEX_THREAD_ID").is_some() {
         return Some("codex".to_string());
+    }
+    // Amp exports its thread ID to the commands it runs:
+    // https://awsteele.com/blog/2026/12/01/agent-attribution-via-trusted-identity-propagation.html
+    if get("AMP_THREAD_ID").is_some() {
+        return Some("amp".to_string());
     }
     // GitHub Copilot: https://github.com/microsoft/vscode/issues/265446
     if get("COPILOT_MODEL").is_some() {
@@ -332,7 +425,7 @@ pub(crate) async fn exchange_for_sts_credentials(req: StsRequest<'_>) -> Result<
     // Detection must happen at the caller — and, for cached callers, before
     // the cache lookup — otherwise a cache hit would silently return
     // credentials minted in the wrong context (issue #398).
-    let policies = agent_session_policies(agent_source);
+    let policies = agent_session_policies(agent_source.map(|a| a.name.as_str()));
 
     let (chain_role, pin_role) = select_chain_and_pin(role_arn, mgmt);
 
@@ -396,7 +489,7 @@ pub(crate) async fn exchange_for_sts_credentials(req: StsRequest<'_>) -> Result<
 /// for the subsequent STS calls, the ID token, and the session name.
 async fn fetch_aws_oidc_token(
     server: &ServerUrl,
-    agent_source: Option<&str>,
+    agent_source: Option<&AgentAttribution>,
     pin_role: Option<&str>,
 ) -> Result<(reqwest::Client, SecretString, String)> {
     let mut client = VouchClient::new(server).await?;
@@ -405,7 +498,11 @@ async fn fetch_aws_oidc_token(
     // covers the claim in transit; the value itself is this client's assertion.
     // Server extracts this to add AI-specific session tags to the JWT.
     if let Some(source) = agent_source {
-        tracing::info!("AI agent detected ({source}), applying ReadOnlyAccess session policy");
+        tracing::info!(
+            agent = %source.name,
+            evidence = source.evidence.as_str(),
+            "AI agent detected, applying ReadOnlyAccess session policy"
+        );
         client.set_dpop_source(source);
     }
 
@@ -1073,15 +1170,20 @@ pub(crate) async fn get_aws_credentials(
     // cached entry, which would otherwise hand the agent credentials minted
     // without ReadOnlyAccess / `vouch:AccessType=ai` tags (issue #398).
     let agent_source = detect_agent_source();
-    let cache_key = build_cache_key(
-        role.arn,
-        management_role.as_deref(),
-        agent_source.as_deref(),
-    );
+    let agent_key = agent_source
+        .as_ref()
+        .map(AgentAttribution::cache_discriminator);
+    let cache_key = build_cache_key(role.arn, management_role.as_deref(), agent_key.as_deref());
 
     let account_access = management_role
         .as_deref()
-        .and_then(|m| account_access_identity_center(&vouch_config, m, agent_source.as_deref()))
+        .and_then(|m| {
+            account_access_identity_center(
+                &vouch_config,
+                m,
+                agent_source.as_ref().map(|a| a.name.as_str()),
+            )
+        })
         .cloned();
     let mgmt = management_role;
     let agent = agent_source;
@@ -1104,7 +1206,7 @@ pub(crate) async fn get_aws_credentials(
                 return Ok((output.to_json(), expires_at));
             }
         }
-        let output = fetch_and_assume(server, role, mgmt.as_deref(), agent.as_deref()).await?;
+        let output = fetch_and_assume(server, role, mgmt.as_deref(), agent.as_ref()).await?;
         let expires_at = output.expiration.clone();
         Ok((output.to_json(), expires_at))
     })
@@ -1147,7 +1249,7 @@ async fn fetch_and_assume(
     server: &ServerUrl,
     role: RoleTarget<'_>,
     mgmt_role: Option<&str>,
-    agent_source: Option<&str>,
+    agent_source: Option<&AgentAttribution>,
 ) -> Result<CredentialProcessOutput> {
     let region = aws::resolve_region_with_fallback(role.arn)?;
 
@@ -1552,6 +1654,141 @@ mod tests {
             .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
             .collect();
         move |k| map.get(k).cloned()
+    }
+
+    fn ancestors(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| (*n).to_string()).collect()
+    }
+
+    const CLAUDE_BIN: &str = "/opt/homebrew/Caskroom/claude-code@latest/2.1.332/claude";
+
+    /// Claude Code exports `CLAUDE_CODE_SESSION_ID` "to the current session
+    /// ID in Bash and PowerShell tool subprocesses" (code.claude.com env-vars).
+    /// `AI_AGENT` is forwarded verbatim, so the session lookup keys off the
+    /// agent family, not the exact name.
+    #[test]
+    fn test_detect_agent_claude_code_session_and_both_signals() {
+        let got = detect_agent_from(
+            env(&[
+                ("AI_AGENT", "claude-code_2-1-332_agent"),
+                ("CLAUDECODE", "1"),
+                (
+                    "CLAUDE_CODE_SESSION_ID",
+                    "9dd291bf-5d22-4112-9442-6bdb70abd10e",
+                ),
+            ]),
+            &ancestors(&["/bin/zsh", CLAUDE_BIN, "/usr/bin/login"]),
+        )
+        .unwrap();
+        assert_eq!(got.name, "claude-code_2-1-332_agent");
+        assert_eq!(
+            got.session.map(|s| s.as_str().to_string()).as_deref(),
+            Some("9dd291bf-5d22-4112-9442-6bdb70abd10e")
+        );
+        assert_eq!(got.evidence, AgentEvidence::EnvAndProcess);
+    }
+
+    #[test]
+    fn test_detect_agent_env_only_when_no_agent_ancestor() {
+        let got = detect_agent_from(
+            env(&[("CODEX_THREAD_ID", "thread-7")]),
+            &ancestors(&["/bin/bash"]),
+        )
+        .unwrap();
+        assert_eq!(got.name, "codex");
+        assert_eq!(got.session.unwrap().as_str(), "thread-7");
+        assert_eq!(got.evidence, AgentEvidence::Env);
+    }
+
+    /// An agent that launches the CLI with a scrubbed environment is still
+    /// caught by its binary among the ancestors.
+    #[test]
+    fn test_detect_agent_process_only_when_env_scrubbed() {
+        let got = detect_agent_from(env(&[]), &ancestors(&["sh", CLAUDE_BIN])).unwrap();
+        assert_eq!(got.name, "claude-code");
+        assert_eq!(got.session, None);
+        assert_eq!(got.evidence, AgentEvidence::Process);
+    }
+
+    /// `AGENT=amp` and `AMP_THREAD_ID` both name Amp; the thread ID is its
+    /// session.
+    #[test]
+    fn test_detect_agent_amp_thread_id() {
+        let got = detect_agent_from(
+            env(&[("AGENT", "amp"), ("AMP_THREAD_ID", "T-01a23088-452b")]),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(got.name, "amp");
+        assert_eq!(got.session.unwrap().as_str(), "T-01a23088-452b");
+        let by_thread_only = detect_agent_from(env(&[("AMP_THREAD_ID", "T-1")]), &[]).unwrap();
+        assert_eq!(by_thread_only.name, "amp");
+    }
+
+    /// A Claude Code session running inside Codex must not borrow Codex's
+    /// thread ID, and a mismatched ancestor is not corroboration.
+    #[test]
+    fn test_detect_agent_never_borrows_another_agents_session() {
+        let got = detect_agent_from(
+            env(&[("CLAUDECODE", "1"), ("CODEX_THREAD_ID", "thread-7")]),
+            &ancestors(&["codex"]),
+        )
+        .unwrap();
+        assert_eq!(got.name, "claude-code");
+        assert_eq!(got.session, None);
+        assert_eq!(got.evidence, AgentEvidence::Env);
+    }
+
+    /// A session ID STS or TIP would refuse is dropped, not sent: sending it
+    /// would fail the whole credential request.
+    #[test]
+    fn test_detect_agent_drops_unrepresentable_session_id() {
+        let got = detect_agent_from(
+            env(&[("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", "has space")]),
+            &[],
+        )
+        .unwrap();
+        assert_eq!(got.session, None);
+    }
+
+    /// Windows reports the executable as `claude.exe`, in any case.
+    #[test]
+    fn test_detect_agent_windows_exe_ancestor() {
+        let got = detect_agent_from(
+            env(&[]),
+            &ancestors(&["cmd.exe", "C:\\Users\\me\\.local\\bin\\Claude.EXE"]),
+        )
+        .unwrap();
+        assert_eq!(got.name, "claude-code");
+        assert_eq!(got.evidence, AgentEvidence::Process);
+    }
+
+    /// IDEs host human terminals, so they are not agent ancestors.
+    #[test]
+    fn test_detect_agent_ignores_ide_ancestors() {
+        let ides = ancestors(&[
+            "/Applications/Cursor.app/Contents/MacOS/Cursor",
+            "/Applications/Visual Studio Code.app/Contents/MacOS/Code",
+            "claude-helper",
+        ]);
+        assert_eq!(detect_agent_from(env(&[]), &ides), None);
+    }
+
+    /// Each agent session's credentials carry its own tags, so two sessions
+    /// of one agent must not share a cached entry.
+    #[test]
+    fn test_build_cache_key_differs_between_agent_sessions() {
+        let session = |id: &str| AgentAttribution {
+            name: "claude-code".to_string(),
+            session: Some(AgentSessionId::parse(id).unwrap()),
+            evidence: AgentEvidence::Env,
+        };
+        let a = session("s1").cache_discriminator();
+        let b = session("s2").cache_discriminator();
+        assert_ne!(
+            build_cache_key(ROLE, None, Some(&a)),
+            build_cache_key(ROLE, None, Some(&b))
+        );
     }
 
     /// Claude Code v2.1.120+ sets `AI_AGENT=<name>/<version>/<context>`. The

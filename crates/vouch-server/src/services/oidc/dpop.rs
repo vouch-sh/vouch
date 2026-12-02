@@ -19,6 +19,7 @@ use subtle::ConstantTimeEq;
 use axum::Json;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
+use vouch_common::agent::{AgentAttribution, AgentEvidence, AgentSessionId};
 use vouch_common::protocol;
 
 use crate::arrival::ArrivalTime;
@@ -110,10 +111,45 @@ pub struct DpopClaims {
     /// Access token hash (for protected resource requests).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ath: Option<String>,
-    /// Credential source identifier (custom claim, RFC 9449 §4.2 allows additional claims).
-    /// When present, the server adds AI-specific session tags to issued tokens.
+    /// AI agent name (custom claim). RFC 9449 §4.2: "A DPoP proof MAY
+    /// contain other JOSE Header Parameters or claims as defined by
+    /// extension, profile, or deployment-specific requirements." When
+    /// present, the server adds AI-specific session tags to issued tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// The agent's own session ID (custom claim). Only with `source`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_session: Option<AgentSessionId>,
+    /// How the client detected the agent (custom claim). Required with
+    /// `source`, absent without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_evidence: Option<AgentEvidence>,
+}
+
+impl DpopClaims {
+    /// The agent attribution the three `source*` claims state together.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DpopError::InvalidFormat`] when `source` lacks
+    /// `source_evidence`, or a session or evidence claim arrives without
+    /// `source`.
+    fn agent(&self) -> Result<Option<AgentAttribution>, DpopError> {
+        match (&self.source, &self.source_session, self.source_evidence) {
+            (None, None, None) => Ok(None),
+            (Some(name), session, Some(evidence)) => Ok(Some(AgentAttribution {
+                name: name.clone(),
+                session: session.clone(),
+                evidence,
+            })),
+            (Some(_), _, None) => Err(DpopError::InvalidFormat(
+                "source requires source_evidence".to_string(),
+            )),
+            (None, Some(_), _) | (None, None, Some(_)) => Err(DpopError::InvalidFormat(
+                "source_session and source_evidence require source".to_string(),
+            )),
+        }
+    }
 }
 
 // CnfClaim is defined in claims.rs (used for both DPoP and mTLS binding).
@@ -362,8 +398,8 @@ pub struct ValidatedDpopProof {
     pub(crate) jkt: String,
     /// Unique identifier from the proof.
     pub(crate) jti: String,
-    /// Credential source identifier from the DPoP proof (custom claim).
-    pub(crate) source: Option<String>,
+    /// AI agent attribution from the DPoP proof's `source*` custom claims.
+    pub(crate) source: Option<AgentAttribution>,
     /// The replay guarantee itself: the witness
     /// [`db::check_and_store_dpop_jti_at_second`]
     /// returns when its atomic insert wins. Holding it is what makes "this
@@ -382,7 +418,7 @@ impl ValidatedDpopProof {
     /// Test-only constructor. Production code must obtain a witness via
     /// [`validate_dpop_proof`] / [`validate_dpop_at_resource`].
     #[cfg(any(test, feature = "test-utils"))]
-    pub(crate) fn for_testing(jkt: String, jti: String, source: Option<String>) -> Self {
+    pub(crate) fn for_testing(jkt: String, jti: String, source: Option<AgentAttribution>) -> Self {
         Self {
             jkt,
             jti,
@@ -713,6 +749,8 @@ async fn validate_dpop_common(
 ) -> Result<ValidatedDpopProof, DpopError> {
     // Parse header, verify signature, and extract claims in a single pass
     let (header, claims) = parse_and_verify_dpop_proof(proof.0)?;
+    // Refuse an inconsistent attribution before the JTI is committed.
+    let source = claims.agent()?;
 
     // The JTI retention window and the proof-freshness window are two halves
     // of one single-use guarantee, so they must be measured from one instant.
@@ -815,7 +853,7 @@ async fn validate_dpop_common(
     Ok(ValidatedDpopProof {
         jkt,
         jti: claims.jti,
-        source: claims.source,
+        source,
         _jti_claim: jti_claim,
     })
 }
@@ -1220,11 +1258,69 @@ mod tests {
             nonce: None,
             ath: None,
             source: None,
+            source_session: None,
+            source_evidence: None,
         }
     }
 
     fn now() -> Timestamp {
         Timestamp::now()
+    }
+
+    /// The `source*` claims arrive as JSON from the client's proof.
+    fn claims_with(extra: serde_json::Value) -> Result<DpopClaims, serde_json::Error> {
+        let mut claims = serde_json::json!({
+            "jti": "j", "htm": "POST", "htu": "https://vouch.example/v1/x", "iat": 1_700_000_000,
+        });
+        if let (Some(obj), Some(more)) = (claims.as_object_mut(), extra.as_object()) {
+            obj.extend(more.clone());
+        }
+        serde_json::from_value(claims)
+    }
+
+    // RFC 9449 §4.2: "A DPoP proof MAY contain other JOSE Header Parameters
+    // or claims as defined by extension, profile, or deployment-specific
+    // requirements." Vouch's `source*` claims are such an extension.
+    #[test]
+    fn agent_claims_parse_into_attribution() {
+        let claims = claims_with(serde_json::json!({
+            "source": "claude-code",
+            "source_session": "9dd291bf-5d22",
+            "source_evidence": "env+process",
+        }))
+        .unwrap();
+        let agent = claims.agent().unwrap().unwrap();
+        assert_eq!(agent.name, "claude-code");
+        assert_eq!(agent.session.unwrap().as_str(), "9dd291bf-5d22");
+        assert_eq!(agent.evidence, AgentEvidence::EnvAndProcess);
+
+        let human = claims_with(serde_json::json!({})).unwrap();
+        assert!(human.agent().unwrap().is_none());
+    }
+
+    #[test]
+    fn agent_claims_must_be_consistent() {
+        for extra in [
+            serde_json::json!({ "source": "claude-code" }),
+            serde_json::json!({ "source_evidence": "env" }),
+            serde_json::json!({ "source_session": "s1", "source_evidence": "env" }),
+        ] {
+            let claims = claims_with(extra.clone()).unwrap();
+            assert!(
+                matches!(claims.agent(), Err(DpopError::InvalidFormat(_))),
+                "{extra}"
+            );
+        }
+    }
+
+    #[test]
+    fn agent_claims_refuse_unknown_evidence_and_bad_session() {
+        for extra in [
+            serde_json::json!({ "source": "x", "source_evidence": "telepathy" }),
+            serde_json::json!({ "source": "x", "source_evidence": "env", "source_session": "a b" }),
+        ] {
+            assert!(claims_with(extra.clone()).is_err(), "{extra}");
+        }
     }
 
     /// Build a validation-params struct with sensible defaults, overriding
