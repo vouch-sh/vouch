@@ -593,10 +593,6 @@ pub(crate) async fn token(
 /// on success, or a response-ready `Response` on any auth failure
 /// (unknown client, invalid secret, missing required cert, confidential
 /// client presented without auth, etc.).
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn resolve_non_jwt_auth(
     state: &Arc<AppState>,
     headers: &HeaderMap,

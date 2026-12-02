@@ -752,10 +752,6 @@ pub(crate) async fn put_user(
 
 /// Reads the User a write targets, answering 404 when it is not in the
 /// caller's organization.
-#[expect(
-    clippy::result_large_err,
-    reason = "Err is an HTTP Response; size is acceptable in error path"
-)]
 async fn get_user_for_write(
     state: &AppState,
     id: &str,
