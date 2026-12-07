@@ -315,8 +315,7 @@ impl SshCa {
         let key_id = vouch_common::ssh_cert_key_id(user_email, rp_id);
 
         // Build the certificate
-        let mut nonce = [0u8; Builder::RECOMMENDED_NONCE_SIZE];
-        aws_lc_rs::rand::fill(&mut nonce)
+        let nonce = super::hash::generate_random_bytes(Builder::RECOMMENDED_NONCE_SIZE)
             .map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
         let mut builder = Builder::new(nonce, user_key, valid_after, valid_before)
             .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
