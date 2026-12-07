@@ -5,25 +5,25 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/ami-test.yml':
         - 'actions/checkout@v7.0.1'
-        - 'aws-actions/configure-aws-credentials@v6.3.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/ami.yml':
         - 'actions/checkout@v7.0.1'
-        - 'aws-actions/configure-aws-credentials@v6.3.0'
+        - 'aws-actions/configure-aws-credentials@v6.3.1'
     '.github/workflows/ci.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/dependency-review-action@v5.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'anchore/scan-action@v7.4.2'
+        - 'anchore/scan-action@v7.4.3'
         - 'docker/build-push-action@v7.4.0'
         - 'docker/setup-buildx-action@v4.4.1'
-        - 'embarkstudios/cargo-deny-action@v2.1.3'
-        - 'github/codeql-action@v4.39.4'
+        - 'embarkstudios/cargo-deny-action@v2.1.5'
+        - 'github/codeql-action@v4.39.5'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.0'
-        - 'taiki-e/install-action@v2.90.8'
+        - 'taiki-e/install-action@v2.90.11'
     '.github/workflows/helm.yml':
         - 'actions/checkout@v7.0.1'
         - 'azure/setup-helm@v5.1.0'
@@ -36,8 +36,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'docker/bake-action@v7.5.0'
         - 'docker/setup-buildx-action@v4.4.1'
-        - 'embarkstudios/cargo-deny-action@v2.1.3'
-        - 'softprops/action-gh-release@v3.0.4'
+        - 'embarkstudios/cargo-deny-action@v2.1.5'
+        - 'softprops/action-gh-release@v3.0.5'
     '.github/workflows/reusable-build.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/cache@v6.1.0'
@@ -111,9 +111,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'anchore/scan-action@v7.4.2':
-        ref: 'v7.4.2'
-        commit: 'sha1-27805bf3b4e84b4a5c980df22ed233c00390a439'
+    'anchore/scan-action@v7.4.3':
+        ref: 'v7.4.3'
+        commit: 'sha1-11983a512817154c80a9db660c1a184be7513ed6'
         owner_id: 16208487
         repo_id: 212692077
     'astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7':
@@ -121,9 +121,9 @@ dependencies:
         commit: 'sha1-c18668ad3cf93ea998bef934396af7bb5c839dc7'
         owner_id: 115962839
         repo_id: 846733598
-    'aws-actions/configure-aws-credentials@v6.3.0':
-        ref: 'v6.3.0'
-        commit: 'sha1-e1253824e5c10ff9df46874f81ed3ec929e19cfd'
+    'aws-actions/configure-aws-credentials@v6.3.1':
+        ref: 'v6.3.1'
+        commit: 'sha1-45666896f5d8e0f10ae255413f3a4cdd03bdc8f5'
         owner_id: 57468012
         repo_id: 220391287
     'azure/setup-helm@v5.1.0':
@@ -156,14 +156,14 @@ dependencies:
         commit: 'sha1-f87e5991a6d7451dcb8d9637bfbc97413f497069'
         owner_id: 5429470
         repo_id: 288485773
-    'embarkstudios/cargo-deny-action@v2.1.3':
-        ref: 'v2.1.3'
-        commit: 'sha1-17aeb3c839e42274e2b8adf721c8c65edfdc74dd'
+    'embarkstudios/cargo-deny-action@v2.1.5':
+        ref: 'v2.1.5'
+        commit: 'sha1-bb119f768ea239e765aeaef5769558d4f21213aa'
         owner_id: 44887257
         repo_id: 228054692
-    'github/codeql-action@v4.39.4':
-        ref: 'v4.39.4'
-        commit: 'sha1-1bd86f2fdb4b86187fa4059f16f31a3202acc9ea'
+    'github/codeql-action@v4.39.5':
+        ref: 'v4.39.5'
+        commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'
         owner_id: 9919
         repo_id: 259445878
     'helm/chart-testing-action@v2.9.0':
@@ -184,9 +184,9 @@ dependencies:
         commit: 'sha1-058700fb89886acfce8d1cc511d69a11eb8f9862'
         owner_id: 29988
         repo_id: 1213024231
-    'softprops/action-gh-release@v3.0.4':
-        ref: 'v3.0.4'
-        commit: 'sha1-8a0cd651e5b2365bd640854a3fa5dfc70e4875f3'
+    'softprops/action-gh-release@v3.0.5':
+        ref: 'v3.0.5'
+        commit: 'sha1-88b783939ccdbabad21b9a37510aed7fad5f2e60'
         owner_id: 2242
         repo_id: 204253808
     'swatinem/rust-cache@v2.9.3':
@@ -194,8 +194,8 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@v2.90.8':
-        ref: 'v2.90.8'
-        commit: 'sha1-fe3acb53a98b62c772db35de75ce0e4595e7ca8c'
+    'taiki-e/install-action@v2.90.11':
+        ref: 'v2.90.11'
+        commit: 'sha1-073e1fd0bc889c9aee68dbaaa927cde1b5653a83'
         owner_id: 43724913
         repo_id: 442947557
