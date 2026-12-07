@@ -116,7 +116,7 @@ jobs:
           echo "Building AMI for tag ${TAG} (version ${VERSION})"
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.ASSUME_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -183,7 +183,7 @@ jobs:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.ASSUME_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -445,7 +445,7 @@ jobs:
 
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.ASSUME_ROLE_ARN }}
           aws-region: us-east-1
@@ -528,7 +528,7 @@ jobs:
 
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.ASSUME_ROLE_ARN }}
           aws-region: ${{ matrix.region }}
@@ -594,7 +594,7 @@ jobs:
 
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.ASSUME_ROLE_ARN }}
           aws-region: us-east-1
