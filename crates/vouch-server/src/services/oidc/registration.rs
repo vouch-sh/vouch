@@ -19,7 +19,7 @@
 
 use crate::AppState;
 use crate::crypto::alg::JwsAlgorithm;
-use crate::crypto::{generate_random_bytes, hash_token};
+use crate::crypto::hash_token;
 use crate::db::{
     self, ClientKeys, CreateOAuthClientParams, FapiProfile, KeyType, OAuthClient, OAuthClientType,
     OAuthEventType, RegistrationSource, TokenEndpointAuthMethod, UpdateClientRegistrationParams,
@@ -28,13 +28,12 @@ use crate::error::{OAuthErrorCode, ServiceError};
 use crate::services::oidc::SUPPORTED_RESPONSE_TYPES;
 use crate::services::oidc::grant_type::OAuthGrantType;
 use axum::http::StatusCode;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 use vouch_common::protocol::{GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_CLIENT_CREDENTIALS};
+use vouch_common::random::random_token;
 
 // ============================================================================
 // Allowed Grant and Response Types
@@ -565,7 +564,7 @@ pub async fn register_client(
 
     // 14. Generate registration access token
     let reg_token = generate_registration_token()?;
-    let reg_token_hash = hash_token(&reg_token);
+    let reg_token_hash = hash_token(reg_token.expose_secret());
 
     // 15. Create the client
     let (client, client_id) = db::create_oauth_client(
@@ -646,10 +645,9 @@ pub async fn register_client(
 
     // 17. Generate client_secret for confidential clients
     let client_secret = if jwks_auth.auth_method.uses_client_secret() {
-        let secret_bytes = generate_random_bytes(SECRET_LENGTH)
+        let secret = random_token("vouch_", SECRET_LENGTH)
             .map_err(|_| ServiceError::Internal("Failed to generate client secret".to_string()))?;
-        let secret = format!("vouch_{}", URL_SAFE_NO_PAD.encode(secret_bytes));
-        let secret_hash = hash_token(&secret);
+        let secret_hash = hash_token(secret.expose_secret());
 
         db::create_oauth_client_secret(
             &state.store,
@@ -660,7 +658,7 @@ pub async fn register_client(
         )
         .await?;
 
-        Some(SecretString::from(secret))
+        Some(secret)
     } else {
         None
     };
@@ -2021,7 +2019,7 @@ pub async fn update_client_configuration(
 
     // Rotate the registration access token per RFC 7592 Section 2.2
     let new_reg_token = generate_registration_token()?;
-    let new_reg_token_hash = hash_token(&new_reg_token);
+    let new_reg_token_hash = hash_token(new_reg_token.expose_secret());
 
     // RFC 7592 §2.2 is a full replacement: "Valid values of client metadata
     // fields in this request MUST replace, not augment, the values previously
@@ -2419,11 +2417,10 @@ fn validate_https_uri(field_name: &str, uri: Option<&str>) -> Result<(), Service
 }
 
 /// Generate a secure random registration access token (RFC 7592 prep).
-fn generate_registration_token() -> Result<String, ServiceError> {
-    let bytes = generate_random_bytes(REGISTRATION_TOKEN_LENGTH).map_err(|_| {
+fn generate_registration_token() -> Result<SecretString, ServiceError> {
+    random_token("vouch_reg_", REGISTRATION_TOKEN_LENGTH).map_err(|_| {
         ServiceError::Internal("Failed to generate registration access token".to_string())
-    })?;
-    Ok(format!("vouch_reg_{}", URL_SAFE_NO_PAD.encode(bytes)))
+    })
 }
 
 // ============================================================================

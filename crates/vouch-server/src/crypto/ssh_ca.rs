@@ -288,7 +288,7 @@ impl SshCa {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let serial = random_array()
-            .map(u64::from_be_bytes)
+            .map(|bytes| u64::from_be_bytes(*bytes))
             .map_err(|_| anyhow::anyhow!("Failed to generate random serial bytes"))?;
 
         // Calculate validity period
@@ -302,9 +302,9 @@ impl SshCa {
         let key_id = vouch_common::ssh_cert_key_id(user_email, rp_id);
 
         // Build the certificate
-        let nonce: [u8; Builder::RECOMMENDED_NONCE_SIZE] =
-            random_array().map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
-        let mut builder = Builder::new(nonce, user_key, valid_after, valid_before)
+        let nonce = random_array::<{ Builder::RECOMMENDED_NONCE_SIZE }>()
+            .map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
+        let mut builder = Builder::new(nonce.to_vec(), user_key, valid_after, valid_before)
             .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
 
         builder

@@ -30,6 +30,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::{Span, Timestamp};
 use secrecy::{ExposeSecret, SecretString};
 use std::sync::Arc;
+use vouch_common::random::random_token;
 use vouch_common::{DeviceCodeRequest, DeviceCodeResponse, DeviceTokenResponse, OAuthError};
 
 use crate::error::{OAuthErrorCode, ServiceError};
@@ -48,9 +49,8 @@ fn oauth_error(status: StatusCode, error: OAuthError) -> Response {
 /// # Errors
 ///
 /// Returns an error if the system RNG fails.
-fn generate_device_code() -> Result<String, aws_lc_rs::error::Unspecified> {
-    let bytes = crypto::generate_random_bytes(32)?;
-    Ok(URL_SAFE_NO_PAD.encode(&bytes))
+fn generate_device_code() -> Result<SecretString, aws_lc_rs::error::Unspecified> {
+    random_token("", 32)
 }
 
 /// Generate a user-friendly code in XXXX-XXXX format.
@@ -223,7 +223,7 @@ async fn create_device_authorization(
             "Failed to generate user code",
         )
     })?;
-    let device_code_hash = hash_device_code(&device_code);
+    let device_code_hash = hash_device_code(device_code.expose_secret());
 
     let now = Timestamp::now();
     let expires_seconds = i64::try_from(state.config().device_code_expires_seconds).unwrap_or(600);
@@ -255,7 +255,7 @@ async fn create_device_authorization(
     tracing::info!("Created device auth request, user_code: {}", user_code);
 
     Ok(DeviceCodeResponse {
-        device_code,
+        device_code: device_code.expose_secret().to_owned(),
         user_code,
         verification_uri,
         verification_uri_complete,

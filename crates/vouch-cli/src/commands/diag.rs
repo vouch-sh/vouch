@@ -183,7 +183,8 @@ fn run_registration(json: bool, device: &FidoKeyHid, pin: &str) -> Result<Regist
     let user_name = "diag@test.local";
 
     // Generate challenge for registration
-    let challenge: [u8; 32] = vouch_common::random::random_array().context("system RNG failure")?;
+    let challenge: [u8; 32] =
+        *vouch_common::random::random_array().context("system RNG failure")?;
 
     // Build client data for registration
     let client_data = serde_json::json!({
@@ -341,7 +342,8 @@ fn run_authentication(
     out!(json, "");
     out!(json, "{}", tr!("diag-authentication-header"));
 
-    let challenge: [u8; 32] = vouch_common::random::random_array().context("system RNG failure")?;
+    let challenge: [u8; 32] =
+        *vouch_common::random::random_array().context("system RNG failure")?;
 
     // Build client data for authentication
     let client_data = serde_json::json!({

@@ -1030,6 +1030,7 @@ fn test_max_contacts_is_reasonable() {
 #[test]
 fn test_generate_registration_token_has_prefix() {
     let token = generate_registration_token().unwrap();
+    let token = token.expose_secret();
     assert!(
         token.starts_with("vouch_reg_"),
         "Registration token must start with 'vouch_reg_': got '{token}'"
@@ -1041,6 +1042,7 @@ fn test_generate_registration_token_has_prefix() {
 #[test]
 fn test_generate_registration_token_length() {
     let token = generate_registration_token().unwrap();
+    let token = token.expose_secret();
     // "vouch_reg_" = 10 chars; base64url(32 bytes) = 43 chars → total ≥ 50
     assert!(
         token.len() >= 50,
@@ -1055,7 +1057,11 @@ fn test_generate_registration_token_length() {
 fn test_generate_registration_token_is_unique() {
     let t1 = generate_registration_token().unwrap();
     let t2 = generate_registration_token().unwrap();
-    assert_ne!(t1, t2, "Registration tokens must be unique");
+    assert_ne!(
+        t1.expose_secret(),
+        t2.expose_secret(),
+        "Registration tokens must be unique"
+    );
 }
 
 /// Token suffix must be valid base64url (no '+', '/', '=' padding).
@@ -1063,6 +1069,7 @@ fn test_generate_registration_token_is_unique() {
 #[test]
 fn test_generate_registration_token_suffix_is_base64url() {
     let token = generate_registration_token().unwrap();
+    let token = token.expose_secret();
     let suffix = token.strip_prefix("vouch_reg_").unwrap();
     assert!(
         !suffix.contains('+') && !suffix.contains('/') && !suffix.contains('='),

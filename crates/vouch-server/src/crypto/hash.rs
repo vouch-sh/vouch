@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! Cryptographic hashing and random byte generation utilities.
 
+use vouch_common::random::random_bytes;
+use zeroize::Zeroizing;
+
 /// Hash a token for storage/lookup using SHA-256.
 ///
 /// Returns a base64url-encoded hash of the token. This is used to store
@@ -15,14 +18,16 @@ pub fn hash_token(token: &str) -> String {
     URL_SAFE_NO_PAD.encode(hash.as_ref())
 }
 
-/// Generate cryptographically secure random bytes.
+/// Generate cryptographically secure random bytes, wiped when dropped.
 ///
 /// # Errors
 ///
 /// Returns an error if the system RNG fails, which should never happen on
 /// a correctly functioning system.
-pub fn generate_random_bytes(len: usize) -> Result<Vec<u8>, aws_lc_rs::error::Unspecified> {
-    vouch_common::random::random_bytes(len)
+pub fn generate_random_bytes(
+    len: usize,
+) -> Result<Zeroizing<Vec<u8>>, aws_lc_rs::error::Unspecified> {
+    random_bytes(len)
 }
 
 /// Generate a 32-byte challenge for WebAuthn.
@@ -34,7 +39,8 @@ pub fn generate_random_bytes(len: usize) -> Result<Vec<u8>, aws_lc_rs::error::Un
 ///
 /// Returns an error if the system RNG fails.
 pub fn generate_challenge() -> Result<Vec<u8>, aws_lc_rs::error::Unspecified> {
-    generate_random_bytes(32)
+    // A challenge is sent to the client, so the plain copy is not a secret.
+    generate_random_bytes(32).map(|bytes| bytes.to_vec())
 }
 
 #[cfg(test)]

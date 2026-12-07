@@ -611,10 +611,11 @@ mod tests {
         use vouch_common::random::{generate_ed25519_ssh_key, random_array};
 
         let key = generate_ed25519_ssh_key().unwrap();
-        let nonce: [u8; certificate::Builder::RECOMMENDED_NONCE_SIZE] = random_array().unwrap();
+        let nonce = random_array::<{ certificate::Builder::RECOMMENDED_NONCE_SIZE }>().unwrap();
         let now = u64::try_from(Timestamp::now().as_second()).unwrap();
         let mut builder =
-            certificate::Builder::new(nonce, key.public_key(), now - 60, now + 3600).unwrap();
+            certificate::Builder::new(nonce.to_vec(), key.public_key(), now - 60, now + 3600)
+                .unwrap();
         builder.key_id(key_id).unwrap();
         builder.valid_principal("tester").unwrap();
         let cert = builder.sign(&key).unwrap();

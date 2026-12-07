@@ -5,7 +5,7 @@
 //! from the Vouch server, and stores the certificate alongside the key.
 
 use anyhow::{Context, Result};
-use ssh_key::{LineEnding, PrivateKey, PublicKey, certificate::Certificate};
+use ssh_key::{LineEnding, PublicKey, certificate::Certificate};
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use vouch_agent::AgentClient;
@@ -510,11 +510,14 @@ pub(crate) async fn run(server: &ServerUrl, key_path: Option<&str>, force: bool)
 )]
 mod tests {
     use super::*;
+    use ssh_key::PrivateKey;
     use ssh_key::certificate::Builder;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn test_nonce() -> [u8; Builder::RECOMMENDED_NONCE_SIZE] {
-        vouch_common::random::random_array().unwrap()
+    fn test_nonce() -> Vec<u8> {
+        vouch_common::random::random_bytes(Builder::RECOMMENDED_NONCE_SIZE)
+            .unwrap()
+            .to_vec()
     }
 
     /// The session the tests reuse certificates for.

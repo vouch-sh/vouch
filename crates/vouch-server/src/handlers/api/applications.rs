@@ -10,6 +10,7 @@ use crate::arrival::ArrivalTime;
 use crate::db::store::Transition;
 use crate::db::{self, AccessScope, OAuthEventType};
 use axum::{Json, extract::State, http::StatusCode};
+use secrecy::ExposeSecret;
 use std::sync::Arc;
 
 use crate::error::ServiceError;
@@ -174,7 +175,7 @@ pub(crate) async fn create_application_api(
 
     let client_secret = if client.token_endpoint_auth_method.uses_client_secret() {
         let secret = generate_client_secret();
-        let secret_hash = hash_token(&secret);
+        let secret_hash = hash_token(secret.expose_secret());
 
         if let Err(e) = db::create_oauth_client_secret(
             &state.store,
@@ -197,7 +198,7 @@ pub(crate) async fn create_application_api(
             return Err(e);
         }
 
-        Some(secrecy::SecretString::from(secret))
+        Some(secret)
     } else {
         None
     };
@@ -479,7 +480,7 @@ pub(crate) async fn add_secret_api(
     }
 
     let secret = generate_client_secret();
-    let secret_hash = hash_token(&secret);
+    let secret_hash = hash_token(secret.expose_secret());
 
     // The cap guard (≤ MAX_ACTIVE_SECRETS) is enforced inside
     // create_oauth_client_secret via an OCC-guarded transaction — the
