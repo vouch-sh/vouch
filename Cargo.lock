@@ -7488,7 +7488,6 @@ name = "vouch-agent"
 version = "2026.12.3"
 dependencies = [
  "anyhow",
- "aws-lc-rs",
  "base64 0.23.1",
  "clap",
  "ed25519-dalek",
@@ -7594,11 +7593,13 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
+ "ssh-key",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

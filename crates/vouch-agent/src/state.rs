@@ -607,14 +607,11 @@ mod tests {
 
     /// As [`test_ssh_credentials`], with the certificate key ID `key_id`.
     fn test_ssh_credentials_with_key_id(key_id: &str) -> SshCredentials {
-        use ssh_key::private::Ed25519Keypair;
-        use ssh_key::{PrivateKey, certificate};
+        use ssh_key::certificate;
+        use vouch_common::random::{generate_ed25519_ssh_key, random_array};
 
-        let mut seed = [0u8; 32];
-        aws_lc_rs::rand::fill(&mut seed).unwrap();
-        let key = PrivateKey::from(Ed25519Keypair::from_seed(&seed));
-        let mut nonce = [0u8; certificate::Builder::RECOMMENDED_NONCE_SIZE];
-        aws_lc_rs::rand::fill(&mut nonce).unwrap();
+        let key = generate_ed25519_ssh_key().unwrap();
+        let nonce: [u8; certificate::Builder::RECOMMENDED_NONCE_SIZE] = random_array().unwrap();
         let now = u64::try_from(Timestamp::now().as_second()).unwrap();
         let mut builder =
             certificate::Builder::new(nonce, key.public_key(), now - 60, now + 3600).unwrap();

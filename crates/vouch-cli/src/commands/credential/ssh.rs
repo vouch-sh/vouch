@@ -5,20 +5,18 @@
 //! from the Vouch server, and stores the certificate alongside the key.
 
 use anyhow::{Context, Result};
-use ssh_key::{
-    LineEnding, PrivateKey, PublicKey, certificate::Certificate, private::Ed25519Keypair,
-};
+use ssh_key::{LineEnding, PrivateKey, PublicKey, certificate::Certificate};
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use vouch_agent::AgentClient;
 use vouch_cli::{tr, tr_args, tr_println};
 use vouch_common::{SshCertificateRequest, SshCertificateResponse};
-use zeroize::Zeroizing;
 
 use crate::client::VouchClient;
 use crate::server_url::ServerUrl;
 use crate::utils;
 use vouch_cli::fapi::ClientKey;
+use vouch_common::random::generate_ed25519_ssh_key;
 use vouch_common::{fs, paths};
 
 /// Default SSH key filename (without extension).
@@ -50,17 +48,6 @@ pub(crate) fn ssh_dir() -> Result<PathBuf> {
 /// Get the default SSH key path.
 pub(crate) fn default_key_path() -> Result<PathBuf> {
     Ok(ssh_dir()?.join(DEFAULT_KEY_NAME))
-}
-
-/// Generate an Ed25519 key from the aws-lc-rs system RNG.
-///
-/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
-/// source panics when the OS RNG fails. Drawing the seed here keeps one RNG in
-/// the CLI and turns that failure into an error.
-fn generate_ed25519_key() -> Result<PrivateKey> {
-    let mut seed = Zeroizing::new([0u8; 32]);
-    aws_lc_rs::rand::fill(seed.as_mut()).map_err(|_| anyhow::anyhow!("system RNG failure"))?;
-    Ok(PrivateKey::from(Ed25519Keypair::from_seed(&seed)))
 }
 
 /// Generate a new Ed25519 SSH keypair if it doesn't exist.
@@ -107,7 +94,7 @@ pub(crate) fn ensure_keypair(key_path: &Path) -> Result<KeypairAction> {
     utils::ensure_secure_dir(&ssh_dir()?)?;
 
     // Generate new keypair
-    let private_key = generate_ed25519_key()
+    let private_key = generate_ed25519_ssh_key()
         .map_err(|e| anyhow::anyhow!(tr_args!("err-failed-generate-ssh-key", e = e.to_string())))?;
 
     // Save private key (atomic + secure permissions)
@@ -527,9 +514,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn test_nonce() -> [u8; Builder::RECOMMENDED_NONCE_SIZE] {
-        let mut nonce = [0u8; Builder::RECOMMENDED_NONCE_SIZE];
-        aws_lc_rs::rand::fill(&mut nonce).unwrap();
-        nonce
+        vouch_common::random::random_array().unwrap()
     }
 
     /// The session the tests reuse certificates for.
@@ -552,8 +537,8 @@ mod tests {
         valid_before: u64,
         key_id: &str,
     ) {
-        let ca_key = generate_ed25519_key().unwrap();
-        let user_key = generate_ed25519_key().unwrap();
+        let ca_key = generate_ed25519_ssh_key().unwrap();
+        let user_key = generate_ed25519_ssh_key().unwrap();
 
         // Write private key
         let key_str = user_key.to_openssh(LineEnding::LF).unwrap();
@@ -693,8 +678,8 @@ mod tests {
 
         let now = now_unix();
         // Write cert but NOT the private key
-        let ca_key = generate_ed25519_key().unwrap();
-        let user_key = generate_ed25519_key().unwrap();
+        let ca_key = generate_ed25519_ssh_key().unwrap();
+        let user_key = generate_ed25519_ssh_key().unwrap();
         let mut builder = Builder::new(
             test_nonce(),
             user_key.public_key(),
@@ -721,7 +706,7 @@ mod tests {
         let key_path = dir.path().join("id_ed25519_vouch");
 
         // Write private key but no cert file
-        let user_key = generate_ed25519_key().unwrap();
+        let user_key = generate_ed25519_ssh_key().unwrap();
         let key_str = user_key.to_openssh(LineEnding::LF).unwrap();
         std::fs::write(&key_path, key_str.as_bytes()).unwrap();
 
@@ -733,7 +718,7 @@ mod tests {
     /// is written to `pub_path`, letting tests choose the old (replaced
     /// extension) or new (appended extension) location.
     fn write_test_keypair(key_path: &Path, pub_path: &Path) -> PrivateKey {
-        let key = generate_ed25519_key().unwrap();
+        let key = generate_ed25519_ssh_key().unwrap();
         let key_str = key.to_openssh(LineEnding::LF).unwrap();
         std::fs::write(key_path, key_str.as_bytes()).unwrap();
         let pub_str = key.public_key().to_openssh().unwrap();

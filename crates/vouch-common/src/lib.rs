@@ -22,6 +22,7 @@ pub mod jwk;
 pub mod paths;
 pub mod posture;
 pub mod protocol;
+pub mod random;
 pub mod resource_label;
 pub mod ssh_cert;
 pub(crate) mod url;

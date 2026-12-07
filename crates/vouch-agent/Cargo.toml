@@ -56,5 +56,4 @@ libc = { workspace = true }
 mimalloc = { workspace = true, features = ["secure"] }
 
 [dev-dependencies]
-aws-lc-rs = { workspace = true }
 tempfile = { workspace = true }

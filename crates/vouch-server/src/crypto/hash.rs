@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! Cryptographic hashing and random byte generation utilities.
 
-use aws_lc_rs::rand as aws_rand;
-
 /// Hash a token for storage/lookup using SHA-256.
 ///
 /// Returns a base64url-encoded hash of the token. This is used to store
@@ -24,9 +22,7 @@ pub fn hash_token(token: &str) -> String {
 /// Returns an error if the system RNG fails, which should never happen on
 /// a correctly functioning system.
 pub fn generate_random_bytes(len: usize) -> Result<Vec<u8>, aws_lc_rs::error::Unspecified> {
-    let mut bytes = vec![0u8; len];
-    aws_rand::fill(&mut bytes)?;
-    Ok(bytes)
+    vouch_common::random::random_bytes(len)
 }
 
 /// Generate a 32-byte challenge for WebAuthn.

@@ -11,24 +11,11 @@ use anyhow::{Context, Result, bail};
 use ssh_key::{
     Algorithm, LineEnding, PrivateKey, PublicKey,
     certificate::{Builder, CertType},
-    private::Ed25519Keypair,
 };
 use std::path::Path;
-use zeroize::Zeroizing;
+use vouch_common::random::{generate_ed25519_ssh_key, random_array};
 
 use super::kms_signer::KmsSignerEd25519;
-
-/// Generate an Ed25519 key from the aws-lc-rs system RNG.
-///
-/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
-/// source panics when the OS RNG fails. Drawing the seed here keeps one RNG in
-/// the server and turns that failure into an error.
-fn generate_ed25519_key() -> Result<PrivateKey> {
-    let mut seed = Zeroizing::new([0u8; 32]);
-    aws_lc_rs::rand::fill(seed.as_mut())
-        .map_err(|_| anyhow::anyhow!("system RNG failed while generating an Ed25519 seed"))?;
-    Ok(PrivateKey::from(Ed25519Keypair::from_seed(&seed)))
-}
 
 /// A CA private key that has been checked to be Ed25519.
 ///
@@ -193,7 +180,8 @@ impl SshCa {
         tracing::info!("Generating new SSH CA keypair at {}", path.display());
 
         // Generate new Ed25519 keypair
-        let private_key = generate_ed25519_key().context("Failed to generate SSH CA key")?;
+        let private_key = generate_ed25519_ssh_key()
+            .map_err(|_| anyhow::anyhow!("Failed to generate SSH CA key: system RNG failure"))?;
 
         // Create parent directory if needed
         if let Some(parent) = path.parent()
@@ -299,10 +287,9 @@ impl SshCa {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
-        let mut rand_bytes = [0u8; 8];
-        aws_lc_rs::rand::fill(&mut rand_bytes)
+        let serial = random_array()
+            .map(u64::from_be_bytes)
             .map_err(|_| anyhow::anyhow!("Failed to generate random serial bytes"))?;
-        let serial = u64::from_be_bytes(rand_bytes);
 
         // Calculate validity period
         let valid_after = now;
@@ -315,8 +302,8 @@ impl SshCa {
         let key_id = vouch_common::ssh_cert_key_id(user_email, rp_id);
 
         // Build the certificate
-        let nonce = super::hash::generate_random_bytes(Builder::RECOMMENDED_NONCE_SIZE)
-            .map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
+        let nonce: [u8; Builder::RECOMMENDED_NONCE_SIZE] =
+            random_array().map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
         let mut builder = Builder::new(nonce, user_key, valid_after, valid_before)
             .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
 
@@ -460,13 +447,13 @@ mod tests {
 
     #[test]
     fn test_serial_is_full_64bit_random() {
-        let ca_key = generate_ed25519_key().unwrap();
+        let ca_key = generate_ed25519_ssh_key().unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
-        let user_key = generate_ed25519_key().unwrap();
+        let user_key = generate_ed25519_ssh_key().unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Generate multiple certificates and verify serial uniqueness
@@ -497,14 +484,14 @@ mod tests {
         use ssh_key::certificate::Certificate;
 
         // Generate a CA keypair
-        let ca_key = generate_ed25519_key().unwrap();
+        let ca_key = generate_ed25519_ssh_key().unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
         // Generate a user keypair
-        let user_key = generate_ed25519_key().unwrap();
+        let user_key = generate_ed25519_ssh_key().unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Sign a certificate
@@ -577,7 +564,7 @@ mod tests {
 
     #[test]
     fn test_ca_key_accepts_ed25519() {
-        let key = generate_ed25519_key().unwrap();
+        let key = generate_ed25519_ssh_key().unwrap();
         assert!(Ed25519CaKey::new(key).is_ok());
     }
 
