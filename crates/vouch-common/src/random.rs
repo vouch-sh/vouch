@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-//! Random bytes and keys from the aws-lc-rs system RNG.
+//! Random bytes and bearer secrets from the aws-lc-rs system RNG.
 //!
 //! The server, CLI, and agent all draw randomness here, so the workspace has
 //! one RNG and an RNG failure is an error the caller handles rather than a
@@ -14,8 +14,6 @@ use aws_lc_rs::error::Unspecified;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use secrecy::SecretString;
-use ssh_key::PrivateKey;
-use ssh_key::private::Ed25519Keypair;
 use zeroize::Zeroizing;
 
 /// Generate `len` cryptographically secure random bytes.
@@ -56,20 +54,6 @@ pub fn random_token(prefix: &str, len: usize) -> Result<SecretString, Unspecifie
     Ok(SecretString::from(token.as_str()))
 }
 
-/// Generate an Ed25519 SSH private key.
-///
-/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
-/// source panics when the OS RNG fails. The seed is drawn here instead and
-/// zeroized once the key is built.
-///
-/// # Errors
-///
-/// Returns an error if the system RNG fails.
-pub fn generate_ed25519_ssh_key() -> Result<PrivateKey, Unspecified> {
-    let seed = random_array::<32>()?;
-    Ok(PrivateKey::from(Ed25519Keypair::from_seed(&seed)))
-}
-
 #[cfg(test)]
 #[expect(
     clippy::unwrap_used,
@@ -78,7 +62,6 @@ pub fn generate_ed25519_ssh_key() -> Result<PrivateKey, Unspecified> {
 mod tests {
     use super::*;
     use secrecy::ExposeSecret;
-    use ssh_key::{Algorithm, LineEnding};
 
     #[test]
     fn random_bytes_has_requested_length() {
@@ -107,21 +90,5 @@ mod tests {
         );
         let other = random_token("vouch_", 32).unwrap();
         assert_ne!(token.expose_secret(), other.expose_secret());
-    }
-
-    #[test]
-    fn generated_ssh_keys_are_distinct_ed25519() {
-        let a = generate_ed25519_ssh_key().unwrap();
-        let b = generate_ed25519_ssh_key().unwrap();
-        assert_eq!(a.algorithm(), Algorithm::Ed25519);
-        assert_ne!(a.public_key().key_data(), b.public_key().key_data());
-    }
-
-    #[test]
-    fn generated_ssh_key_round_trips_through_openssh() {
-        let key = generate_ed25519_ssh_key().unwrap();
-        let pem = key.to_openssh(LineEnding::LF).unwrap();
-        let parsed = PrivateKey::from_openssh(pem.as_str()).unwrap();
-        assert_eq!(parsed.public_key().key_data(), key.public_key().key_data());
     }
 }

@@ -23,7 +23,6 @@ reqwest = { workspace = true, features = ["json", "rustls", "form"] }
 secrecy = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["std", "derive"] }
 serde_json = { workspace = true, features = ["std"] }
-ssh-key = { workspace = true, features = ["std", "ed25519"] }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

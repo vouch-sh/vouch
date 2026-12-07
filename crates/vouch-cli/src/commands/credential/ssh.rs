@@ -5,7 +5,9 @@
 //! from the Vouch server, and stores the certificate alongside the key.
 
 use anyhow::{Context, Result};
-use ssh_key::{LineEnding, PublicKey, certificate::Certificate};
+use ssh_key::{
+    LineEnding, PrivateKey, PublicKey, certificate::Certificate, private::Ed25519Keypair,
+};
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
 use vouch_agent::AgentClient;
@@ -16,7 +18,7 @@ use crate::client::VouchClient;
 use crate::server_url::ServerUrl;
 use crate::utils;
 use vouch_cli::fapi::ClientKey;
-use vouch_common::random::generate_ed25519_ssh_key;
+use vouch_common::random::random_array;
 use vouch_common::{fs, paths};
 
 /// Default SSH key filename (without extension).
@@ -48,6 +50,17 @@ pub(crate) fn ssh_dir() -> Result<PathBuf> {
 /// Get the default SSH key path.
 pub(crate) fn default_key_path() -> Result<PathBuf> {
     Ok(ssh_dir()?.join(DEFAULT_KEY_NAME))
+}
+
+/// Generate an Ed25519 SSH private key from an aws-lc-rs seed.
+///
+/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
+/// source panics when the OS RNG fails; here that failure is an error, and the
+/// seed is wiped once the key is built.
+fn generate_ed25519_ssh_key() -> Result<PrivateKey, aws_lc_rs::error::Unspecified> {
+    Ok(PrivateKey::from(Ed25519Keypair::from_seed(
+        &*random_array()?
+    )))
 }
 
 /// Generate a new Ed25519 SSH keypair if it doesn't exist.
@@ -510,7 +523,6 @@ pub(crate) async fn run(server: &ServerUrl, key_path: Option<&str>, force: bool)
 )]
 mod tests {
     use super::*;
-    use ssh_key::PrivateKey;
     use ssh_key::certificate::Builder;
     use std::time::{SystemTime, UNIX_EPOCH};
     use vouch_common::random::random_bytes;

@@ -11,11 +11,23 @@ use anyhow::{Context, Result, bail};
 use ssh_key::{
     Algorithm, LineEnding, PrivateKey, PublicKey,
     certificate::{Builder, CertType},
+    private::Ed25519Keypair,
 };
 use std::path::Path;
-use vouch_common::random::{generate_ed25519_ssh_key, random_array};
+use vouch_common::random::random_array;
 
 use super::kms_signer::KmsSignerEd25519;
+
+/// Generate an Ed25519 SSH private key from an aws-lc-rs seed.
+///
+/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
+/// source panics when the OS RNG fails; here that failure is an error, and the
+/// seed is wiped once the key is built.
+fn generate_ed25519_ssh_key() -> Result<PrivateKey, aws_lc_rs::error::Unspecified> {
+    Ok(PrivateKey::from(Ed25519Keypair::from_seed(
+        &*random_array()?
+    )))
+}
 
 /// A CA private key that has been checked to be Ed25519.
 ///
