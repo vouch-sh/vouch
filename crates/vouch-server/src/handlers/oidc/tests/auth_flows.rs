@@ -572,18 +572,21 @@ async fn test_fresh_session_can_delete_key() {
 }
 
 #[tokio::test]
-async fn test_boundary_exactly_at_max_age() {
-    // A session well within the 60-second boundary should succeed
-    // (require_fresh_timestamp uses > not >=); use -59 rather than -60 to
-    // avoid a sub-second timing race where the freshness check runs just
-    // after the clock ticks, making session_age == 61.
+async fn test_session_inside_max_age_window_deletes_key() {
+    // A session halfway through the 60-second window passes the freshness
+    // gate end to end. The request's arrival instant is the real clock, so
+    // the exact edge cannot be pinned here: a session stamped 59 seconds ago
+    // leaves under a second before the window closes, and a loaded runner
+    // overruns that. The edge itself is pinned with fixed instants by
+    // `test_require_fresh_timestamp_boundary_exactly_at_max_age` in
+    // `services::keys`.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "step-c3@example.com").await;
     let auth_a = create_test_authenticator(&state.store, &user.id).await;
     let auth_b = create_test_authenticator(&state.store, &user.id).await;
 
-    let boundary_iat = jiff::Timestamp::now().as_second() - 59;
+    let recent_iat = jiff::Timestamp::now().as_second() - 30;
     let token = create_test_session_with(
         &state,
         TestSessionSpec {
@@ -591,7 +594,7 @@ async fn test_boundary_exactly_at_max_age() {
             email: &user.email,
             auth_id: Some(&auth_a),
             verification: TestVerification::Verified {
-                auth_time: jiff::Timestamp::from_second(boundary_iat).ok(),
+                auth_time: jiff::Timestamp::from_second(recent_iat).ok(),
             },
             ..Default::default()
         },
@@ -607,7 +610,7 @@ async fn test_boundary_exactly_at_max_age() {
     assert_eq!(
         status,
         StatusCode::OK,
-        "Session within max_age boundary should succeed: {body}"
+        "Session inside the max_age window should succeed: {body}"
     );
 }
 
