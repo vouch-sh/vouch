@@ -83,7 +83,7 @@ signature = { workspace = true }
 sha2 = { workspace = true, features = ["oid"] }
 spki = { workspace = true, features = ["std"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "migrate", "derive", "macros", "sqlite", "postgres", "tls-rustls-aws-lc-rs"] }
-ssh-key = { workspace = true, features = ["std", "ed25519", "encryption", "rand_core", "getrandom"] }
+ssh-key = { workspace = true, features = ["std", "ed25519", "encryption"] }
 subtle = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }

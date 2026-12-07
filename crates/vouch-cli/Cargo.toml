@@ -13,7 +13,7 @@ readme = "../../README.md"
 workspace = true
 
 [features]
-test-utils = ["dep:ciborium", "ed25519-dalek/rand_core", "axum", "tower"]
+test-utils = ["dep:ciborium", "axum", "tower"]
 
 [lib]
 path = "src/lib.rs"
@@ -53,7 +53,7 @@ serde = { workspace = true, features = ["std", "derive"] }
 serde_json = { workspace = true, features = ["std"] }
 serde_urlencoded = { workspace = true }
 serde-saphyr = { workspace = true, features = ["serialize", "deserialize"] }
-ssh-key = { workspace = true, features = ["std", "ed25519", "encryption", "rand_core", "getrandom"] }
+ssh-key = { workspace = true, features = ["std", "ed25519", "encryption"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "signal", "time"] }
 toml_edit = { workspace = true, features = ["parse", "display"] }

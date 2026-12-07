@@ -11,12 +11,24 @@ use anyhow::{Context, Result, bail};
 use ssh_key::{
     Algorithm, LineEnding, PrivateKey, PublicKey,
     certificate::{Builder, CertType},
-    getrandom::SysRng,
-    rand_core::UnwrapErr,
+    private::Ed25519Keypair,
 };
 use std::path::Path;
+use zeroize::Zeroizing;
 
 use super::kms_signer::KmsSignerEd25519;
+
+/// Generate an Ed25519 key from the aws-lc-rs system RNG.
+///
+/// ssh-key's own `PrivateKey::random` takes a `rand_core` RNG, whose OS-backed
+/// source panics when the OS RNG fails. Drawing the seed here keeps one RNG in
+/// the server and turns that failure into an error.
+fn generate_ed25519_key() -> Result<PrivateKey> {
+    let mut seed = Zeroizing::new([0u8; 32]);
+    aws_lc_rs::rand::fill(seed.as_mut())
+        .map_err(|_| anyhow::anyhow!("system RNG failed while generating an Ed25519 seed"))?;
+    Ok(PrivateKey::from(Ed25519Keypair::from_seed(&seed)))
+}
 
 /// A CA private key that has been checked to be Ed25519.
 ///
@@ -181,8 +193,7 @@ impl SshCa {
         tracing::info!("Generating new SSH CA keypair at {}", path.display());
 
         // Generate new Ed25519 keypair
-        let private_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
-            .map_err(|e| anyhow::anyhow!("Failed to generate SSH CA key: {e}"))?;
+        let private_key = generate_ed25519_key().context("Failed to generate SSH CA key")?;
 
         // Create parent directory if needed
         if let Some(parent) = path.parent()
@@ -304,13 +315,11 @@ impl SshCa {
         let key_id = vouch_common::ssh_cert_key_id(user_email, rp_id);
 
         // Build the certificate
-        let mut builder = Builder::new_with_random_nonce(
-            &mut UnwrapErr(SysRng),
-            user_key,
-            valid_after,
-            valid_before,
-        )
-        .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
+        let mut nonce = [0u8; Builder::RECOMMENDED_NONCE_SIZE];
+        aws_lc_rs::rand::fill(&mut nonce)
+            .map_err(|_| anyhow::anyhow!("Failed to generate certificate nonce"))?;
+        let mut builder = Builder::new(nonce, user_key, valid_after, valid_before)
+            .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
 
         builder
             .serial(serial)
@@ -452,13 +461,13 @@ mod tests {
 
     #[test]
     fn test_serial_is_full_64bit_random() {
-        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let ca_key = generate_ed25519_key().unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
-        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let user_key = generate_ed25519_key().unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Generate multiple certificates and verify serial uniqueness
@@ -489,14 +498,14 @@ mod tests {
         use ssh_key::certificate::Certificate;
 
         // Generate a CA keypair
-        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let ca_key = generate_ed25519_key().unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
         // Generate a user keypair
-        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let user_key = generate_ed25519_key().unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Sign a certificate
@@ -569,7 +578,7 @@ mod tests {
 
     #[test]
     fn test_ca_key_accepts_ed25519() {
-        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let key = generate_ed25519_key().unwrap();
         assert!(Ed25519CaKey::new(key).is_ok());
     }
 

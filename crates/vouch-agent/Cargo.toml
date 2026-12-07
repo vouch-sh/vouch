@@ -36,7 +36,7 @@ secrecy = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["std", "derive"] }
 serde_json = { workspace = true, features = ["std"] }
 signature = { workspace = true }
-ssh-key = { workspace = true, features = ["std", "ed25519", "encryption", "rand_core", "getrandom"] }
+ssh-key = { workspace = true, features = ["std", "ed25519", "encryption"] }
 sys-locale = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "signal", "time"] }
@@ -56,4 +56,5 @@ libc = { workspace = true }
 mimalloc = { workspace = true, features = ["secure"] }
 
 [dev-dependencies]
+aws-lc-rs = { workspace = true }
 tempfile = { workspace = true }

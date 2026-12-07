@@ -1870,7 +1870,6 @@ dependencies = [
  "curve25519-dalek-derive",
  "digest 0.11.3",
  "fiat-crypto",
- "rand_core 0.10.1",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -2235,9 +2234,7 @@ checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
- "rand_core 0.10.1",
  "sha2 0.11.3",
- "signature",
  "subtle",
  "zeroize",
 ]
@@ -7491,6 +7488,7 @@ name = "vouch-agent"
 version = "2026.12.3"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "base64 0.23.1",
  "clap",
  "ed25519-dalek",
