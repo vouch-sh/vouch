@@ -227,8 +227,8 @@ mod tests {
             type_: COSEAlgorithm::ES256,
             key: COSEKeyType::EC_EC2(COSEEC2Key {
                 curve: ECDSACurve::SECP256R1,
-                x: vec![1u8; 32].into(),
-                y: vec![2u8; 32].into(),
+                x: vec![1u8; 32],
+                y: vec![2u8; 32],
             }),
         };
 
@@ -258,8 +258,8 @@ mod tests {
             type_: COSEAlgorithm::ES384,
             key: COSEKeyType::EC_EC2(COSEEC2Key {
                 curve: ECDSACurve::SECP384R1,
-                x: vec![3u8; 48].into(),
-                y: vec![4u8; 48].into(),
+                x: vec![3u8; 48],
+                y: vec![4u8; 48],
             }),
         };
 
@@ -273,8 +273,8 @@ mod tests {
             type_: COSEAlgorithm::ES256,
             key: COSEKeyType::EC_EC2(COSEEC2Key {
                 curve: ECDSACurve::SECP256R1,
-                x: vec![5u8; 32].into(),
-                y: vec![6u8; 32].into(),
+                x: vec![5u8; 32],
+                y: vec![6u8; 32],
             }),
         };
 

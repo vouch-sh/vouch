@@ -8,7 +8,9 @@
 
 use std::sync::Arc;
 
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use p256::elliptic_curve::sec1::ToSec1Point;
 
 use vouch_common::protocol;
 use vouch_httpsig::algorithm::VerifyingAlgorithm;
@@ -236,17 +238,20 @@ fn extract_client_id(headers: &http::HeaderMap, _state: &AppState) -> Option<Str
 /// Returns `None` if the JWK is not a valid P-256 key or the coordinates
 /// are not a point on the curve.
 fn jwk_to_p256_public_key(jwk: &serde_json::Value) -> Option<Vec<u8>> {
-    // JwkEcKey rejects unknown members (kid, use, alg), so hand it only the
-    // EC members of the JWKS entry.
-    let ec_members = serde_json::json!({
-        "kty": jwk.get("kty")?,
-        "crv": jwk.get("crv")?,
-        "x": jwk.get("x")?,
-        "y": jwk.get("y")?,
-    });
-    let ec_jwk: p256::elliptic_curve::JwkEcKey = serde_json::from_value(ec_members).ok()?;
-    let public_key = ec_jwk.to_public_key::<p256::NistP256>().ok()?;
-    Some(public_key.to_encoded_point(false).as_bytes().to_vec())
+    // RFC 7518 §6.2.1.1: "The "crv" (curve) parameter identifies the
+    // cryptographic curve used with the key."
+    if jwk.get("kty")?.as_str()? != "EC" || jwk.get("crv")?.as_str()? != "P-256" {
+        return None;
+    }
+    let coordinate = |member: &str| -> Option<[u8; 32]> {
+        let bytes = URL_SAFE_NO_PAD.decode(jwk.get(member)?.as_str()?).ok()?;
+        <[u8; 32]>::try_from(bytes.as_slice()).ok()
+    };
+    let x = coordinate("x")?;
+    let y = coordinate("y")?;
+    let point = p256::Sec1Point::from_affine_coordinates(&x.into(), &y.into(), false);
+    let public_key = p256::PublicKey::from_sec1_bytes(point.as_bytes()).ok()?;
+    Some(public_key.to_sec1_point(false).as_bytes().to_vec())
 }
 
 #[cfg(test)]
@@ -258,8 +263,6 @@ fn jwk_to_p256_public_key(jwk: &serde_json::Value) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::test_utils;
-    use base64::Engine as _;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use vouch_httpsig::algorithm::SigningAlgorithm as _;
     use vouch_httpsig::algorithm::ecdsa_p256::EcdsaP256Signer;
 
@@ -312,7 +315,7 @@ mod tests {
         let point = p256::SecretKey::from_slice(&[7u8; 32])
             .unwrap()
             .public_key()
-            .to_encoded_point(false);
+            .to_sec1_point(false);
         let x = URL_SAFE_NO_PAD.encode(point.x().unwrap());
         let y = URL_SAFE_NO_PAD.encode(point.y().unwrap());
         let jwk = serde_json::json!({
@@ -383,6 +386,23 @@ mod tests {
             "crv": "P-256",
             "x": URL_SAFE_NO_PAD.encode([1u8; 16]),
             "y": URL_SAFE_NO_PAD.encode([2u8; 32]),
+        });
+        assert!(jwk_to_p256_public_key(&jwk).is_none());
+    }
+
+    // RFC 7515 §2 defines Base64url Encoding "with all trailing '='
+    // characters omitted", so a padded coordinate is not a valid JWK member.
+    #[test]
+    fn test_jwk_to_p256_public_key_rejects_padded_coordinate() {
+        let point = p256::SecretKey::from_slice(&[7u8; 32])
+            .unwrap()
+            .public_key()
+            .to_sec1_point(false);
+        let jwk = serde_json::json!({
+            "kty": "EC",
+            "crv": "P-256",
+            "x": format!("{}=", URL_SAFE_NO_PAD.encode(point.x().unwrap())),
+            "y": URL_SAFE_NO_PAD.encode(point.y().unwrap()),
         });
         assert!(jwk_to_p256_public_key(&jwk).is_none());
     }

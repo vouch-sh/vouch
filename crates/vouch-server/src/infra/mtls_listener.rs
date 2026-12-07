@@ -287,53 +287,19 @@ mod tests {
     ///
     /// Returns `(cert_der_bytes, pkcs8_der_bytes)`.
     fn make_self_signed_server_cert() -> (Vec<u8>, Vec<u8>) {
-        use der::{Decode, Encode};
-        use p256::ecdsa::SigningKey;
         use p256::pkcs8::EncodePrivateKey;
-        use spki::EncodePublicKey;
-        use x509_cert::builder::{Builder as _, CertificateBuilder, Profile};
-        use x509_cert::name::RdnSequence;
-        use x509_cert::serial_number::SerialNumber;
-        use x509_cert::time::Validity;
 
-        let key = SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
-
-        // Build CN-only subject
-        let cn_oid = der::oid::ObjectIdentifier::new_unwrap("2.5.4.3");
-        let cn_value = der::asn1::Utf8StringRef::new("test.example.com").expect("CN");
-        let atv = x509_cert::attr::AttributeTypeAndValue {
-            oid: cn_oid,
-            value: der::asn1::Any::from(cn_value),
-        };
-        let mut rdn_set = der::asn1::SetOfVec::new();
-        rdn_set.insert(atv).expect("insert RDN");
-        let subject = RdnSequence(vec![x509_cert::name::RelativeDistinguishedName(rdn_set)]);
-
-        let validity =
-            Validity::from_now(core::time::Duration::from_secs(86400)).expect("validity");
-        let serial = SerialNumber::new(&[1u8]).expect("serial");
-        let spki_der = key.verifying_key().to_public_key_der().expect("spki DER");
-        let spki =
-            spki::SubjectPublicKeyInfoOwned::from_der(spki_der.as_ref()).expect("parse spki");
-
-        let builder = CertificateBuilder::new(
-            Profile::Leaf {
+        let key = test_utils::random_test_key();
+        let subject = test_utils::test_cert_name("test.example.com");
+        let cert_der = test_utils::build_test_cert(
+            test_utils::TestCertProfile::Leaf {
                 issuer: subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
+                subject,
             },
-            serial,
-            validity,
-            subject,
-            spki,
             &key,
-        )
-        .expect("builder");
-
-        let cert = builder
-            .build::<p256::ecdsa::DerSignature>()
-            .expect("build cert");
-        let cert_der = cert.to_der().expect("cert DER");
+            &key,
+            &[],
+        );
 
         let pkcs8_der = key.to_pkcs8_der().expect("PKCS#8 DER");
         let pkcs8_bytes = pkcs8_der.as_bytes().to_vec();

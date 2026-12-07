@@ -6,7 +6,8 @@
 
 use anyhow::{Context, Result};
 use ssh_key::{
-    Algorithm, LineEnding, PrivateKey, PublicKey, certificate::Certificate, rand_core::OsRng,
+    Algorithm, LineEnding, PrivateKey, PublicKey, certificate::Certificate, getrandom::SysRng,
+    rand_core::UnwrapErr,
 };
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
@@ -95,7 +96,7 @@ pub(crate) fn ensure_keypair(key_path: &Path) -> Result<KeypairAction> {
     utils::ensure_secure_dir(&ssh_dir()?)?;
 
     // Generate new keypair
-    let private_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519)
+    let private_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
         .map_err(|e| anyhow::anyhow!(tr_args!("err-failed-generate-ssh-key", e = e.to_string())))?;
 
     // Save private key (atomic + secure permissions)
@@ -534,8 +535,8 @@ mod tests {
         valid_before: u64,
         key_id: &str,
     ) {
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
 
         // Write private key
         let key_str = user_key.to_openssh(LineEnding::LF).unwrap();
@@ -543,7 +544,7 @@ mod tests {
 
         // Build and sign certificate
         let mut builder = Builder::new_with_random_nonce(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             user_key.public_key(),
             valid_after,
             valid_before,
@@ -675,10 +676,10 @@ mod tests {
 
         let now = now_unix();
         // Write cert but NOT the private key
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let mut builder = Builder::new_with_random_nonce(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             user_key.public_key(),
             now - 60,
             now + 8 * 3600,
@@ -703,7 +704,7 @@ mod tests {
         let key_path = dir.path().join("id_ed25519_vouch");
 
         // Write private key but no cert file
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let key_str = user_key.to_openssh(LineEnding::LF).unwrap();
         std::fs::write(&key_path, key_str.as_bytes()).unwrap();
 
@@ -715,7 +716,7 @@ mod tests {
     /// is written to `pub_path`, letting tests choose the old (replaced
     /// extension) or new (appended extension) location.
     fn write_test_keypair(key_path: &Path, pub_path: &Path) -> PrivateKey {
-        let key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let key_str = key.to_openssh(LineEnding::LF).unwrap();
         std::fs::write(key_path, key_str.as_bytes()).unwrap();
         let pub_str = key.public_key().to_openssh().unwrap();

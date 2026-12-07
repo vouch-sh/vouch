@@ -43,9 +43,6 @@ const YUBICO_CA_1_PEM: &str = include_str!("../../root_certs/yubico-ca-1.pem");
 /// FIDO2 AAGUID extension OID (WebAuthn Level 2 Section 8.2.1).
 const OID_FIDO_AAGUID: ObjectIdentifier = oid::extension::FIDO_GEN_CE_AAGUID;
 
-/// Basic Constraints extension OID (RFC 5280 Section 4.2.1.9).
-const OID_BASIC_CONSTRAINTS: ObjectIdentifier = oid::extension::BASIC_CONSTRAINTS;
-
 // ============================================================================
 // Error & Result Types
 // ============================================================================
@@ -148,14 +145,14 @@ pub fn validate_attestation_chain(
     for root in roots {
         let root_pk_bytes = extract_spki_bytes(root)?;
         if verify_cert_signature(last_cert, &root_pk_bytes).is_ok() {
-            trusted_root = root.tbs_certificate.subject.to_string();
+            trusted_root = root.tbs_certificate().subject().to_string();
             trusted = true;
             break;
         }
     }
     if !trusted {
         tracing::warn!(
-            issuer = %last_cert.tbs_certificate.issuer,
+            issuer = %last_cert.tbs_certificate().issuer(),
             "x5c chain: untrusted root CA"
         );
         return Err(AttestationChainError::UntrustedRoot);
@@ -173,7 +170,7 @@ pub fn validate_attestation_chain(
     let cert_aaguid = extract_aaguid_from_cert(leaf)?;
 
     tracing::trace!(
-        leaf = %leaf.tbs_certificate.subject,
+        leaf = %leaf.tbs_certificate().subject(),
         root = %trusted_root,
         cert_aaguid = ?cert_aaguid,
         chain_length = x5c_certs.len(),
@@ -221,7 +218,7 @@ static PINNED_ROOTS: LazyLock<Vec<Certificate>> = LazyLock::new(|| {
 
 /// Extract the raw SubjectPublicKeyInfo bytes from a certificate.
 fn extract_spki_bytes(cert: &Certificate) -> Result<Vec<u8>, AttestationChainError> {
-    der::Encode::to_der(&cert.tbs_certificate.subject_public_key_info)
+    der::Encode::to_der(cert.tbs_certificate().subject_public_key_info())
         .map_err(|e| AttestationChainError::CertParse(format!("Failed to encode SPKI: {e}")))
 }
 
@@ -231,11 +228,11 @@ fn verify_cert_signature(
     issuer_spki_der: &[u8],
 ) -> Result<(), AttestationChainError> {
     // Get the TBS (to-be-signed) bytes
-    let tbs_bytes = der::Encode::to_der(&subject.tbs_certificate)
+    let tbs_bytes = der::Encode::to_der(subject.tbs_certificate())
         .map_err(|e| AttestationChainError::CertParse(format!("Failed to encode TBS: {e}")))?;
 
     // Get the signature bytes
-    let sig_bytes = subject.signature.raw_bytes();
+    let sig_bytes = subject.signature().raw_bytes();
 
     // Parse the SPKI to get the raw public key
     let spki = spki::SubjectPublicKeyInfoRef::from_der(issuer_spki_der)
@@ -243,7 +240,7 @@ fn verify_cert_signature(
     let pk_bytes = spki.subject_public_key.raw_bytes();
 
     // Determine the signature algorithm from the certificate
-    let alg_oid = subject.signature_algorithm.oid;
+    let alg_oid = subject.signature_algorithm().oid;
 
     if alg_oid == oid::signature::ECDSA_SHA256 {
         let pk = signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_ASN1, pk_bytes);
@@ -318,30 +315,29 @@ fn verify_rsa_signature(
 /// hardware Vouch is built around. The chain must still terminate at a pinned
 /// Yubico root, which is the stronger constraint.
 fn check_attestation_cert_requirements(leaf: &Certificate) -> Result<(), AttestationChainError> {
-    if leaf.tbs_certificate.version != Version::V3 {
+    if leaf.tbs_certificate().version() != Version::V3 {
         return Err(AttestationChainError::CertRequirements(format!(
             "attestation certificate version is {:?}, must be V3",
-            leaf.tbs_certificate.version
+            leaf.tbs_certificate().version()
         )));
     }
 
-    if let Some(extensions) = leaf.tbs_certificate.extensions.as_ref() {
-        for ext in extensions.iter() {
-            if ext.extn_id != OID_BASIC_CONSTRAINTS {
-                continue;
-            }
-            let constraints =
-                BasicConstraints::from_der(ext.extn_value.as_bytes()).map_err(|e| {
-                    AttestationChainError::CertRequirements(format!(
-                        "Basic Constraints extension is not parseable: {e}"
-                    ))
-                })?;
-            if constraints.ca {
-                return Err(AttestationChainError::CertRequirements(
-                    "Basic Constraints has the CA component set to true".to_string(),
-                ));
-            }
-        }
+    // RFC 5280 §4.2: "A certificate MUST NOT include more than one instance
+    // of a particular extension." `get_extension` refuses a duplicate.
+    let constraints = leaf
+        .tbs_certificate()
+        .get_extension::<BasicConstraints>()
+        .map_err(|e| {
+            AttestationChainError::CertRequirements(format!(
+                "Basic Constraints extension is not parseable or is repeated: {e}"
+            ))
+        })?;
+    if let Some((_critical, constraints)) = constraints
+        && constraints.ca
+    {
+        return Err(AttestationChainError::CertRequirements(
+            "Basic Constraints has the CA component set to true".to_string(),
+        ));
     }
 
     Ok(())
@@ -361,7 +357,7 @@ fn check_attestation_cert_requirements(leaf: &Certificate) -> Result<(), Attesta
 /// `None` would skip the AAGUID cross-check in
 /// [`validate_attestation_chain`] instead of failing it.
 fn extract_aaguid_from_cert(cert: &Certificate) -> Result<Option<String>, AttestationChainError> {
-    let Some(extensions) = cert.tbs_certificate.extensions.as_ref() else {
+    let Some(extensions) = cert.tbs_certificate().extensions() else {
         return Ok(None);
     };
     for ext in extensions.iter() {

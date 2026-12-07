@@ -607,13 +607,14 @@ mod tests {
 
     /// As [`test_ssh_credentials`], with the certificate key ID `key_id`.
     fn test_ssh_credentials_with_key_id(key_id: &str) -> SshCredentials {
-        use ssh_key::rand_core::OsRng;
+        use ssh_key::getrandom::SysRng;
+        use ssh_key::rand_core::UnwrapErr;
         use ssh_key::{Algorithm, PrivateKey, certificate};
 
-        let key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let now = u64::try_from(Timestamp::now().as_second()).unwrap();
         let mut builder = certificate::Builder::new_with_random_nonce(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             key.public_key(),
             now - 60,
             now + 3600,

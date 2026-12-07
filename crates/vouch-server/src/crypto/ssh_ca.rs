@@ -11,7 +11,8 @@ use anyhow::{Context, Result, bail};
 use ssh_key::{
     Algorithm, LineEnding, PrivateKey, PublicKey,
     certificate::{Builder, CertType},
-    rand_core::OsRng,
+    getrandom::SysRng,
+    rand_core::UnwrapErr,
 };
 use std::path::Path;
 
@@ -180,7 +181,7 @@ impl SshCa {
         tracing::info!("Generating new SSH CA keypair at {}", path.display());
 
         // Generate new Ed25519 keypair
-        let private_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519)
+        let private_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519)
             .map_err(|e| anyhow::anyhow!("Failed to generate SSH CA key: {e}"))?;
 
         // Create parent directory if needed
@@ -303,9 +304,13 @@ impl SshCa {
         let key_id = vouch_common::ssh_cert_key_id(user_email, rp_id);
 
         // Build the certificate
-        let mut builder =
-            Builder::new_with_random_nonce(&mut OsRng, user_key, valid_after, valid_before)
-                .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
+        let mut builder = Builder::new_with_random_nonce(
+            &mut UnwrapErr(SysRng),
+            user_key,
+            valid_after,
+            valid_before,
+        )
+        .map_err(|e| anyhow::anyhow!("Failed to create certificate builder: {e}"))?;
 
         builder
             .serial(serial)
@@ -447,13 +452,13 @@ mod tests {
 
     #[test]
     fn test_serial_is_full_64bit_random() {
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Generate multiple certificates and verify serial uniqueness
@@ -484,14 +489,14 @@ mod tests {
         use ssh_key::certificate::Certificate;
 
         // Generate a CA keypair
-        let ca_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let ca_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let ca = SshCa::Local {
             private_key: Ed25519CaKey::new(ca_key).unwrap(),
             rp_id: "test.example.com".to_string(),
         };
 
         // Generate a user keypair
-        let user_key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let user_key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         let user_pub = user_key.public_key().to_openssh().unwrap();
 
         // Sign a certificate
@@ -528,19 +533,18 @@ mod tests {
         use ssh_key::private::{KeypairData, RsaKeypair, RsaPrivateKey};
         use ssh_key::public::RsaPublicKey;
 
-        let mpint = |b: &[u8]| Mpint::from_positive_bytes(b).unwrap();
-        let keypair = RsaKeypair {
-            public: RsaPublicKey {
-                e: mpint(&[0x01, 0x00, 0x01]),
-                n: mpint(&[0xC0; 256]),
-            },
-            private: RsaPrivateKey {
-                d: mpint(&[0x11; 256]),
-                iqmp: mpint(&[0x22; 128]),
-                p: mpint(&[0x33; 128]),
-                q: mpint(&[0x44; 128]),
-            },
-        };
+        let mpint = |b: &[u8]| Mpint::from_bytes(b).unwrap();
+        let keypair = RsaKeypair::new(
+            RsaPublicKey::new(mpint(&[0x01, 0x00, 0x01]), mpint(&[0xC0; 256])).unwrap(),
+            RsaPrivateKey::new(
+                mpint(&[0x11; 256]),
+                mpint(&[0x22; 128]),
+                mpint(&[0x33; 128]),
+                mpint(&[0x44; 128]),
+            )
+            .unwrap(),
+        )
+        .unwrap();
         PrivateKey::new(KeypairData::Rsa(keypair), "rsa-test").unwrap()
     }
 
@@ -565,7 +569,7 @@ mod tests {
 
     #[test]
     fn test_ca_key_accepts_ed25519() {
-        let key = PrivateKey::random(&mut OsRng, Algorithm::Ed25519).unwrap();
+        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).unwrap();
         assert!(Ed25519CaKey::new(key).is_ok());
     }
 

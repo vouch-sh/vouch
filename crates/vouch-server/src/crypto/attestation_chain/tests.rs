@@ -174,6 +174,30 @@ fn test_attestation_cert_without_basic_constraints_is_accepted() {
     assert!(check_attestation_cert_requirements(&cert).is_ok());
 }
 
+/// RFC 5280 §4.2: "A certificate MUST NOT include more than one instance of a
+/// particular extension." Two Basic Constraints extensions are refused even
+/// when both say `cA = false`.
+#[test]
+fn test_attestation_cert_repeated_basic_constraints_is_rejected() {
+    let key = new_key();
+    let cert = build_cert(
+        &key,
+        &key,
+        &CertOptions {
+            basic_constraints_ca: Some(false),
+            repeat_basic_constraints: true,
+            ..CertOptions::default()
+        },
+    );
+    let cert = Certificate::from_der(&cert).expect("cert parses");
+    let err = check_attestation_cert_requirements(&cert)
+        .expect_err("a repeated extension violates RFC 5280 §4.2");
+    assert!(
+        matches!(err, AttestationChainError::CertRequirements(ref m) if m.contains("repeated")),
+        "got {err:?}"
+    );
+}
+
 /// WebAuthn L2 §8.2.1, on `id-fido-gen-ce-aaguid`: "The extension MUST NOT be
 /// marked as critical."
 #[test]
@@ -308,6 +332,8 @@ struct CertOptions {
     version_v3: bool,
     /// Emit a Basic Constraints extension with this `cA` value.
     basic_constraints_ca: Option<bool>,
+    /// Emit the Basic Constraints extension twice.
+    repeat_basic_constraints: bool,
     /// Emit an `id-fido-gen-ce-aaguid` extension.
     aaguid: Option<AaguidExt>,
 }
@@ -317,6 +343,7 @@ impl Default for CertOptions {
         Self {
             version_v3: true,
             basic_constraints_ca: None,
+            repeat_basic_constraints: false,
             aaguid: None,
         }
     }
@@ -412,7 +439,11 @@ fn build_extensions(opts: &CertOptions) -> Vec<u8> {
         } else {
             der_sequence(&[])
         };
-        items.push(der_sequence(&[oid, &der_wrap(0x04, &value)]));
+        let ext = der_sequence(&[oid, &der_wrap(0x04, &value)]);
+        if opts.repeat_basic_constraints {
+            items.push(ext.clone());
+        }
+        items.push(ext);
     }
 
     if let Some(ext) = opts.aaguid.as_ref() {

@@ -378,7 +378,7 @@ async fn sign_jwt_with_kms<T: Serialize>(
 
 /// Extract the base64url-encoded x and y coordinates from a P-256 public key.
 fn extract_ec_coordinates(key_pair: &EcdsaKeyPair) -> Result<(String, String)> {
-    let point = p256::EncodedPoint::from_bytes(key_pair.public_key().as_ref())
+    let point = p256::Sec1Point::from_bytes(key_pair.public_key().as_ref())
         .map_err(|e| anyhow::anyhow!("Invalid P-256 public key encoding: {e}"))?;
     let x = point
         .x()

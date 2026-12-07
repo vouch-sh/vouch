@@ -3,9 +3,10 @@
 
 use crate::error::{AgentError, Result};
 use crate::wire;
+use signature::Signer as _;
 use ssh_key::PrivateKey;
+use ssh_key::encoding::Encode as _;
 use tracing::debug;
-use zeroize::Zeroizing;
 
 use super::credentials::SshCredentials;
 use super::{SSH_AGENT_IDENTITIES_ANSWER, SSH_AGENT_SIGN_RESPONSE};
@@ -94,40 +95,24 @@ pub(super) fn parse_sign_request(buf: &[u8]) -> Result<Vec<u8>> {
     Ok(data.to_vec())
 }
 
-/// Sign data with the private key and return the encoded signature.
+/// Sign data with the private key and return the signature in SSH wire
+/// format: `string algorithm` followed by `string signature`.
+///
+/// Only Ed25519 keys are accepted. ssh-key builds a transient
+/// `ed25519_dalek::SigningKey` to sign, which is zeroized on drop because
+/// this crate enables dalek's `zeroize` feature.
 pub(super) fn sign_data(private_key: &PrivateKey, data: &[u8]) -> Result<Vec<u8>> {
-    // For SSH agent protocol, we need to sign the data directly and return
-    // the signature in SSH wire format: string algorithm + string signature
-
-    let (alg_name, sig_bytes) = match private_key.key_data() {
-        ssh_key::private::KeypairData::Ed25519(keypair) => {
-            use ed25519_dalek::{Signer, SigningKey};
-
-            // The public half is derived from the seed, so the keypair's
-            // stored public key is not consulted here.
-            let seed = Zeroizing::new(keypair.private.to_bytes());
-            let signing_key = SigningKey::from_bytes(&seed);
-            let signature = signing_key.sign(data);
-
-            ("ssh-ed25519", signature.to_bytes().to_vec())
-        }
-        _ => {
-            return Err(AgentError::Protocol(
-                "unsupported key algorithm".to_string(),
-            ));
-        }
+    let ssh_key::private::KeypairData::Ed25519(keypair) = private_key.key_data() else {
+        return Err(AgentError::Protocol(
+            "unsupported key algorithm".to_string(),
+        ));
     };
-
-    // Encode in SSH wire format
-    let mut buf = Vec::new();
-
-    // Algorithm name
-    buf.extend_from_slice(&wire::encode_string(alg_name)?);
-
-    // Signature blob
-    buf.extend_from_slice(&wire::encode_bytes(&sig_bytes)?);
-
-    Ok(buf)
+    let signature: ssh_key::Signature = keypair
+        .try_sign(data)
+        .map_err(|e| AgentError::Protocol(format!("signing failed: {e}")))?;
+    signature
+        .encode_vec()
+        .map_err(|e| AgentError::Protocol(format!("signature encoding failed: {e}")))
 }
 
 #[cfg(test)]
@@ -158,6 +143,17 @@ mod tests {
         assert_eq!(&response[1..5], &[0, 0, 0, 4]);
         // Signature data
         assert_eq!(&response[5..9], &[0x01, 0x02, 0x03, 0x04]);
+    }
+
+    #[test]
+    fn test_sign_data_rejects_mismatched_public_key() {
+        use ssh_key::private::{Ed25519Keypair, KeypairData};
+
+        let mut keypair = Ed25519Keypair::from_seed(&[7u8; 32]);
+        keypair.public = Ed25519Keypair::from_seed(&[8u8; 32]).public;
+        let private_key = PrivateKey::new(KeypairData::Ed25519(keypair), "test").unwrap();
+
+        assert!(sign_data(&private_key, b"data").is_err());
     }
 
     #[test]
