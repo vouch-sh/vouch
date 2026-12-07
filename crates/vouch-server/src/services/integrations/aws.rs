@@ -240,6 +240,8 @@ fn build_aws_session_tags(
 /// the Vouch OIDC discovery document and its public key is published in the
 /// JWKS, so both consumers can verify the signature. The token includes:
 /// - `sub`: User email
+/// - `https://aws.amazon.com/role_session_name`: the email's first 64
+///   characters, so STS rejects any other `RoleSessionName`
 /// - `aud`: Vouch issuer URL (AWS matches against the OIDC provider)
 /// - `iss`: Vouch issuer URL
 /// - `hardware_aaguid`: FIDO2 authenticator AAGUID (for hardware key verification)

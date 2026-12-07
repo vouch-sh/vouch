@@ -179,6 +179,11 @@ allow:
   value: a blank org domain or agent name omits that tag, and a blank email
   refuses the token.
 
+The token also names the STS role session (the
+`https://aws.amazon.com/role_session_name` claim) with the first 64 characters
+of the same email, so it follows the source-identity rule. STS rejects a
+request whose `RoleSessionName` differs from the claim.
+
 Vouch refuses the token instead of rewriting the value, because the source
 identity is what CloudTrail records and trust policies match. The
 `vouch:Agent` tag, which an AI agent's DPoP proof names, is held to the same
