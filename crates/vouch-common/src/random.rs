@@ -71,33 +71,33 @@ pub fn generate_ed25519_ssh_key() -> Result<PrivateKey, Unspecified> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "test code: panic on assertion failure is acceptable"
+)]
 mod tests {
     use super::*;
-    use ssh_key::Algorithm;
+    use secrecy::ExposeSecret;
+    use ssh_key::{Algorithm, LineEnding};
 
     #[test]
     fn random_bytes_has_requested_length() {
-        assert_eq!(random_bytes(0).map(|b| b.len()), Ok(0));
-        assert_eq!(random_bytes(48).map(|b| b.len()), Ok(48));
+        assert_eq!(random_bytes(0).unwrap().len(), 0);
+        assert_eq!(random_bytes(48).unwrap().len(), 48);
     }
 
     #[test]
     fn random_arrays_differ() {
-        let a = random_array::<32>().unwrap_or_default();
-        let b = random_array::<32>().unwrap_or_default();
+        let a = random_array::<32>().unwrap();
+        let b = random_array::<32>().unwrap();
         assert_ne!(*a, *b);
         assert_ne!(*a, [0u8; 32]);
     }
 
     #[test]
     fn random_token_is_prefix_plus_unpadded_base64url() {
-        use secrecy::ExposeSecret;
-
-        let token = random_token("vouch_", 32).map(|t| t.expose_secret().to_owned());
-        let Ok(token) = token else {
-            return assert!(false, "system RNG failed");
-        };
-        let suffix = token.strip_prefix("vouch_").unwrap_or_default();
+        let token = random_token("vouch_", 32).unwrap();
+        let suffix = token.expose_secret().strip_prefix("vouch_").unwrap();
         // 32 bytes encode to 43 unpadded base64url characters.
         assert_eq!(suffix.len(), 43);
         assert!(
@@ -105,31 +105,23 @@ mod tests {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         );
-        let other = random_token("vouch_", 32).map(|t| t.expose_secret().to_owned());
-        assert_ne!(Ok(token), other);
+        let other = random_token("vouch_", 32).unwrap();
+        assert_ne!(token.expose_secret(), other.expose_secret());
     }
 
     #[test]
     fn generated_ssh_keys_are_distinct_ed25519() {
-        let (Ok(a), Ok(b)) = (generate_ed25519_ssh_key(), generate_ed25519_ssh_key()) else {
-            return assert!(false, "system RNG failed");
-        };
+        let a = generate_ed25519_ssh_key().unwrap();
+        let b = generate_ed25519_ssh_key().unwrap();
         assert_eq!(a.algorithm(), Algorithm::Ed25519);
         assert_ne!(a.public_key().key_data(), b.public_key().key_data());
     }
 
     #[test]
     fn generated_ssh_key_round_trips_through_openssh() {
-        let Ok(key) = generate_ed25519_ssh_key() else {
-            return assert!(false, "system RNG failed");
-        };
-        let Ok(pem) = key.to_openssh(ssh_key::LineEnding::LF) else {
-            return assert!(false, "key did not serialize");
-        };
-        let parsed = PrivateKey::from_openssh(pem.as_str());
-        assert_eq!(
-            parsed.map(|k| k.public_key().key_data().clone()).ok(),
-            Some(key.public_key().key_data().clone())
-        );
+        let key = generate_ed25519_ssh_key().unwrap();
+        let pem = key.to_openssh(LineEnding::LF).unwrap();
+        let parsed = PrivateKey::from_openssh(pem.as_str()).unwrap();
+        assert_eq!(parsed.public_key().key_data(), key.public_key().key_data());
     }
 }

@@ -513,9 +513,10 @@ mod tests {
     use ssh_key::PrivateKey;
     use ssh_key::certificate::Builder;
     use std::time::{SystemTime, UNIX_EPOCH};
+    use vouch_common::random::random_bytes;
 
     fn test_nonce() -> Vec<u8> {
-        vouch_common::random::random_bytes(Builder::RECOMMENDED_NONCE_SIZE)
+        random_bytes(Builder::RECOMMENDED_NONCE_SIZE)
             .unwrap()
             .to_vec()
     }

@@ -515,7 +515,7 @@ pub(crate) async fn add_secret_api(
         StatusCode::CREATED,
         Json(AddSecretResponse {
             secret_id: record.id,
-            client_secret: secret.into(),
+            client_secret: secret,
             created_at: record.created_at,
             expires_at: record.expires_at,
         }),

@@ -683,7 +683,7 @@ pub async fn register_client(
             None
         },
         client_id_issued_at: Some(client_id_issued_at),
-        registration_access_token: Some(reg_token.into()),
+        registration_access_token: Some(reg_token),
         registration_client_uri: Some(format!("{base_url}/oauth/register/{}", client.client_id)),
         redirect_uris: if redirect_uris.is_empty() {
             None
@@ -2107,7 +2107,7 @@ pub async fn update_client_configuration(
 
     let base_url = &state.config().base_url;
     let mut response = build_client_response(updated, base_url);
-    response.registration_access_token = Some(new_reg_token.into());
+    response.registration_access_token = Some(new_reg_token);
 
     Ok(response)
 }
