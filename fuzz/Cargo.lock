@@ -2002,9 +2002,9 @@ dependencies = [
 
 [[package]]
 name = "dogwood-language"
-version = "1.2.0"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "60efd0759114b01079d47acf4e7ef3b52866f4d2e4420705eeb2a3a7e74568f3"
+checksum = "8a54c1addc5b661b183a531c84413bdf05811f458db29784e9c62656a59e854a"
 dependencies = [
  "cedar-policy",
  "cedar-policy-core",
@@ -2027,9 +2027,9 @@ dependencies = [
 
 [[package]]
 name = "dogwood-syntax"
-version = "1.2.0"
+version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9dff6c998d9402b815a74b31024979bb21d567a77aed6b5554737c03a803d3c6"
+checksum = "cf9c62960867123ba8664eddcd94e98d1d77b68d59bf6be154cbb13e2cbe8d46"
 dependencies = [
  "pest",
  "pest_derive",
@@ -2860,9 +2860,9 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.13.0"
+version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
+checksum = "0b4103e2402359816f712c8d94e2258d6a1af36030e67bdec27448b22526eb0c"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -4646,9 +4646,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.270"
+version = "2.1.274"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7433e777e7ffa2872492c7dcbab0d002c3221da7b561087e22771bafc57a4e03"
+checksum = "e5c716a1e53bba6809c13c74b69c5961e56cdb7ae0213f6c079e16e2bf6ea9cc"
 dependencies = [
  "psl-types",
 ]
@@ -5196,9 +5196,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.47"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -5492,9 +5492,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "foldhash",
  "indexmap 2.14.2",
