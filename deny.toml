@@ -21,16 +21,20 @@ targets = [
 # reporting them; each one is reviewed and listed below.
 unmaintained = "all"
 ignore = [
-    # https://rustsec.org/advisories/RUSTSEC-2026-0249
-    "RUSTSEC-2026-0249",
+    # basic-toml is unmaintained (repository archived 2025-03-02), reached
+    # through `askama_derive` and `i18n-config` (via `i18n-embed-fl`). No safe
+    # upgrade exists and the advisory reports no vulnerability. Both are
+    # proc-macro dependencies that parse our own build-time config files
+    # (askama.toml, i18n.toml), so no untrusted input reaches the parser.
+    # Re-evaluate when askama or i18n-embed-fl moves to `toml`.
     # https://rustsec.org/advisories/RUSTSEC-2026-0374
     "RUSTSEC-2026-0374",
-    # https://rustsec.org/advisories/RUSTSEC-2026-0387
-    "RUSTSEC-2026-0387",
+    # chrono is unmaintained, reached transitively through `cedar-policy-core`
+    # (via `dogwood-language`). No safe upgrade exists, the advisory reports no
+    # vulnerability, and this workspace does not depend on chrono directly.
+    # Re-evaluate when Cedar moves to jiff or time.
     # https://rustsec.org/advisories/RUSTSEC-2026-0543
     "RUSTSEC-2026-0543",
-    # https://rustsec.org/advisories/RUSTSEC-2026-0620
-    "RUSTSEC-2026-0620",
 ]
 
 [licenses]
@@ -92,6 +96,7 @@ skip = [
     # rand 0.9 vs 0.10 (a pinned 0.9.4 skip went stale when 0.9.5 shipped)
     { crate = "rand:>=0.9,<0.10", reason = "some crates still on rand 0.9" },
     { crate = "rand_core:>=0.9,<0.10", reason = "rand 0.9 ecosystem" },
+    { crate = "rand_chacha:>=0.9,<0.10", reason = "rand 0.9 ecosystem; webauthn-rs-core 0.6 is on 0.10" },
     # spin version split
     { crate = "spin:>=0.9,<0.10", reason = "lazy_static/ring transitive" },
     # thiserror 1.x vs 2.x (ecosystem transition)
