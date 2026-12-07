@@ -209,6 +209,22 @@ pub struct OidcIdTokenClaims {
         skip_serializing_if = "Option::is_none"
     )]
     pub source_identity: Option<String>,
+    /// AWS STS role session name (`https://aws.amazon.com/role_session_name`).
+    ///
+    /// STS `AssumeRoleWithWebIdentity` `RoleSessionName` (STS Smithy model,
+    /// aws-sdk-sts 1.131.0): "When the token carries that claim, its value
+    /// names the session; otherwise the `RoleSessionName` parameter names
+    /// it. You must supply one or the other, and if you supply both they
+    /// must match exactly, including letter case." Carrying it in the
+    /// signed token stops a token holder from naming the session — and so
+    /// the assumed-role ARN in CloudTrail — after someone else.
+    ///
+    /// Only set for AWS tokens (via `for_aws()`).
+    #[serde(
+        rename = "https://aws.amazon.com/role_session_name",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub role_session_name: Option<String>,
     /// AWS session tags for ABAC and CloudTrail attribution.
     ///
     /// Uses the nested claim format per:
@@ -431,6 +447,18 @@ impl AwsSourceIdentity {
             Err(AwsClaimError::SourceIdentity(value.to_owned()))
         }
     }
+
+    /// The STS role session name for this identity: its first 64
+    /// characters.
+    ///
+    /// STS `RoleSessionName` takes the same `[\w+=,.@-]*` pattern as
+    /// `SourceIdentity`, with "Minimum length of 2. Maximum length of 64."
+    /// (`AssumeRoleWithWebIdentity` API reference). The pattern is ASCII, so
+    /// a prefix of a parsed identity always satisfies both.
+    #[must_use]
+    pub fn role_session_name(&self) -> String {
+        self.0.chars().take(64).collect()
+    }
 }
 
 /// A value AWS STS accepts as a session tag value.
@@ -548,6 +576,7 @@ pub struct OidcIdTokenClaimsBuilder {
     hardware_aaguid: Option<String>,
     hd: Option<String>,
     source_identity: Option<String>,
+    role_session_name: Option<String>,
     aws_tags: Option<AwsSessionTags>,
     aws_roles: Option<Vec<String>>,
     auth_time: Option<Timestamp>,
@@ -576,6 +605,7 @@ impl OidcIdTokenClaimsBuilder {
             hardware_aaguid: None,
             hd: None,
             source_identity: None,
+            role_session_name: None,
             aws_tags: None,
             aws_roles: None,
             auth_time: None,
@@ -590,7 +620,9 @@ impl OidcIdTokenClaimsBuilder {
     /// AWS uses the issuer URL as the audience (AWS matches against the OIDC provider).
     /// The subject and email are both set to the user's email.
     /// Includes `https://aws.amazon.com/source_identity` claim set to the
-    /// user's email for role chaining audit trails.
+    /// user's email for role chaining audit trails, and
+    /// `https://aws.amazon.com/role_session_name` set to its first 64
+    /// characters.
     #[must_use]
     pub fn for_aws(issuer: &str, email: &str, source_identity: AwsSourceIdentity) -> Self {
         Self::new()
@@ -664,12 +696,14 @@ impl OidcIdTokenClaimsBuilder {
         self
     }
 
-    /// Set the AWS STS source identity for role chaining.
+    /// Set the AWS STS source identity for role chaining, and the role
+    /// session name derived from it.
     ///
     /// Only relevant for AWS tokens. The value appears in CloudTrail
     /// and persists immutably through role chains.
     #[must_use]
     pub fn source_identity(mut self, identity: AwsSourceIdentity) -> Self {
+        self.role_session_name = Some(identity.role_session_name());
         self.source_identity = Some(identity.0);
         self
     }
@@ -782,6 +816,7 @@ impl OidcIdTokenClaimsBuilder {
             hardware_aaguid: self.hardware_aaguid,
             hd: self.hd,
             source_identity: self.source_identity,
+            role_session_name: self.role_session_name,
             aws_tags: self.aws_tags,
             aws_roles: self.aws_roles,
             auth_time: self.auth_time.map(Timestamp::as_second),
@@ -835,6 +870,66 @@ mod tests {
             AwsSourceIdentity::parse("  omalley@example.com\n").unwrap(),
             AwsSourceIdentity::parse("omalley@example.com").unwrap(),
             "surrounding whitespace is trimmed"
+        );
+    }
+
+    // STS AssumeRoleWithWebIdentity (Smithy model, aws-sdk-sts 1.131.0):
+    // "When the token carries that claim, its value names the session" and
+    // "The role_session_name claim must meet the same length and character
+    // constraints as the RoleSessionName parameter" — "Maximum length of 64".
+    #[test]
+    fn test_aws_role_session_name_claim() {
+        let claims = OidcIdTokenClaimsBuilder::for_aws(
+            "https://vouch.example.com",
+            "user@example.com",
+            AwsSourceIdentity::parse("user@example.com").unwrap(),
+        )
+        .issued_at(test_now())
+        .build()
+        .unwrap();
+        let json = serde_json::to_value(&claims).unwrap();
+        assert_eq!(
+            json["https://aws.amazon.com/role_session_name"],
+            "user@example.com"
+        );
+    }
+
+    #[test]
+    fn test_aws_role_session_name_truncated_to_64() {
+        let long = format!("{}@example.com", "a".repeat(60));
+        let identity = AwsSourceIdentity::parse(&long).unwrap();
+        let claims =
+            OidcIdTokenClaimsBuilder::for_aws("https://vouch.example.com", &long, identity)
+                .issued_at(test_now())
+                .build()
+                .unwrap();
+        let json = serde_json::to_value(&claims).unwrap();
+        let expected: String = long.chars().take(64).collect();
+        assert_eq!(
+            json["https://aws.amazon.com/role_session_name"],
+            expected.as_str()
+        );
+        assert_eq!(
+            json["https://aws.amazon.com/source_identity"],
+            long.as_str(),
+            "the source identity keeps the full value"
+        );
+    }
+
+    #[test]
+    fn test_aws_role_session_name_absent_for_non_aws_tokens() {
+        let claims = OidcIdTokenClaimsBuilder::for_audience(
+            "https://vouch.example.com",
+            "user@example.com",
+            "kubernetes",
+        )
+        .issued_at(test_now())
+        .build()
+        .unwrap();
+        let json = serde_json::to_value(&claims).unwrap();
+        assert!(
+            json.get("https://aws.amazon.com/role_session_name")
+                .is_none()
         );
     }
 
