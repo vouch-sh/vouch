@@ -2350,7 +2350,8 @@ async fn par_post_with_dpop(
 
 #[tokio::test]
 async fn test_rfc9126_par_rejects_missing_pkce_for_fapi_client() {
-    // FAPI 2.0 §5.3.2.1: PKCE is required for FAPI clients.
+    // FAPI 2.0 §5.3.2.2: the authorization server "shall require PKCE
+    // [RFC7636] with S256 as the code challenge method".
     // Covers conformance scenarios:
     //   - mtls | plain | 400 invalid_request
     //   - private_key_jwt | plain | 400 invalid_request

@@ -282,7 +282,11 @@ async fn test_rfc9700_authorization_code_single_use() {
 
 #[tokio::test]
 async fn test_rfc9700_authorize_pkce_required_for_public_client_without_challenge() {
-    // RFC 9700: Public clients MUST provide PKCE.
+    // RFC 9700: Public clients MUST provide PKCE. RFC 7636 §4.4.1: "If the
+    // server requires Proof Key for Code Exchange (PKCE) by OAuth public
+    // clients and the client does not send the "code_challenge" in the request,
+    // the authorization endpoint MUST return the authorization error response
+    // with the "error" value set to "invalid_request"."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "authorize-nopkce@example.com").await;
@@ -1074,6 +1078,11 @@ async fn test_rfc9700_authorization_pages_set_a_referrer_policy() {
 ///
 /// Vouch closes the loop from the server side: a token offered as a query
 /// parameter is not accepted at all, so a client cannot fall into the habit.
+/// FAPI 2.0 §5.3.4 puts the same rule on the resource server, which "shall
+/// accept access tokens in the HTTP header as in Section 2.1 of OAuth 2.0
+/// Bearer Token Usage [RFC6750] or Section 7.1 of DPoP [RFC9449]" and "shall
+/// not accept access tokens in the query parameters stated in Section 2.3 of
+/// OAuth 2.0 Bearer Token Usage [RFC6750]".
 #[tokio::test]
 async fn test_rfc9700_access_token_in_a_query_parameter_is_not_accepted() {
     let (app, state) = test_app().await;
