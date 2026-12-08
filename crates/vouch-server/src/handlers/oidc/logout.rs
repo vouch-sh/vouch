@@ -171,7 +171,8 @@ struct IdTokenHintClaims {
 
 /// Build a `Validation` instance for id_token_hint verification.
 ///
-/// Per RP-Initiated Logout 1.0 Section 3: hints MAY be expired; skip expiry
+/// Per RP-Initiated Logout 1.0 Section 2 ("The OP SHOULD accept ID Tokens ...
+/// even when the "exp" time has passed") a hint may be expired; skip expiry
 /// validation. Skip audience validation (we validate `iss` manually). No
 /// required claims beyond what we check explicitly.
 fn hint_validation(alg: jsonwebtoken::Algorithm) -> Validation {
@@ -186,7 +187,7 @@ fn hint_validation(alg: jsonwebtoken::Algorithm) -> Validation {
 /// Verify an `id_token_hint` JWT against the server's current signing keys.
 ///
 /// Accepts both ES256 (primary) and RS256 (when the RSA key is configured).
-/// Skips expiry and audience validation per RP-Initiated Logout 1.0 Section 3.
+/// Skips expiry and audience validation per RP-Initiated Logout 1.0 Section 2.
 /// Manually verifies `iss == base_url`.
 ///
 /// Returns `Some(claims)` if the signature is valid and `iss` matches this
@@ -233,7 +234,7 @@ fn verify_id_token_hint(state: &AppState, hint: &str) -> Option<IdTokenHintClaim
 // Helpers for hint/client_id consistency
 // ============================================================================
 
-/// Enforce the `client_id == hint.aud` constraint from RP-Initiated Logout 1.0 §3.
+/// Enforce the `client_id == hint.aud` constraint from RP-Initiated Logout 1.0 §2.
 ///
 /// When both a verified hint and an explicit `client_id` are present they MUST agree.
 /// On mismatch, the hint is discarded so the request falls through to the local done
@@ -277,7 +278,9 @@ pub(crate) async fn logout(
         .and_then(|hint| verify_id_token_hint(&state, hint.expose_secret()));
 
     // When both a verified hint and a bare client_id are present, they MUST agree.
-    // Spec §3: "If client_id is given, it MUST match the aud of id_token_hint."
+    // RP-Initiated Logout 1.0 §2: "When both "client_id" and "id_token_hint"
+    // are present, the OP MUST verify that the Client Identifier matches the
+    // one used when issuing the ID Token."
     // On mismatch: treat as no verified hint (fall through to local done page).
     let hint_claims = filter_hint_by_client_id(hint_claims, query.client_id.as_deref());
 
@@ -570,6 +573,8 @@ mod tests {
         assert!(verify_id_token_hint(&state, "abc").is_none());
     }
 
+    // RP-Initiated Logout 1.0 §2: "When an "id_token_hint" parameter is
+    // present, the OP MUST validate that it was the issuer of the ID Token."
     #[tokio::test]
     async fn test_verify_id_token_hint_rejects_wrong_issuer() {
         let state = test_app_state().await;
@@ -605,6 +610,10 @@ mod tests {
         assert_eq!(c.aud, "client-abc");
     }
 
+    // RP-Initiated Logout 1.0 §2: "The OP SHOULD accept ID Tokens when the RP
+    // identified by the ID Token's "aud" claim and/or "sid" claim has a current
+    // session or had a recent session at the OP, even when the "exp" time has
+    // passed."
     #[tokio::test]
     async fn test_verify_id_token_hint_accepts_expired_token() {
         let state = test_app_state().await;
@@ -841,6 +850,9 @@ mod tests {
         );
     }
 
+    // RP-Initiated Logout 1.0 §4: "when the OP detects errors in the RP-
+    // Initiated Logout request, the OP MUST not perform post-logout redirection
+    // to an RP."
     #[tokio::test]
     async fn test_post_logout_tampered_hint_renders_done_page() {
         // A tampered / wrong-issuer hint must NOT redirect. Instead render done page locally.
@@ -863,6 +875,10 @@ mod tests {
         );
     }
 
+    // RP-Initiated Logout 1.0 §3: "The OP also MUST NOT perform post-logout
+    // redirection if the "post_logout_redirect_uri" value supplied does not
+    // exactly match one of the previously registered
+    // "post_logout_redirect_uris" values."
     #[tokio::test]
     async fn test_post_logout_unregistered_redirect_uri_renders_done_page() {
         // A valid hint but an unregistered redirect URI must NOT redirect.
@@ -885,6 +901,9 @@ mod tests {
         );
     }
 
+    // RP-Initiated Logout 1.0 §2: "When both "client_id" and "id_token_hint"
+    // are present, the OP MUST verify that the Client Identifier matches the
+    // one used when issuing the ID Token."
     #[tokio::test]
     async fn test_post_logout_client_id_mismatch_renders_done_page() {
         // When client_id != hint.aud the hint is discarded → no redirect.
@@ -907,6 +926,10 @@ mod tests {
         );
     }
 
+    // RP-Initiated Logout 1.0 §3: "if it is not supplied with
+    // "post_logout_redirect_uri", the OP MUST NOT perform post-logout
+    // redirection unless the OP has other means of confirming the legitimacy of
+    // the post-logout redirection target."
     #[tokio::test]
     async fn test_post_logout_no_hint_renders_done_page() {
         // POST without any hint and with a redirect URI must NOT redirect.

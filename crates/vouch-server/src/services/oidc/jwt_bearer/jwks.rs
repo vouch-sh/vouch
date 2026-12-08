@@ -509,7 +509,9 @@ mod tests {
         );
     }
 
-    // RFC 7517 §4: use still disqualifies a kid-matched key.
+    // RFC 7517 §4: use still disqualifies a kid-matched key. FAPI 2.0 §5.4.3:
+    // "the verifier shall consider other JWK attributes, such as kty, use, alg,
+    // etc., when selecting the verification key for the particular JWS message."
     #[test]
     fn test_find_matching_key_kid_match_skips_enc_use() {
         // A key with use="enc" must not be selected for signature verification,
@@ -624,7 +626,10 @@ mod tests {
     // `kid` and the first is the wrong `kty` for the header's algorithm (RSA
     // vs an ES256 header — the wrong-`kty`-for-`alg` arm of
     // `JwkEntry::decoding_key_for`), the search must skip it and use the
-    // later, buildable sibling carrying the same `kid`.
+    // later, buildable sibling carrying the same `kid`. FAPI 2.0 §5.4.3: "when
+    // there are multiple keys with the same kid, the verifier shall consider
+    // other JWK attributes, such as kty, use, alg, etc., when selecting the
+    // verification key for the particular JWS message."
     #[test]
     fn test_find_matching_key_kid_match_skips_unbuildable_sibling() {
         // First key: RSA with kid="dup", wrong kty for ES256.

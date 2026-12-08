@@ -150,7 +150,7 @@ async fn test_rfc6749_successful_authorization_code_exchange() {
 
     let auth_header = client.basic_auth_header();
 
-    let (status, body) = http_post_form(
+    let http_response = http_post_form_full(
         &app,
         "/oauth/token",
         &format!(
@@ -160,11 +160,37 @@ async fn test_rfc6749_successful_authorization_code_exchange() {
         &[("Authorization", &auth_header)],
     )
     .await;
+    let (status, body) = (http_response.status, http_response.body);
 
     assert_eq!(
         status,
         StatusCode::OK,
         "Successful token exchange must return 200: {body}"
+    );
+
+    // OIDC Core §3.1.3.3: "All Token Responses that contain tokens, secrets, or
+    // other sensitive information MUST include the following HTTP response
+    // header fields and values", listing `Cache-Control: no-store`. RFC 6749
+    // §5.1 adds "the "Pragma" response header field [RFC2616] with a value of
+    // "no-cache"".
+    let cache_control = http_response
+        .headers
+        .get("cache-control")
+        .and_then(|v| v.to_str().ok())
+        .expect("token response sets Cache-Control");
+    assert!(
+        cache_control
+            .split(',')
+            .any(|directive| directive.trim() == "no-store"),
+        "token response must be no-store, got: {cache_control}"
+    );
+    assert_eq!(
+        http_response
+            .headers
+            .get("pragma")
+            .and_then(|v| v.to_str().ok()),
+        Some("no-cache"),
+        "token response must set Pragma: no-cache"
     );
 
     let response: serde_json::Value =
@@ -197,7 +223,9 @@ async fn test_rfc6749_successful_authorization_code_exchange() {
         "expires_in must be a number"
     );
 
-    // OIDC: id_token must be present when scope includes "openid"
+    // OIDC Core §3.1.3.3: "In addition to the response parameters specified by
+    // OAuth 2.0, the following parameters MUST be included in the response:
+    // id_token".
     assert!(
         response.get("id_token").is_some(),
         "id_token must be present when scope includes openid"

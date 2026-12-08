@@ -185,6 +185,9 @@ async fn first_use_publishes_current_and_next_for_both_algorithms() {
 // Rotate
 // ============================================================================
 
+// OIDC Core §10.1.1: "The JWK Set document at the "jwks_uri" SHOULD retain
+// recently decommissioned signing keys for a reasonable period of time to
+// facilitate a smooth transition."
 #[tokio::test]
 async fn rotate_switches_signing_and_keeps_the_old_key_verifiable() {
     let (state, org) = setup_org().await;

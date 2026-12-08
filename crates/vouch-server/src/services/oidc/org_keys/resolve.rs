@@ -204,6 +204,8 @@ mod tests {
         assert_ne!(next.data.kid, current.data.kid);
     }
 
+    // FAPI 2.0 §5.4.2: any server providing a jwks_uri endpoint "should not
+    // serve a JWK set with multiple keys with the same kid."
     #[tokio::test]
     async fn jwks_lists_rsa_first_with_distinct_kids() {
         let (state, _org_id, org) = setup().await;

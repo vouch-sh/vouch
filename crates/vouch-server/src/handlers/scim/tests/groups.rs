@@ -1250,6 +1250,9 @@ async fn test_scim_group_response_has_correct_schema() {
     );
 }
 
+// RFC 7644 §3.3.1: "When adding a resource to a specific endpoint, the meta
+// attribute "resourceType" SHALL be set by the HTTP service provider to the
+// corresponding resource type for the endpoint."
 #[tokio::test]
 async fn test_scim_group_response_has_meta() {
     // meta must include resourceType, location, and created
