@@ -47,6 +47,7 @@ async fn test_token_missing_code() {
 #[tokio::test]
 async fn test_token_invalid_code() {
     // RFC 6749 Section 5.2: invalid_grant for invalid authorization code
+    // OIDC Core §3.1.3.2: "Verify that the Authorization Code is valid."
     let (app, state) = test_app().await;
 
     // Create a test user and OAuth client for authentication

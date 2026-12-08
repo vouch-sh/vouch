@@ -12,7 +12,8 @@ use super::helpers::*;
 
 #[tokio::test]
 async fn test_rfc8414_metadata_content_type() {
-    // RFC 8414 Section 3: Response must be application/json.
+    // RFC 8414 §3.2: "A successful response MUST use the 200 OK HTTP status
+    // code and return a JSON object using the "application/json" content type".
     let (app, _state) = test_app().await;
 
     let response = http_get_full(&app, "/.well-known/openid-configuration", &[]).await;
@@ -180,8 +181,11 @@ async fn test_rfc8414_grant_types_supported() {
 
 #[tokio::test]
 async fn test_rfc8414_oauth_authorization_server_alias_returns_200() {
-    // RFC 8414 Section 3: The authorization server MUST publish its metadata at
-    // /.well-known/oauth-authorization-server in addition to the OIDC path.
+    // RFC 8414 Section 3: "By default, the well-known URI string used is
+    // "/.well-known/oauth-authorization-server"." Vouch serves the document
+    // there as well as at the OIDC path, and §3.2 governs the response: "A
+    // successful response MUST use the 200 OK HTTP status code and return a
+    // JSON object using the "application/json" content type".
     let (app, _state) = test_app().await;
 
     let response = http_get_full(&app, "/.well-known/oauth-authorization-server", &[]).await;
@@ -327,7 +331,9 @@ async fn test_rfc8414_oauth_authorization_server_alias_matches_openid_configurat
         );
     }
 
-    // Both issuers must match the server's base URL
+    // RFC 8414 §3.3: "The "issuer" value returned MUST be identical to the
+    // authorization server's issuer identifier value into which the well-known
+    // URI string was inserted to create the URL used to retrieve the metadata."
     assert_eq!(
         rfc8414_meta["issuer"].as_str(),
         Some(base_url.as_str()),

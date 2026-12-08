@@ -316,26 +316,9 @@ oidc-core-1_0#3.1.2.2#7397b4c3	MUST	The Authorization Server MUST verify that al
 oidc-core-1_0#3.1.2.2#7671b8c7	MUST	The Authorization Server MUST validate the request received as follows: 2. Verify that a "scope" parameter is present and contains the "openid" scope value. (If
 oidc-core-1_0#3.1.2.2#7af9ffcd	MUST	When an "id_token_hint" is present, the OP MUST validate that it was the issuer of the ID Token.
 oidc-core-1_0#3.1.2.2#a1ccb03f	MUST	If the Authorization Server encounters any error, it MUST return an error response, per Section 3.1.2.6.
-oidc-core-1_0#3.1.2.3#125a30b5	MUST NOT	The Authorization Server MUST NOT interact with the End-User in the following case:
-oidc-core-1_0#3.1.2.3#14dd7eae	MUST	In this case, the Authorization Server MUST return an error if an End-User is not already Authenticated or could not be silently Authenticated.
-oidc-core-1_0#3.1.2.3#2d1f562b	MUST	The Authorization Server MUST attempt to Authenticate the End-User in the following cases: o The End-User is not already Authenticated.
-oidc-core-1_0#3.1.2.3#2ff64c5e	MUST	When interacting with the End-User, the Authorization Server MUST employ appropriate measures against Cross-Site Request Forgery and Clickjacking as, described 
-oidc-core-1_0#3.1.2.3#e0f8f9ac	MUST	The Authorization Server MUST attempt to Authenticate the End-User in the following cases:
-oidc-core-1_0#3.1.2.3#ee7d8afd	MUST	In this case, the Authorization Server MUST reauthenticate the End-User even if the End-User is already authenticated.
 oidc-core-1_0#3.1.2.4#00332b62	MUST	Once the End-User is authenticated, the Authorization Server MUST obtain an authorization decision before releasing information to the Relying Party.
 oidc-core-1_0#3.1.2.5#6c2beaea	MUST	When using the Authorization Code Flow, the Authorization Response MUST return the parameters defined in Section 4.1.2 of OAuth 2.0 [RFC6749] by adding them as 
-oidc-core-1_0#3.1.2.6#532cb64d	MUST	account_selection_required The End-User is REQUIRED to select a session at the Authorization Server.
-oidc-core-1_0#3.1.2.6#864d8636	MUST NOT	If the Redirection URI is invalid, the Authorization Server MUST NOT redirect the User Agent to the invalid Redirection URI.
-oidc-core-1_0#3.1.2.6#97d0f0eb	MUST	REQUIRED if the Authorization Request included the "state" parameter.
-oidc-core-1_0#3.1.2.6#ec9e8fe1	SHOULD NOT	Other parameters SHOULD NOT be returned.
 oidc-core-1_0#3.1.2.7#601bd222	MUST	When using the Authorization Code Flow, the Client MUST validate the response according to RFC 6749, especially Sections 4.1.2 and 10.12.
-oidc-core-1_0#3.1.3.2#1e5f8d00	MUST	The Authorization Server MUST validate the Token Request as follows: o Ensure the Authorization Code was issued to the authenticated Client.
-oidc-core-1_0#3.1.3.2#81faf28f	MUST	The Authorization Server MUST validate the Token Request as follows: o If possible, verify that the Authorization Code has not been previously used.
-oidc-core-1_0#3.1.3.2#af35bfb8	MUST	The Authorization Server MUST validate the Token Request as follows: o Ensure that the "redirect_uri" parameter value is identical to the "redirect_uri" paramet
-oidc-core-1_0#3.1.3.2#b36b7ec7	MUST	The Authorization Server MUST validate the Token Request as follows: o Verify that the Authorization Code is valid.
-oidc-core-1_0#3.1.3.2#b8acf177	MUST	The Authorization Server MUST validate the Token Request as follows:
-oidc-core-1_0#3.1.3.2#c3370983	MUST	The Authorization Server MUST validate the Token Request as follows: o Authenticate the Client if it was issued Client Credentials or if it uses another Client 
-oidc-core-1_0#3.1.3.2#f2276de6	MUST	The Authorization Server MUST validate the Token Request as follows: o Verify that the Authorization Code used was issued in response to an OpenID Connect Authe
 oidc-core-1_0#3.1.3.3#27e092ba	MUST	In addition to the response parameters specified by OAuth 2.0, the following parameters MUST be included in the response:
 oidc-core-1_0#3.1.3.3#394228af	SHOULD	Servers SHOULD support the "Bearer" Token Type; use of other Token Types is outside the scope of this specification.
 oidc-core-1_0#3.1.3.3#404aa6fd	MUST	The OAuth 2.0 "token_type" response parameter value MUST be "Bearer", as specified in OAuth 2.0 Bearer Token Usage [RFC6750], unless another Token Type has been
@@ -976,8 +959,6 @@ rfc6749#2.1#8262ae8b	SHOULD	If the authorization server does not provide support
 rfc6749#2.2#064c509f	MUST NOT	The client identifier is not a secret; it is exposed to the resource owner and MUST NOT be used alone for client authentication.
 rfc6749#2.2#da74fbb8	SHOULD	The authorization server SHOULD document the size of any identifier it issues.
 rfc6749#2.3.2#32ff2ae9	MUST	When using other authentication methods, the authorization server MUST define a mapping between the client identifier (registration record) and authentication s
-rfc6749#3.1.1#00ec783f	MUST	The value MUST be one of "code" for requesting an authorization code as described by Section 4.1.1, "token" for requesting an access token (implicit grant) as d
-rfc6749#3.1.1#b261c7f4	MUST	If an authorization request is missing the "response_type" parameter, or if the response type is not understood, the authorization server MUST return an error r
 rfc6749#4.2.1#32138854	MUST	The authorization server MUST verify that the redirection URI to which it will redirect the access token matches a redirection URI registered by the client as d
 rfc6749#4.2.1#5235952a	MUST	Value MUST be set to "token".
 rfc6749#4.2.1#df00629b	SHOULD	The parameter SHOULD be used for preventing cross-site request forgery as described in Section 10.12.
@@ -1432,10 +1413,6 @@ rfc8410#6#3ea717e9	MUST	When used to identify signature algorithms, the paramete
 rfc8410#8#a34912c0	SHOULD	Implementations SHOULD use these names when referring to the algorithms.
 rfc8414#3.1#6aea71f2	MUST	If the issuer identifier value contains a path component, any terminating "/" MUST be removed before inserting "/.well-known/" and the well-known URI suffix bet
 rfc8414#3.1#bb6a8b08	MUST	An authorization server metadata document MUST be queried using an HTTP "GET" request at the previously specified path.
-rfc8414#3.2#34a05b48	MUST	A successful response MUST use the 200 OK HTTP status code and return a JSON object using the "application/json" content type that contains a set of claims as i
-rfc8414#3.2#5b5db0c1	MUST	Claims with zero elements MUST be omitted from the response.
-rfc8414#3.3#03d140e2	MUST	The "issuer" value returned MUST be identical to the authorization server's issuer identifier value into which the well-known URI string was inserted to create 
-rfc8414#3.3#3f1b3967	MUST NOT	If these values are not identical, the data contained in the response MUST NOT be used.
 rfc8414#4#0e2c8b8b	MUST NOT	Unicode Normalization [USA15] MUST NOT be applied at any point to either the JSON string or the string it is to be compared against.
 rfc8414#4#5095a771	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON-applied escaping to produce an ar
 rfc8414#4#982f7d72	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below:
@@ -1486,8 +1463,6 @@ rfc8941#3.3.3#02ac645a	MUST	Parsers MUST support Strings (after any decoding) wi
 rfc8941#3.3.3#249ff267	MUST	Furthermore, only DQUOTE and "\" can be escaped; other characters after "\" MUST cause parsing to fail.
 rfc8941#3.3.4#acf44b07	MUST	Parsers MUST support Tokens with at least 512 characters.
 rfc8941#3.3.5#f9ed9acf	MUST	Parsers MUST support Byte Sequences with at least 16384 octets after decoding.
-rfc9068#2.2.3#81bd6f2b	SHOULD	If an authorization request includes a scope parameter, the corresponding issued JWT access token SHOULD include a "scope" claim as defined in Section 4.2 of [R
-rfc9068#2.2.3#b5b6c478	MUST	All the individual scope strings in the "scope" claim MUST have meaning for the resources indicated in the "aud" claim.
 rfc9068#2.2.3.1#024093d5	SHOULD	An authorization server wanting to include such attributes in a JWT access token SHOULD use the "groups", "roles", and "entitlements" attributes of the "User" r
 rfc9068#2.2.3.1#1f6a5735	SHOULD	Authorization servers SHOULD encode the corresponding claim values according to the guidance defined in [RFC7643].
 rfc9068#5#09f3f45a	MUST	To prevent cross-JWT confusion, authorization servers MUST use a distinct identifier as an "aud" claim value to uniquely identify access tokens issued by the sa
@@ -1884,9 +1859,6 @@ rfc9180#9.7.1#3bb6d916	SHOULD	Whatever information is used to determine the orde
 rfc9180#9.7.1#6f6ca136	MUST	Applications that allow for multiple invocations of Open() / Seal() on the same context MUST enforce the ordering property described above.
 rfc9180#9.7.1#8309d533	MUST	The primary requirement that HPKE imposes on applications is the requirement that ciphertexts MUST be presented to ContextR.Open() in the same order in which th
 rfc9180#9.7.1#d7c6e0bf	MUST	When an unrecoverable loss is detected, the application MUST discard any associated HPKE context.
-rfc9207#2.3#36c3ea0e	MUST	* The server MUST indicate its support for the iss parameter by setting the metadata parameter authorization_response_iss_parameter_supported, defined in Sectio
-rfc9207#2.3#46abe43c	MUST	Authorization servers supporting this specification MUST provide their issuer identifier to enable clients to validate the iss parameter effectively.
-rfc9207#2.3#4e7c36ff	MUST	* The issuer identifier included in the server's metadata value issuer MUST be identical to the iss parameter's value.
 rfc9207#2.4#23e283db	MUST	More precisely, clients that interact with authorization servers supporting OAuth metadata [RFC8414] MUST compare the iss parameter value to the issuer value in
 rfc9207#2.4#4d617cf1	MUST	Section 4.1.2 of [RFC6749] already mandates that clients that do not support this specification MUST ignore the unrecognized iss parameter.
 rfc9207#2.4#5b3b0b99	MUST	Clients MUST reject authorization responses without the iss parameter from authorization servers that do support the parameter according to the client's configu
