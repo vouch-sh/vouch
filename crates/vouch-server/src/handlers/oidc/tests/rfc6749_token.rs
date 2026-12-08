@@ -635,6 +635,31 @@ async fn test_client_credentials_without_scope_omits_scope_member() {
     assert!(json.get("scope").is_none(), "scope must be omitted: {body}");
 }
 
+// RFC 6749 §4.4.3: "If the access token request is valid and authorized, the
+// authorization server issues an access token as described in Section 5.1. A
+// refresh token SHOULD NOT be included."
+#[tokio::test]
+async fn test_rfc6749_client_credentials_response_has_no_refresh_token() {
+    let (app, state) = test_app().await;
+    let client = machine_client(&state, "cc-norefresh@example.com").await;
+
+    let (status, body) = http_post_form(
+        &app,
+        "/oauth/token",
+        "grant_type=client_credentials",
+        &[("Authorization", &client.basic_auth_header())],
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let json: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
+    assert!(json["access_token"].is_string(), "{body}");
+    assert!(
+        json.get("refresh_token").is_none(),
+        "no refresh token for client credentials: {body}"
+    );
+}
+
 #[test]
 fn test_token_response_wire_shape_with_and_without_id_token() {
     // RFC 6749 Section 5.1 responses without an ID token (client

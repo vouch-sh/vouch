@@ -94,9 +94,6 @@ fapi-2_0-security-profile#5.2.2#a7574135	SHOULD	2 When using TLS 1.2, clients sh
 fapi-2_0-security-profile#5.2.2#df498e84	MUST	1 When using TLS 1.2, servers shall only permit the cipher suites recommended in [BCP195];
 fapi-2_0-security-profile#5.2.2.1#a3ef44c3	MUST	• client implementations shall use client metadata use_mtls_endpoint_aliases (see Section 5.2.2.1.1), if present, for endpoint communications.
 fapi-2_0-security-profile#5.2.2.1#d24bd179	SHOULD	• MTLS ecosystems should provide the trust list of the certificate authorities;
-fapi-2_0-security-profile#5.2.3#3019d981	MUST	2 When using TLS 1.2, servers shall only use cipher suites allowed in [BCP195].
-fapi-2_0-security-profile#5.2.3#94539983	MUST	3 Servers shall not support CORS [CORS.Protocol] for the authorization endpoint, as clients must perform an HTTP redirect rather than access this endpoint direc
-fapi-2_0-security-profile#5.2.3#9f1c6b89	MUST	1 Servers shall use methods to ensure that connections cannot be downgraded using TLS stripping attacks.
 fapi-2_0-security-profile#5.3.2.3#437cda2b	MUST	If it is desired to provide the authenticated user's identifier to the client in the token response, the authorization server shall support OpenID Connect [OIDC
 fapi-2_0-security-profile#5.3.3.1#0c7535c4	MUST	3 shall send access tokens in the HTTP header as in Section 2.1 of OAuth 2.0 Bearer Token Usage [RFC6750] or Section 7.1 of DPoP [RFC9449];
 fapi-2_0-security-profile#5.3.3.1#1258296a	MUST	12 shall initiate an authorization process only with the end-user's explicit or implicit consent and protect initiation of an authorization process against cros
@@ -957,7 +954,6 @@ rfc6749#4.3.2#5cd197d7	MUST	If the client type is confidential or the client was
 rfc6749#4.3.2#6a88d3ab	MUST	Since this access token request utilizes the resource owner's password, the authorization server MUST protect the endpoint against brute force attacks (e.g., us
 rfc6749#4.3.2#b2eb5d45	MUST	Value MUST be set to "password".
 rfc6749#4.3.2#c44af34a	MUST	The authorization server MUST: o authenticate the client if client authentication is included, and
-rfc6749#4.4.3#b7f85d9d	SHOULD NOT	If the access token request is valid and authorized, the authorization server issues an access token as described in Section 5.1. A refresh token SHOULD NOT be 
 rfc6749#6#019ee69c	MUST NOT	The requested scope MUST NOT include any scope not originally granted by the resource owner, and if omitted is treated as equal to the scope originally granted 
 rfc6749#6#17ca3994	MUST	Value MUST be set to "refresh_token".
 rfc6749#6#379e060f	MUST	The authorization server MUST: o require client authentication for confidential clients or for any client that was issued client credentials (or with other auth
@@ -1008,16 +1004,6 @@ rfc6750#5.3#aceab36d	MUST	Always use TLS (https): Clients MUST always use TLS [R
 rfc6750#5.3#e5b159d9	SHOULD NOT	Don't pass bearer tokens in page URLs: Bearer tokens SHOULD NOT be passed in page URLs (for example, as query string parameters).
 rfc6797#13#4d9f5152	MUST	If a user agent does not implement IDNA2008, the user agent MUST implement IDNA2003.
 rfc6797#13#c3d414ab	SHOULD	In order to facilitate their IDNA transition, user agents SHOULD implement IDNA2008 [RFC5890] and MAY implement [RFC5895] (see also Section 7 of [RFC5894]) or [
-rfc6797#6.1#3d41e45f	MUST	All directives MUST appear only once in an STS header field.
-rfc6797#6.1#47df6371	MUST	4. UAs MUST ignore any STS header field containing directives, or other header field value data, that does not conform to the syntax defined in this specificati
-rfc6797#6.1#4f4c1ccc	MUST	The Strict-Transport-Security HTTP response header field (STS header field) indicates to a UA that it MUST enforce the HSTS Policy in regards to the host emitti
-rfc6797#6.1#e2287ec6	MUST	If an STS header field contains directive(s) not recognized by the UA, the UA MUST ignore the unrecognized directives, and if the STS header field otherwise sat
-rfc6797#6.1.1#d29e0b3c	MUST	The REQUIRED "max-age" directive specifies the number of seconds, after the reception of the STS header field, during which the UA regards the host (from whom t
-rfc6797#6.1.1#e1e8802b	MUST	The syntax of the max-age directive's REQUIRED value (after quoted-string unescaping, if necessary) is defined as:
-rfc6797#7.1#221de30c	MUST	If an STS header field is included, the HSTS Host MUST include only one such header field.
-rfc6797#7.1#64c340e6	MUST	When replying to an HTTP request that was conveyed over a secure transport, an HSTS Host SHOULD include in its response message an STS header field that MUST sa
-rfc6797#7.2#0b5e12da	MUST NOT	An HSTS Host MUST NOT include the STS header field in HTTP responses conveyed over non-secure transport.
-rfc6797#7.2#8f84a49d	SHOULD	If an HSTS Host receives an HTTP request message over a non-secure transport, it SHOULD send an HTTP response message containing a status code indicating a perm
 rfc6797#8.1#08bdc0e6	MUST	If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar specified in Section 6.1 ("Strict-Transport-Secur
 rfc6797#8.1#4011df0d	MUST	If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar specified in Section 6.1 ("Strict-Transport-Secur
 rfc6797#8.1#cdad726c	MUST	o The UA MUST ignore any STS header fields not conforming to the grammar specified in Section 6.1 ("Strict-Transport-Security HTTP Response Header Field").
@@ -1972,7 +1958,6 @@ rfc9449#11.3#39a4c7a6	MUST NOT	A server MUST NOT accept any DPoP proofs without 
 rfc9449#11.5#03c4af6f	MUST	Servers accepting signed DPoP proof JWTs MUST verify that the typ field is dpop+jwt in the headers of the JWTs to ensure that adversaries cannot use JWTs create
 rfc9449#11.6#0bae7a89	MUST	Implementers MUST ensure that only asymmetric digital signature algorithms (such as ES256) that are deemed secure can be used for signing DPoP proofs.
 rfc9449#11.6#618a3c8e	MUST NOT	In particular, the algorithm none MUST NOT be allowed.
-rfc9449#6.2#f59aa2a1	MUST	If the token_type member is included in the introspection response, it MUST contain the value DPoP.
 rfc9449#7.3#a896545e	SHOULD	It is RECOMMENDED that clients generate a unique DPoP proof, even when retrying idempotent requests in response to HTTP errors generally understood as transient
 rfc9449#8.2#f73bbc0c	MUST	The client MUST use the new nonce value supplied for the next token request and for all subsequent token requests until the authorization server supplies a new 
 rfc9470#9#3b831e14	MUST NOT	This document MUST NOT be used to position OAuth as an authentication protocol.

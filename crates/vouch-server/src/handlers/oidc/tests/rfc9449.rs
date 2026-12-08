@@ -204,6 +204,65 @@ async fn test_rfc9449_client_credentials_cnf_jkt_matches_proof_key() {
     );
 }
 
+// RFC 9449 §6.2: "If the token_type member is included in the introspection
+// response, it MUST contain the value DPoP."
+#[tokio::test]
+async fn test_rfc9449_introspection_reports_token_type_dpop_for_bound_token() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "dpop-introspect@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let client = create_test_oauth_client(&state.store, &user.id).await;
+    let jkt = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I";
+
+    let bound = create_test_session_with(
+        &state,
+        TestSessionSpec {
+            user_id: &user.id,
+            email: &user.email,
+            auth_id: Some(&auth_id),
+            client_id: Some(&client.client_id),
+            binding: TestBinding::Dpop(jkt),
+            ..Default::default()
+        },
+    )
+    .await;
+    let unbound = create_test_session_with(
+        &state,
+        TestSessionSpec {
+            user_id: &user.id,
+            email: &user.email,
+            auth_id: Some(&auth_id),
+            client_id: Some(&client.client_id),
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let auth_header = client.basic_auth_header();
+    let introspect = async |token: &str| {
+        let (status, body) = http_post_form(
+            &app,
+            "/oauth/introspect",
+            &format!("token={token}"),
+            &[("Authorization", &auth_header)],
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        serde_json::from_str::<serde_json::Value>(&body).expect("Valid JSON")
+    };
+
+    let bound = introspect(&bound).await;
+    assert_eq!(bound["active"], true, "{bound}");
+    assert_eq!(bound["token_type"], "DPoP", "{bound}");
+    assert_eq!(bound["cnf"]["jkt"], jkt, "{bound}");
+
+    // Control: the value follows the binding, it is not a constant.
+    let unbound = introspect(&unbound).await;
+    assert_eq!(unbound["active"], true, "{unbound}");
+    assert_eq!(unbound["token_type"], "Bearer", "{unbound}");
+}
+
 #[tokio::test]
 async fn test_dpop_userinfo_with_dpop_scheme() {
     // RFC 9449 Section 7.1: UserInfo with DPoP-bound token and DPoP authorization scheme.

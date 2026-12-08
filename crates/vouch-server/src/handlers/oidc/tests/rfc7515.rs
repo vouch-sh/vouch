@@ -644,3 +644,36 @@ async fn test_rfc7515_unknown_header_parameter_ignored_unless_listed_in_crit() {
         response.body
     );
 }
+
+/// FAPI 2.0 §5.4.2: any server providing a jwks_uri endpoint "should not use
+/// the JOSE headers for x5u and jku". The tokens Vouch signs name their key by
+/// `kid` alone, so a verifier has one place to fetch keys from: the `jwks_uri`
+/// in the metadata.
+#[tokio::test]
+async fn test_fapi_signed_tokens_carry_no_jku_or_x5u_header() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "no-jku@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let client = create_test_oauth_client(&state.store, &user.id).await;
+    let (access_token, id_token) =
+        issue_oauth_access_token(&app, &state, &user, &auth_id, &client).await;
+
+    for (name, jwt) in [("access token", &access_token), ("ID token", &id_token)] {
+        let header_b64 = jwt.split('.').next().expect("compact JWS has a header");
+        let header: serde_json::Value = serde_json::from_slice(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(header_b64)
+                .expect("header is base64url"),
+        )
+        .expect("header is JSON");
+
+        assert!(header["kid"].is_string(), "{name} names its key: {header}");
+        for forbidden in ["jku", "x5u"] {
+            assert!(
+                header.get(forbidden).is_none(),
+                "{name} must not carry {forbidden}: {header}"
+            );
+        }
+    }
+}

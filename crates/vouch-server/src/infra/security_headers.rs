@@ -451,6 +451,76 @@ mod tests {
         );
     }
 
+    // RFC 6797 §7.1: "When replying to an HTTP request that was conveyed over
+    // a secure transport, an HSTS Host SHOULD include in its response message
+    // an STS header field ... If an STS header field is included, the HSTS
+    // Host MUST include only one such header field." RFC 6797 §6.1.1 makes
+    // "max-age" the "REQUIRED" directive and RFC 6797 §6.1 says "All directives
+    // MUST appear only once in an STS header field."
+    //
+    // This is also how Vouch meets FAPI 2.0 §5.2.3: "Servers shall use methods
+    // to ensure that connections cannot be downgraded using TLS stripping
+    // attacks."
+    #[tokio::test]
+    async fn test_hsts_header_sent_once_when_tls_is_configured() {
+        let state = test_app_state().await;
+        let mut config = ServerConfig::clone(&state.config());
+        config.tls_cert = Some("cert-pem".to_string());
+        config.tls_key = Some("key-pem".to_string().into());
+        let router = apply_security_layers_to_test_router(state.clone(), &config, &[]);
+
+        let resp = http_get_full(&router, "/health", &[]).await;
+        let values: Vec<&str> = resp
+            .headers
+            .get_all("strict-transport-security")
+            .iter()
+            .map(|v| v.to_str().unwrap())
+            .collect();
+        assert_eq!(values.len(), 1, "exactly one STS header field: {values:?}");
+        let value = values.first().copied().unwrap();
+
+        let names: Vec<String> = value
+            .split(';')
+            .map(|d| d.split('=').next().unwrap().trim().to_ascii_lowercase())
+            .collect();
+        assert!(
+            names.iter().any(|n| n == "max-age"),
+            "max-age is required: {values:?}"
+        );
+        let unique: std::collections::HashSet<&String> = names.iter().collect();
+        assert_eq!(
+            unique.len(),
+            names.len(),
+            "no directive may repeat: {values:?}"
+        );
+
+        let max_age: u64 = value
+            .split(';')
+            .find_map(|d| d.trim().strip_prefix("max-age="))
+            .expect("max-age carries a value")
+            .parse()
+            .expect("max-age is delta-seconds");
+        assert!(max_age > 0, "max-age=0 would clear the policy");
+    }
+
+    // RFC 6797 §7.2: "An HSTS Host MUST NOT include the STS header field in
+    // HTTP responses conveyed over non-secure transport." Without a
+    // certificate and key Vouch's own listener speaks plain HTTP.
+    #[tokio::test]
+    async fn test_hsts_header_absent_when_tls_is_not_configured() {
+        let state = test_app_state().await;
+        let mut config = ServerConfig::clone(&state.config());
+        config.tls_cert = None;
+        config.tls_key = None;
+        let router = apply_security_layers_to_test_router(state.clone(), &config, &[]);
+
+        let resp = http_get_full(&router, "/health", &[]).await;
+        assert!(
+            resp.headers.get("strict-transport-security").is_none(),
+            "no STS header over plain HTTP"
+        );
+    }
+
     /// Build a minimal router with security headers for testing.
     fn apply_security_layers_to_test_router(
         state: std::sync::Arc<crate::AppState>,
