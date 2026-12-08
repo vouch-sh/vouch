@@ -125,14 +125,6 @@ fapi-2_0-security-profile#5.3.4#3f875859	MUST	4 shall verify that the authorizat
 fapi-2_0-security-profile#5.3.4#861bf95e	MUST	3 shall verify the validity, integrity, expiration and revocation status of access tokens;
 fapi-2_0-security-profile#5.3.4#b4ddb71e	MUST	1 shall accept access tokens in the HTTP header as in Section 2.1 of OAuth 2.0 Bearer Token Usage [RFC6750] or Section 7.1 of DPoP [RFC9449];
 fapi-2_0-security-profile#5.3.4#d8b2a7b2	MUST	5 shall support and verify sender-constrained access tokens using one or both of the following methods:
-fapi-2_0-security-profile#5.4.2#1f7c4aa3	MUST	1 shall only serve the jwks_uri endpoint over TLS;
-fapi-2_0-security-profile#5.4.2#3fbbbd4e	SHOULD NOT	3 should not serve a JWK set with multiple keys with the same kid.
-fapi-2_0-security-profile#5.4.2#8f337461	SHOULD NOT	2 should not use the JOSE headers for x5u and jku; and.
-fapi-2_0-security-profile#5.4.3#a921a203	MUST	However, to increase interoperability when there are multiple keys with the same kid, the verifier shall consider other JWK attributes, such as kty, use, alg, e
-fapi-2_0-security-profile#5.4.3#ac8a7c15	MUST	JWK sets should not contain multiple keys with the same kid. However, to increase interoperability when there are multiple keys with the same kid, the verifier 
-fapi-2_0-security-profile#5.4.3#bbdb8920	MUST	JWK sets should not contain multiple keys with the same kid. However, to increase interoperability when there are multiple keys with the same kid, the verifier 
-fapi-2_0-security-profile#5.4.3#d0dbe3c9	SHOULD	3 if multiple keys are found, then the verifier should iterate through the keys until a key is found that has a matching alg, use, kty, or crv that corresponds 
-fapi-2_0-security-profile#5.4.3#ecfc152f	SHOULD NOT	JWK sets should not contain multiple keys with the same kid.
 fapi-2_0-security-profile#5.5#666a516a	MUST	Table 1 FAPI 1.0 - Part 2: Advanced FAPI 2.0 Reasons JAR PAR integrity protection and compatibility improvements for authorization requests JARM only code in re
 fapi-2_0-security-profile#6.5#d70299bf	MUST	3 The victim may be tricked into believing that an authentication/authorization is legitimately required.
 fapi-2_0-security-profile#6.6#905f9a63	SHOULD	The OpenID Foundation provides tools that can be used to confirm that an implementation is correct: https://openid.net/certification/ The OpenID Foundation main
@@ -230,7 +222,6 @@ oidc-backchannel-1_0#3#ceaaa78b	MUST	All of these Relying Parties and OpenID Pro
 oidc-core-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oidc-core-1_0#1.2#0ef90b03	MUST	The UserInfo Endpoint URL MUST use the "https" scheme and MAY contain port, path, and query parameter components.
 oidc-core-1_0#1.2#2106ea6b	MUST	The Request URI contents MUST be retrievable by the Authorization Server.
-oidc-core-1_0#10.1.1#cca18799	SHOULD	The JWK Set document at the "jwks_uri" SHOULD retain recently decommissioned signing keys for a reasonable period of time to facilitate a smooth transition.
 oidc-core-1_0#10.2#0b1b5068	MUST	The key usage of the respective keys MUST include encryption.
 oidc-core-1_0#10.2#548635ab	MUST	The encrypting party MUST select an encryption algorithm based on the algorithms supported by the recipient.
 oidc-core-1_0#10.2#a1e56ddb	MUST NOT	Symmetric encryption MUST NOT be used by public (non-confidential) Clients because of their inability to keep secrets.
@@ -319,11 +310,6 @@ oidc-core-1_0#3.1.2.2#a1ccb03f	MUST	If the Authorization Server encounters any e
 oidc-core-1_0#3.1.2.4#00332b62	MUST	Once the End-User is authenticated, the Authorization Server MUST obtain an authorization decision before releasing information to the Relying Party.
 oidc-core-1_0#3.1.2.5#6c2beaea	MUST	When using the Authorization Code Flow, the Authorization Response MUST return the parameters defined in Section 4.1.2 of OAuth 2.0 [RFC6749] by adding them as 
 oidc-core-1_0#3.1.2.7#601bd222	MUST	When using the Authorization Code Flow, the Client MUST validate the response according to RFC 6749, especially Sections 4.1.2 and 10.12.
-oidc-core-1_0#3.1.3.3#27e092ba	MUST	In addition to the response parameters specified by OAuth 2.0, the following parameters MUST be included in the response:
-oidc-core-1_0#3.1.3.3#394228af	SHOULD	Servers SHOULD support the "Bearer" Token Type; use of other Token Types is outside the scope of this specification.
-oidc-core-1_0#3.1.3.3#404aa6fd	MUST	The OAuth 2.0 "token_type" response parameter value MUST be "Bearer", as specified in OAuth 2.0 Bearer Token Usage [RFC6750], unless another Token Type has been
-oidc-core-1_0#3.1.3.3#b6c97a0c	MUST	All Token Responses that contain tokens, secrets, or other sensitive information MUST include the following HTTP response header fields and values:
-oidc-core-1_0#3.1.3.3#ce648b1a	SHOULD	As specified in OAuth 2.0 [RFC6749], Clients SHOULD ignore unrecognized response parameters.
 oidc-core-1_0#3.1.3.5#96684dd1	MUST	The Client MUST validate the Token Response as follows:
 oidc-core-1_0#3.1.3.5#bf6c56c7	MUST	The Client MUST validate the Token Response as follows: 3. Follow the Access Token validation rules in Section 3.1.3.8.
 oidc-core-1_0#3.1.3.5#c3d350dd	MUST	The Client MUST validate the Token Response as follows: 1. Follow the validation rules in RFC 6749, especially those in Sections 5.1 and 10.12.
@@ -531,11 +517,6 @@ oidc-registration-1_0#9.3#cebb45a2	MUST	To protect against information disclosur
 oidc-registration-1_0#9.3#e13337c3	SHOULD	Implementations SHOULD follow the guidance in BCP 195 [RFC8996] [RFC9325], which provides recommendations and.
 oidc-registration-1_0#9.3#e2c5105b	MUST	Whenever TLS is used, a TLS server certificate check MUST be performed, per RFC 6125 [RFC6125].
 oidc-rpinitiated-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-rpinitiated-1_0#2.1#3454bfc1	MUST	This URL MUST use the "https" scheme and MAY contain port, path, and query parameter components.
-oidc-rpinitiated-1_0#2.1#59b92c7d	MUST	This OpenID Provider Metadata parameter MUST be included in the Server's discovery responses when RP-Initiated Logout and Discovery are supported:
-oidc-rpinitiated-1_0#2.1#d1e1c1ff	MUST	end_session_endpoint REQUIRED.
-oidc-rpinitiated-1_0#3#33b46b56	MUST NOT	An "id_token_hint" carring an ID Token for the RP is also RECOMMENDED when requesting post-logout redirection; if it is not supplied with "post_logout_redirect_
-oidc-rpinitiated-1_0#3#56715e79	MUST NOT	The OP also MUST NOT perform post-logout redirection if the "post_logout_redirect_uri" value supplied does not exactly match one of the previously registered "p
 oidc-rpinitiated-1_0#3.1#6ee0ceb8	SHOULD	These URLs SHOULD use the "https" scheme and MAY contain port, path, and query parameter components; however, they MAY use the "http" scheme, provided that the 
 oidc-rpinitiated-1_0#5#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
 oidc-session-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
@@ -1302,7 +1283,6 @@ rfc7644#3.2#048987a7	SHOULD	Given that there are cases where resource pluralizat
 rfc7644#3.2#138ea11e	SHOULD	Error status codes SHOULD be transmitted via the HTTP status code of the response (if possible) and SHOULD also be specified in the body of the response (see Se
 rfc7644#3.2#a437622a	SHOULD	Service providers that support extended resources SHOULD define resource endpoints using the convention of pluralizing the resource name defined in the extended
 rfc7644#3.2#bd066d0e	MUST NOT	PUT MUST NOT be used to create new resources.
-rfc7644#3.3.1#6440ac47	MUST	When adding a resource to a specific endpoint, the meta attribute "resourceType" SHALL be set by the HTTP service provider to the corresponding resource type fo
 rfc7644#3.4.3#5626ad2e	MUST	sortBy A string indicating the attribute whose value SHALL be used to order the returned responses.
 rfc7644#3.4.3#7cc50e69	MUST	The "sortBy" attribute MUST be in standard attribute notation (Section 3.10) form.
 rfc7644#3.4.3#7e2644ea	MUST	Query requests MUST be identified using the following URI: "urn:ietf:params:scim:api:messages:2.0:SearchRequest".

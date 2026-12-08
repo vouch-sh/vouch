@@ -140,7 +140,7 @@ pub struct OidcDiscoveryDocument {
     /// OIDC Discovery 1.0 Section 3: OPTIONAL. Supported JWS alg values for UserInfo signing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub userinfo_signing_alg_values_supported: Option<Vec<JwsAlgorithm>>,
-    /// RP-Initiated Logout 1.0 Section 2.4: URL of the end-session endpoint.
+    /// RP-Initiated Logout 1.0 Section 2.1: URL of the end-session endpoint.
     pub end_session_endpoint: String,
 }
 
@@ -303,7 +303,7 @@ pub fn build_discovery_document(state: &Arc<AppState>) -> OidcDiscoveryDocument 
         } else {
             vec![JwsAlgorithm::Es256]
         }),
-        // RP-Initiated Logout 1.0 Section 2.4.
+        // RP-Initiated Logout 1.0 Section 2.1.
         end_session_endpoint: format!("{base_url}/oauth/logout"),
     }
 }

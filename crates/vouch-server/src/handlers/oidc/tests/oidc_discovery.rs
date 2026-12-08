@@ -382,7 +382,10 @@ async fn test_oidc_discovery_userinfo_signing_alg_values_supported() {
 
 #[tokio::test]
 async fn test_oidc_discovery_end_session_endpoint_present() {
-    // RP-Initiated Logout 1.0 §4: end_session_endpoint must be advertised.
+    // RP-Initiated Logout 1.0 Section 2.1: "This OpenID Provider Metadata parameter
+    // MUST be included in the Server's discovery responses when RP-Initiated
+    // Logout and Discovery are supported: end_session_endpoint REQUIRED. ...
+    // This URL MUST use the "https" scheme".
     let (app, state) = test_app().await;
 
     let (status, body) = http_get(&app, "/.well-known/openid-configuration", &[]).await;
