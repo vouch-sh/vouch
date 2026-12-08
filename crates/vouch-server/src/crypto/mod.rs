@@ -7,7 +7,6 @@
 
 pub mod alg;
 pub mod attestation_chain;
-pub mod ber;
 pub(crate) mod cose;
 pub(crate) mod document_crypto;
 pub mod hash;

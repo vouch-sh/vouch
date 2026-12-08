@@ -1227,7 +1227,7 @@ fn verify_attestation_sig_with_leaf_cert(
         VerifyError::AttestationChainInvalid(format!("Failed to parse leaf cert: {e}"))
     })?;
 
-    let spki = &cert.tbs_certificate.subject_public_key_info;
+    let spki = cert.tbs_certificate().subject_public_key_info();
     let pk_bytes = spki.subject_public_key.raw_bytes();
 
     // Determine algorithm from the certificate's public key algorithm OID

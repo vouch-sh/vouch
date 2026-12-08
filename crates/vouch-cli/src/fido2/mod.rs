@@ -265,20 +265,18 @@ impl MockFidoDevice {
     )]
     pub fn new() -> Self {
         use ed25519_dalek::SigningKey;
+        use vouch_common::random::{random_array, random_bytes};
 
-        let mut seed = [0u8; 32];
-        aws_lc_rs::rand::fill(&mut seed).expect("system RNG failure");
+        let seed = random_array::<32>().expect("system RNG failure");
         let signing_key = SigningKey::from_bytes(&seed);
 
-        let mut credential_id = vec![0u8; 32];
-        aws_lc_rs::rand::fill(&mut credential_id).expect("system RNG failure");
+        let credential_id = random_bytes(32).expect("system RNG failure").to_vec();
 
         // A discoverable credential always returns a user handle, and Vouch's
         // is a 16-byte UUID. `register` takes `&self` and so cannot store the
         // caller's value; generating one here keeps the mock's assertions
         // shaped like a real authenticator's.
-        let mut user_id = vec![0u8; 16];
-        aws_lc_rs::rand::fill(&mut user_id).expect("system RNG failure");
+        let user_id = random_bytes(16).expect("system RNG failure").to_vec();
 
         Self {
             signing_key,

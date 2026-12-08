@@ -1938,7 +1938,7 @@ mod tests {
     }
 
     fn make_cert_with_cn(cn: &str) -> ClientCertificate {
-        let der = make_self_signed_cert_der(cn);
+        let der = test_utils::make_test_cert_der(cn);
         mtls::parse_client_certificate(&der).expect("parse cert")
     }
 
@@ -1947,54 +1947,6 @@ mod tests {
     fn make_ca_issued_cert(cn: &str) -> ClientCertificate {
         let der = test_utils::test_client_ca().issue(cn);
         mtls::parse_client_certificate(&der).expect("parse cert")
-    }
-
-    /// Generate a self-signed DER certificate with the given CN.
-    fn make_self_signed_cert_der(cn: &str) -> Vec<u8> {
-        use der::{Decode, Encode};
-        use p256::ecdsa::SigningKey;
-        use spki::EncodePublicKey;
-        use x509_cert::builder::{Builder as _, CertificateBuilder, Profile};
-        use x509_cert::serial_number::SerialNumber;
-        use x509_cert::time::Validity;
-
-        let key = SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
-        let cn_oid = der::oid::ObjectIdentifier::new_unwrap("2.5.4.3");
-        let cn_value = der::asn1::Utf8StringRef::new(cn).expect("CN");
-        let atv = x509_cert::attr::AttributeTypeAndValue {
-            oid: cn_oid,
-            value: der::asn1::Any::from(cn_value),
-        };
-        let mut rdn = der::asn1::SetOfVec::new();
-        rdn.insert(atv).expect("rdn");
-        let subject =
-            x509_cert::name::RdnSequence(vec![x509_cert::name::RelativeDistinguishedName(rdn)]);
-        let validity =
-            Validity::from_now(core::time::Duration::from_secs(86400)).expect("validity");
-        let serial = SerialNumber::new(&[1u8]).expect("serial");
-        let spki_der = key.verifying_key().to_public_key_der().expect("spki");
-        let spki =
-            spki::SubjectPublicKeyInfoOwned::from_der(spki_der.as_ref()).expect("parse spki");
-
-        let builder = CertificateBuilder::new(
-            Profile::Leaf {
-                issuer: subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
-            },
-            serial,
-            validity,
-            subject,
-            spki,
-            &key,
-        )
-        .expect("builder");
-
-        builder
-            .build::<p256::ecdsa::DerSignature>()
-            .expect("build")
-            .to_der()
-            .expect("der")
     }
 
     /// TlsClientAuth client with matching subject_dn must authenticate successfully.
@@ -2463,7 +2415,7 @@ mod tests {
         use base64::Engine;
 
         let state = test_utils::test_app_state().await;
-        let cert_der = make_self_signed_cert_der("self-signed-client");
+        let cert_der = test_utils::make_test_cert_der("self-signed-client");
         let cert = mtls::parse_client_certificate(&cert_der).expect("parse cert");
 
         // Build JWKS with matching x5c (standard base64 per RFC 7517 §4.7)
@@ -2511,8 +2463,8 @@ mod tests {
         use base64::Engine;
 
         let state = test_utils::test_app_state().await;
-        let cert_der = make_self_signed_cert_der("self-signed-cert");
-        let other_der = make_self_signed_cert_der("self-signed-other");
+        let cert_der = test_utils::make_test_cert_der("self-signed-cert");
+        let other_der = test_utils::make_test_cert_der("self-signed-other");
         let cert = mtls::parse_client_certificate(&cert_der).expect("parse cert");
 
         // JWKS contains the *other* cert's DER, not the presented cert
@@ -2583,7 +2535,7 @@ mod tests {
         use base64::Engine;
 
         let state = test_utils::test_app_state().await;
-        let cert_der = make_self_signed_cert_der("self-signed-cached");
+        let cert_der = test_utils::make_test_cert_der("self-signed-cached");
         let cert = mtls::parse_client_certificate(&cert_der).expect("parse cert");
         let x5c_b64 = base64::engine::general_purpose::STANDARD.encode(&cert_der);
         let jwks = serde_json::json!({"keys": [{"kty": "EC", "crv": "P-256", "x5c": [x5c_b64]}]});
@@ -2667,8 +2619,8 @@ mod tests {
         use base64::Engine;
 
         let state = test_utils::test_app_state().await;
-        let cert_der = make_self_signed_cert_der("self-signed-rotated");
-        let other_der = make_self_signed_cert_der("self-signed-pre-rotation");
+        let cert_der = test_utils::make_test_cert_der("self-signed-rotated");
+        let other_der = test_utils::make_test_cert_der("self-signed-pre-rotation");
         let cert = mtls::parse_client_certificate(&cert_der).expect("parse cert");
 
         let mut client = make_mtls_client(TokenEndpointAuthMethod::SelfSignedTlsClientAuth, None);
@@ -2701,8 +2653,8 @@ mod tests {
         use base64::Engine;
 
         let state = test_utils::test_app_state().await;
-        let cert_der = make_self_signed_cert_der("self-signed-fresh-miss");
-        let other_der = make_self_signed_cert_der("self-signed-fresh-other");
+        let cert_der = test_utils::make_test_cert_der("self-signed-fresh-miss");
+        let other_der = test_utils::make_test_cert_der("self-signed-fresh-other");
         let cert = mtls::parse_client_certificate(&cert_der).expect("parse cert");
 
         let mut client = make_mtls_client(TokenEndpointAuthMethod::SelfSignedTlsClientAuth, None);

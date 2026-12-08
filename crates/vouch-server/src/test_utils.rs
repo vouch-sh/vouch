@@ -710,65 +710,147 @@ fn build_test_request(
     Request::from_parts(parts, body)
 }
 
+/// Convert an `RdnSequence` to a `Name`. x509-cert gates the direct
+/// conversion behind its `hazmat` feature; a DER round trip yields the same
+/// value without enabling it in the server build.
+pub fn test_name(rdns: &x509_cert::name::RdnSequence) -> x509_cert::name::Name {
+    use der::{Decode as _, Encode as _};
+
+    x509_cert::name::Name::from_der(&rdns.to_der().expect("encode RDN sequence"))
+        .expect("decode Name")
+}
+
 /// A single-RDN `CN=<cn>` name.
-fn test_cert_name(cn: &str) -> x509_cert::name::RdnSequence {
+pub fn test_cert_name(cn: &str) -> x509_cert::name::Name {
     use der::asn1::Utf8StringRef;
 
     let atv = x509_cert::attr::AttributeTypeAndValue {
         oid: der::oid::ObjectIdentifier::new_unwrap("2.5.4.3"),
         value: der::asn1::Any::from(Utf8StringRef::new(cn).expect("valid CN")),
     };
-    let mut rdn_set = der::asn1::SetOfVec::new();
-    rdn_set.insert(atv).expect("insert RDN");
-    x509_cert::name::RdnSequence(vec![x509_cert::name::RelativeDistinguishedName(rdn_set)])
+    let rdn = x509_cert::name::RelativeDistinguishedName::try_from(vec![atv]).expect("RDN");
+    test_name(&x509_cert::name::RdnSequence::from(vec![rdn]))
+}
+
+/// Certificate profiles for test PKI. Each variant emits the extension set
+/// x509-cert 0.2's `Profile` enum did: SKI on every certificate, AKI on
+/// every non-root, `BasicConstraints`, and `KeyUsage` (`keyCertSign` +
+/// `cRLSign` for CAs, `digitalSignature` + `nonRepudiation` for leaves).
+/// x509-cert 0.3's own profiles enforce CA/Browser Forum naming rules that
+/// these CN-only test names do not meet.
+pub enum TestCertProfile {
+    Root {
+        subject: x509_cert::name::Name,
+    },
+    SubCa {
+        issuer: x509_cert::name::Name,
+        subject: x509_cert::name::Name,
+        path_len_constraint: Option<u8>,
+    },
+    Leaf {
+        issuer: x509_cert::name::Name,
+        subject: x509_cert::name::Name,
+    },
+}
+
+impl x509_cert::builder::profile::BuilderProfile for TestCertProfile {
+    fn get_issuer(&self, subject: &x509_cert::name::Name) -> x509_cert::name::Name {
+        match self {
+            Self::Root { .. } => subject.clone(),
+            Self::SubCa { issuer, .. } | Self::Leaf { issuer, .. } => issuer.clone(),
+        }
+    }
+
+    fn get_subject(&self) -> x509_cert::name::Name {
+        match self {
+            Self::Root { subject } | Self::SubCa { subject, .. } | Self::Leaf { subject, .. } => {
+                subject.clone()
+            }
+        }
+    }
+
+    fn build_extensions(
+        &self,
+        spk: spki::SubjectPublicKeyInfoRef<'_>,
+        issuer_spk: spki::SubjectPublicKeyInfoRef<'_>,
+        tbs: &x509_cert::certificate::TbsCertificate,
+    ) -> x509_cert::builder::Result<Vec<x509_cert::ext::Extension>> {
+        use x509_cert::ext::ToExtension as _;
+        use x509_cert::ext::pkix::{
+            AuthorityKeyIdentifier, BasicConstraints, KeyUsage, KeyUsages, SubjectKeyIdentifier,
+        };
+
+        let subject = tbs.subject();
+        let mut extensions = Vec::new();
+        extensions.push(SubjectKeyIdentifier::try_from(spk)?.to_extension(subject, &extensions)?);
+        if !matches!(self, Self::Root { .. }) {
+            extensions.push(
+                AuthorityKeyIdentifier::try_from(issuer_spk)?.to_extension(subject, &extensions)?,
+            );
+        }
+        let (ca, path_len_constraint, key_usage) = match self {
+            Self::Root { .. } => (true, None, KeyUsages::KeyCertSign | KeyUsages::CRLSign),
+            Self::SubCa {
+                path_len_constraint,
+                ..
+            } => (
+                true,
+                *path_len_constraint,
+                KeyUsages::KeyCertSign | KeyUsages::CRLSign,
+            ),
+            Self::Leaf { .. } => (
+                false,
+                None,
+                KeyUsages::DigitalSignature | KeyUsages::NonRepudiation,
+            ),
+        };
+        extensions.push(
+            BasicConstraints {
+                ca,
+                path_len_constraint,
+            }
+            .to_extension(subject, &extensions)?,
+        );
+        extensions.push(KeyUsage(key_usage).to_extension(subject, &extensions)?);
+        Ok(extensions)
+    }
 }
 
 /// Build a certificate for `subject_key` under `profile`, signed by `signer`,
 /// valid for one day from now. `extra` extensions are added after the
 /// profile's own.
-fn build_test_cert(
-    profile: x509_cert::builder::Profile,
-    subject: x509_cert::name::RdnSequence,
+pub fn build_test_cert(
+    profile: TestCertProfile,
     subject_key: &p256::ecdsa::SigningKey,
     signer: &p256::ecdsa::SigningKey,
-    extra: &[x509_cert::ext::pkix::ExtendedKeyUsage],
+    extra: &[x509_cert::ext::Extension],
 ) -> Vec<u8> {
-    use der::{Decode as _, Encode};
-    use spki::EncodePublicKey as _;
+    use der::Encode as _;
     use x509_cert::builder::{Builder as _, CertificateBuilder};
     use x509_cert::serial_number::SerialNumber;
     use x509_cert::time::Validity;
 
     let validity = Validity::from_now(core::time::Duration::from_secs(86400)).expect("validity");
     let serial = SerialNumber::new(&[1u8]).expect("serial");
-    let spki_der = subject_key
-        .verifying_key()
-        .to_public_key_der()
-        .expect("spki DER");
-    let spki = spki::SubjectPublicKeyInfoOwned::from_der(spki_der.as_ref()).expect("parse spki");
+    let spki = spki::SubjectPublicKeyInfoOwned::from_key(subject_key.verifying_key())
+        .expect("subject public key info");
 
-    let mut builder = CertificateBuilder::new(profile, serial, validity, subject, spki, signer)
-        .expect("cert builder");
+    let mut builder =
+        CertificateBuilder::new(profile, serial, validity, spki).expect("cert builder");
     for ext in extra {
-        builder.add_extension(ext).expect("add extension");
+        builder.add_extension(ext.clone()).expect("add extension");
     }
     builder
-        .build::<p256::ecdsa::DerSignature>()
+        .build::<_, p256::ecdsa::DerSignature>(signer)
         .expect("build cert")
         .to_der()
         .expect("DER encode")
 }
 
-fn random_test_key() -> p256::ecdsa::SigningKey {
-    p256::ecdsa::SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng)
-}
+pub fn random_test_key() -> p256::ecdsa::SigningKey {
+    use p256::elliptic_curve::Generate as _;
 
-fn leaf_profile(issuer: x509_cert::name::RdnSequence) -> x509_cert::builder::Profile {
-    x509_cert::builder::Profile::Leaf {
-        issuer,
-        enable_key_agreement: false,
-        enable_key_encipherment: false,
-    }
+    p256::ecdsa::SigningKey::generate()
 }
 
 /// Generate a self-signed P-256 certificate DER for testing.
@@ -779,7 +861,15 @@ fn leaf_profile(issuer: x509_cert::name::RdnSequence) -> x509_cert::builder::Pro
 pub fn make_test_cert_der(cn: &str) -> Vec<u8> {
     let key = random_test_key();
     let name = test_cert_name(cn);
-    build_test_cert(leaf_profile(name.clone()), name, &key, &key, &[])
+    build_test_cert(
+        TestCertProfile::Leaf {
+            issuer: name.clone(),
+            subject: name,
+        },
+        &key,
+        &key,
+        &[],
+    )
 }
 
 /// An in-process TLS server standing in for `api.github.com` and
@@ -801,7 +891,15 @@ impl GitHubMock {
 
         let key = random_test_key();
         let name = test_cert_name("localhost");
-        let cert = build_test_cert(leaf_profile(name.clone()), name, &key, &key, &[]);
+        let cert = build_test_cert(
+            TestCertProfile::Leaf {
+                issuer: name.clone(),
+                subject: name,
+            },
+            &key,
+            &key,
+            &[],
+        );
         let key_der = key.to_pkcs8_der().expect("PKCS#8 key");
         let server_config = rustls::ServerConfig::builder()
             .with_no_client_auth()
@@ -906,7 +1004,7 @@ where
 /// `VOUCH_MTLS_CLIENT_CA_CERTS`.
 pub struct TestClientCa {
     key: p256::ecdsa::SigningKey,
-    name: x509_cert::name::RdnSequence,
+    name: x509_cert::name::Name,
     der: Vec<u8>,
 }
 
@@ -917,8 +1015,9 @@ pub fn test_client_ca() -> &'static TestClientCa {
         let key = random_test_key();
         let name = test_cert_name("Vouch Test Client CA");
         let der = build_test_cert(
-            x509_cert::builder::Profile::Root,
-            name.clone(),
+            TestCertProfile::Root {
+                subject: name.clone(),
+            },
             &key,
             &key,
             &[],
@@ -936,14 +1035,23 @@ impl TestClientCa {
     /// Issue a client certificate for `CN=<cn>` carrying `eku` as its
     /// extended key usage.
     pub fn issue_with_eku(&self, cn: &str, eku: &[der::oid::ObjectIdentifier]) -> Vec<u8> {
+        let subject = test_cert_name(cn);
         let extra: Vec<_> = if eku.is_empty() {
             Vec::new()
         } else {
-            vec![x509_cert::ext::pkix::ExtendedKeyUsage(eku.to_vec())]
+            use x509_cert::ext::ToExtension as _;
+
+            vec![
+                x509_cert::ext::pkix::ExtendedKeyUsage(eku.to_vec())
+                    .to_extension(&subject, &[])
+                    .expect("EKU extension"),
+            ]
         };
         build_test_cert(
-            leaf_profile(self.name.clone()),
-            test_cert_name(cn),
+            TestCertProfile::Leaf {
+                issuer: self.name.clone(),
+                subject,
+            },
             &random_test_key(),
             &self.key,
             &extra,
@@ -956,18 +1064,20 @@ impl TestClientCa {
         let intermediate_key = random_test_key();
         let intermediate_name = test_cert_name("Vouch Test Intermediate CA");
         let intermediate = build_test_cert(
-            x509_cert::builder::Profile::SubCA {
+            TestCertProfile::SubCa {
                 issuer: self.name.clone(),
+                subject: intermediate_name.clone(),
                 path_len_constraint: Some(0),
             },
-            intermediate_name.clone(),
             &intermediate_key,
             &self.key,
             &[],
         );
         let leaf = build_test_cert(
-            leaf_profile(intermediate_name),
-            test_cert_name(cn),
+            TestCertProfile::Leaf {
+                issuer: intermediate_name,
+                subject: test_cert_name(cn),
+            },
             &random_test_key(),
             &intermediate_key,
             &[],
@@ -2520,6 +2630,11 @@ pub const TEST_JWK_ED25519_X: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHUR
 /// path, and the release profile is `panic = "abort"`.
 pub fn fuzz_validate_policy_text(text: &str) {
     let _result = policy::validate_policy_text(text);
+}
+
+/// Fuzzing entry for the KMS `CiphertextForRecipient` CMS envelope parser.
+pub fn fuzz_parse_cms_envelope(data: &[u8]) {
+    drop(crypto::tpm_decrypt::parse_cms_enveloped_data(data));
 }
 
 /// Fuzzing entry: run arbitrary history-event shapes through the runtime

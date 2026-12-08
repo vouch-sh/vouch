@@ -10,7 +10,6 @@
 #![expect(
     clippy::indexing_slicing,
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::needless_borrows_for_generic_args,
     reason = "debugging command for diagnostics output, not production code paths"
 )]
@@ -37,6 +36,7 @@ use vouch_common::fixtures::{
     AuthenticationFixture, Fido2Fixture, FixtureMetadata, RegistrationFixture,
 };
 use vouch_common::protocol;
+use vouch_common::random::random_array;
 
 /// Test relying party ID used for the local diagnostic flow.
 const RP_ID: &str = "diag.test.local";
@@ -183,7 +183,7 @@ fn run_registration(json: bool, device: &FidoKeyHid, pin: &str) -> Result<Regist
     let user_name = "diag@test.local";
 
     // Generate challenge for registration
-    let challenge: [u8; 32] = rand::random();
+    let challenge: [u8; 32] = *random_array().context("system RNG failure")?;
 
     // Build client data for registration
     let client_data = serde_json::json!({
@@ -341,7 +341,7 @@ fn run_authentication(
     out!(json, "");
     out!(json, "{}", tr!("diag-authentication-header"));
 
-    let challenge: [u8; 32] = rand::random();
+    let challenge: [u8; 32] = *random_array().context("system RNG failure")?;
 
     // Build client data for authentication
     let client_data = serde_json::json!({
@@ -810,13 +810,4 @@ fn export_fixture(
     );
 
     Ok(())
-}
-
-// Re-use rand for challenge generation
-mod rand {
-    pub(super) fn random<T: Default + AsMut<[u8]>>() -> T {
-        let mut val = T::default();
-        aws_lc_rs::rand::fill(val.as_mut()).expect("RNG failure");
-        val
-    }
 }

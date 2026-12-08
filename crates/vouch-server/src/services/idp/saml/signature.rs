@@ -587,7 +587,7 @@ fn try_verify_with_cert(
         .map_err(|e| SignatureError::Other(format!("certificate parse error: {e}")))?;
 
     // Extract SubjectPublicKeyInfo (SPKI) bytes for aws-lc-rs
-    let spki_der = der::Encode::to_der(&cert.tbs_certificate.subject_public_key_info)
+    let spki_der = der::Encode::to_der(cert.tbs_certificate().subject_public_key_info())
         .map_err(|e| SignatureError::Other(format!("SPKI encode error: {e}")))?;
 
     // Parse SPKI to get the raw public key bit string

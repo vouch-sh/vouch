@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use der::{Decode, oid::ObjectIdentifier};
+use der::Decode;
 use rustls::pki_types::pem::PemObject as _;
 use rustls::pki_types::{CertificateDer, UnixTime};
 use rustls::server::danger::ClientCertVerifier;
@@ -21,9 +21,6 @@ use crate::arrival::ArrivalTime;
 use subtle::ConstantTimeEq;
 use x509_cert::ext::pkix::SubjectAltName;
 use x509_cert::ext::pkix::name::GeneralName;
-
-/// Subject Alternative Name extension OID (2.5.29.17).
-const SAN_OID: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.29.17");
 
 /// RFC 8705 §3.1 `x5t#S256`: the base64url-encoded SHA-256 of a certificate's
 /// DER encoding.
@@ -208,7 +205,7 @@ pub(crate) fn parse_client_certificate(der: &[u8]) -> Result<ClientCertificate, 
 
     let thumbprint = compute_cert_thumbprint(der);
     let subject_dn = {
-        let s = cert.tbs_certificate.subject.to_string();
+        let s = cert.tbs_certificate().subject().to_string();
         if s.is_empty() { None } else { Some(s) }
     };
 
@@ -218,30 +215,31 @@ pub(crate) fn parse_client_certificate(der: &[u8]) -> Result<ClientCertificate, 
     let mut san_uri = Vec::new();
     let mut san_ip = Vec::new();
 
-    if let Some(extensions) = &cert.tbs_certificate.extensions {
-        for ext in extensions {
-            if ext.extn_id == SAN_OID
-                && let Ok(san) = SubjectAltName::from_der(ext.extn_value.as_bytes())
-            {
-                for name in &san.0 {
-                    match name {
-                        GeneralName::DnsName(dns) => {
-                            san_dns.push(dns.to_string());
-                        }
-                        GeneralName::Rfc822Name(email) => {
-                            san_email.push(email.to_string());
-                        }
-                        GeneralName::UniformResourceIdentifier(uri) => {
-                            san_uri.push(uri.to_string());
-                        }
-                        GeneralName::IpAddress(ip) => {
-                            if let Some(addr) = parse_ip_bytes(ip.as_bytes()) {
-                                san_ip.push(addr);
-                            }
-                        }
-                        _ => {}
+    // RFC 5280 §4.2: "A certificate MUST NOT include more than one instance
+    // of a particular extension." `get_extension` refuses a duplicate SAN,
+    // and an unparseable SAN makes the certificate malformed.
+    let san = cert
+        .tbs_certificate()
+        .get_extension::<SubjectAltName>()
+        .map_err(|e| MtlsError::InvalidCertificateFormat(format!("subjectAltName: {e}")))?;
+    if let Some((_critical, san)) = san {
+        for name in &san.0 {
+            match name {
+                GeneralName::DnsName(dns) => {
+                    san_dns.push(dns.to_string());
+                }
+                GeneralName::Rfc822Name(email) => {
+                    san_email.push(email.to_string());
+                }
+                GeneralName::UniformResourceIdentifier(uri) => {
+                    san_uri.push(uri.to_string());
+                }
+                GeneralName::IpAddress(ip) => {
+                    if let Some(addr) = parse_ip_bytes(ip.as_bytes()) {
+                        san_ip.push(addr);
                     }
                 }
+                _ => {}
             }
         }
     }
@@ -359,7 +357,7 @@ fn canonicalize_dn(dn: &str) -> Option<String> {
 fn canonicalize_dn_rdn_reversed(dn: &str) -> Option<String> {
     use std::str::FromStr as _;
     let mut rdns = x509_cert::name::RdnSequence::from_str(&normalize_dn_spacing(dn)).ok()?;
-    rdns.0.reverse();
+    rdns.as_mut().reverse();
     canonicalize_dn(&rdns.to_string())
 }
 
@@ -633,6 +631,69 @@ mod tests {
         assert!(!cert.thumbprint.as_str().is_empty());
     }
 
+    /// Self-signed leaf for `CN=<cn>` carrying `extensions` verbatim.
+    fn make_cert_with_extensions(cn: &str, extensions: &[x509_cert::ext::Extension]) -> Vec<u8> {
+        let key = test_utils::random_test_key();
+        let subject = test_utils::test_cert_name(cn);
+        test_utils::build_test_cert(
+            test_utils::TestCertProfile::Leaf {
+                issuer: subject.clone(),
+                subject,
+            },
+            &key,
+            &key,
+            extensions,
+        )
+    }
+
+    fn san_extension(dns: &str) -> x509_cert::ext::Extension {
+        use x509_cert::ext::ToExtension as _;
+
+        let name = test_utils::test_cert_name("unused");
+        SubjectAltName(vec![GeneralName::DnsName(
+            der::asn1::Ia5String::new(dns).expect("dns"),
+        )])
+        .to_extension(&name, &[])
+        .expect("SAN extension")
+    }
+
+    // RFC 5280 §4.2: "A certificate MUST NOT include more than one instance of
+    // a particular extension."
+    #[test]
+    fn test_parse_client_certificate_rejects_repeated_san() {
+        let cert_der = make_cert_with_extensions(
+            "repeated-san",
+            &[
+                san_extension("a.example.com"),
+                san_extension("b.example.com"),
+            ],
+        );
+        let err = parse_client_certificate(&cert_der).expect_err("repeated SAN");
+        assert!(
+            matches!(err, MtlsError::InvalidCertificateFormat(ref m) if m.contains("subjectAltName")),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn test_parse_client_certificate_rejects_unparseable_san() {
+        let mut ext = san_extension("a.example.com");
+        ext.extn_value = der::asn1::OctetString::new(vec![0xFF, 0x00]).expect("octets");
+        let cert_der = make_cert_with_extensions("bad-san", &[ext]);
+        let err = parse_client_certificate(&cert_der).expect_err("unparseable SAN");
+        assert!(
+            matches!(err, MtlsError::InvalidCertificateFormat(ref m) if m.contains("subjectAltName")),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn test_parse_client_certificate_reads_single_san() {
+        let cert_der = make_cert_with_extensions("one-san", &[san_extension("a.example.com")]);
+        let cert = parse_client_certificate(&cert_der).expect("parse");
+        assert_eq!(cert.san_dns, vec!["a.example.com".to_string()]);
+    }
+
     #[test]
     fn test_verify_tls_client_auth_subject_dn() {
         let cert_der = make_test_cert("test-verify");
@@ -847,49 +908,13 @@ mod tests {
         uris: &[&str],
         ips: &[std::net::IpAddr],
     ) -> Vec<u8> {
-        use der::{Encode, asn1::Ia5String};
-        use p256::ecdsa::SigningKey;
-        use spki::EncodePublicKey;
-        use x509_cert::builder::{Builder as _, CertificateBuilder, Profile};
+        use der::asn1::Ia5String;
+        use x509_cert::ext::ToExtension as _;
         use x509_cert::ext::pkix::SubjectAltName;
         use x509_cert::ext::pkix::name::GeneralName;
-        use x509_cert::serial_number::SerialNumber;
-        use x509_cert::time::Validity;
 
-        let key = SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
-
-        // Build CN-only subject
-        let cn_oid = der::oid::ObjectIdentifier::new_unwrap("2.5.4.3");
-        let cn_value = der::asn1::Utf8StringRef::new(cn).expect("CN string");
-        let atv = x509_cert::attr::AttributeTypeAndValue {
-            oid: cn_oid,
-            value: der::asn1::Any::from(cn_value),
-        };
-        let mut rdn_set = der::asn1::SetOfVec::new();
-        rdn_set.insert(atv).expect("insert RDN");
-        let subject =
-            x509_cert::name::RdnSequence(vec![x509_cert::name::RelativeDistinguishedName(rdn_set)]);
-
-        let validity =
-            Validity::from_now(core::time::Duration::from_secs(86400)).expect("validity");
-        let serial = SerialNumber::new(&[1u8]).expect("serial");
-        let spki_der = key.verifying_key().to_public_key_der().expect("spki DER");
-        let spki =
-            spki::SubjectPublicKeyInfoOwned::from_der(spki_der.as_ref()).expect("parse spki");
-
-        let mut builder = CertificateBuilder::new(
-            Profile::Leaf {
-                issuer: subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
-            },
-            serial,
-            validity,
-            subject,
-            spki,
-            &key,
-        )
-        .expect("cert builder");
+        let key = test_utils::random_test_key();
+        let subject = test_utils::test_cert_name(cn);
 
         // Build SAN extension if any names provided
         let mut names = Vec::new();
@@ -916,15 +941,24 @@ mod tests {
             ));
         }
 
+        let mut extra = Vec::new();
         if !names.is_empty() {
-            let san = SubjectAltName(names);
-            builder.add_extension(&san).expect("add SAN");
+            extra.push(
+                SubjectAltName(names)
+                    .to_extension(&subject, &[])
+                    .expect("SAN extension"),
+            );
         }
 
-        let cert = builder
-            .build::<p256::ecdsa::DerSignature>()
-            .expect("build cert");
-        cert.to_der().expect("DER encode")
+        test_utils::build_test_cert(
+            test_utils::TestCertProfile::Leaf {
+                issuer: subject.clone(),
+                subject,
+            },
+            &key,
+            &key,
+            &extra,
+        )
     }
 
     // =========================================================================
@@ -948,48 +982,28 @@ mod tests {
                 oid,
                 value: der::asn1::Any::from(v),
             };
-            let mut set = der::asn1::SetOfVec::new();
-            set.insert(atv).expect("insert RDN");
-            sequence.push(x509_cert::name::RelativeDistinguishedName(set));
+            sequence.push(
+                x509_cert::name::RelativeDistinguishedName::try_from(vec![atv]).expect("RDN"),
+            );
         }
-        x509_cert::name::RdnSequence(sequence)
+        x509_cert::name::RdnSequence::from(sequence)
     }
 
     /// Build a self-signed P-256 certificate with an arbitrary multi-RDN
     /// subject and no SANs, for exercising the subject-DN comparison path
     /// with DNs the CN-only generators cannot produce.
     fn make_self_signed_cert_with_subject(subject: x509_cert::name::RdnSequence) -> Vec<u8> {
-        use der::Encode;
-        use p256::ecdsa::SigningKey;
-        use spki::EncodePublicKey;
-        use x509_cert::builder::{Builder as _, CertificateBuilder, Profile};
-        use x509_cert::serial_number::SerialNumber;
-        use x509_cert::time::Validity;
-
-        let key = SigningKey::random(&mut p256::elliptic_curve::rand_core::OsRng);
-        let validity =
-            Validity::from_now(core::time::Duration::from_secs(86400)).expect("validity");
-        let serial = SerialNumber::new(&[1u8]).expect("serial");
-        let spki_der = key.verifying_key().to_public_key_der().expect("spki DER");
-        let spki =
-            spki::SubjectPublicKeyInfoOwned::from_der(spki_der.as_ref()).expect("parse spki");
-        let builder = CertificateBuilder::new(
-            Profile::Leaf {
+        let key = test_utils::random_test_key();
+        let subject = test_utils::test_name(&subject);
+        test_utils::build_test_cert(
+            test_utils::TestCertProfile::Leaf {
                 issuer: subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
+                subject,
             },
-            serial,
-            validity,
-            subject,
-            spki,
             &key,
+            &key,
+            &[],
         )
-        .expect("cert builder");
-        let cert = builder
-            .build::<p256::ecdsa::DerSignature>()
-            .expect("build cert");
-        cert.to_der().expect("DER encode")
     }
 
     /// Which `openssl x509 -noout -subject` renderings authenticate, pinned
@@ -1025,7 +1039,9 @@ mod tests {
                 })
                 .expect("insert attribute");
             }
-            x509_cert::name::RdnSequence(vec![x509_cert::name::RelativeDistinguishedName(set)])
+            x509_cert::name::RdnSequence::from(vec![
+                x509_cert::name::RelativeDistinguishedName::from(set),
+            ])
         };
         // openssl req -x509 -subj '/O=Acme/CN=foo'
         let two_rdn = make_rdn_sequence(&[("2.5.4.10", "Acme"), ("2.5.4.3", "foo")]);

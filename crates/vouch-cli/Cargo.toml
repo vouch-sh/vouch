@@ -13,7 +13,7 @@ readme = "../../README.md"
 workspace = true
 
 [features]
-test-utils = ["dep:ciborium", "dep:ed25519-dalek", "ed25519-dalek/rand_core", "axum", "tower"]
+test-utils = ["dep:ciborium", "axum", "tower"]
 
 [lib]
 path = "src/lib.rs"
@@ -53,7 +53,7 @@ serde = { workspace = true, features = ["std", "derive"] }
 serde_json = { workspace = true, features = ["std"] }
 serde_urlencoded = { workspace = true }
 serde-saphyr = { workspace = true, features = ["serialize", "deserialize"] }
-ssh-key = { workspace = true, features = ["std", "ed25519", "encryption", "rand_core", "getrandom"] }
+ssh-key = { workspace = true, features = ["std", "ed25519", "encryption"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "signal", "time"] }
 toml_edit = { workspace = true, features = ["parse", "display"] }
@@ -111,10 +111,11 @@ workspace = true
 features = ["json", "tokio", "http1", "form", "query"]
 optional = true
 
-# Signs assertions for the test-utils mock FIDO2 device.
+# `zeroize` clears the transient SigningKey ssh-key builds when it derives
+# an SSH public key. test-utils also signs mock FIDO2 assertions with it.
 [dependencies.ed25519-dalek]
 workspace = true
-optional = true
+features = ["zeroize"]
 
 [dependencies.http]
 workspace = true

@@ -1643,14 +1643,13 @@ pub(crate) async fn browser_register_complete(
         })?;
 
     // WebAuthn cryptographic verification.
-    use webauthn_rs::prelude::Base64UrlSafeData;
     let credential_id_bytes = req.credential_id.as_bytes().to_vec();
     let reg_credential = webauthn_rs_proto::RegisterPublicKeyCredential {
         id: req.credential_id.as_base64url(),
-        raw_id: Base64UrlSafeData::from(credential_id_bytes.clone()),
+        raw_id: credential_id_bytes.clone(),
         response: webauthn_rs_proto::AuthenticatorAttestationResponseRaw {
-            attestation_object: Base64UrlSafeData::from(req.attestation_object.into_bytes()),
-            client_data_json: Base64UrlSafeData::from(req.client_data_json.into_bytes()),
+            attestation_object: req.attestation_object.into_bytes(),
+            client_data_json: req.client_data_json.into_bytes(),
             transports: None,
         },
         extensions: webauthn_rs_proto::RegistrationExtensionsClientOutputs::default(),

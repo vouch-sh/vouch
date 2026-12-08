@@ -822,7 +822,7 @@ impl JwkEntry {
                 ) else {
                     return Err(UnusableJwk::InvalidKey);
                 };
-                let point = p256::EncodedPoint::from_affine_coordinates(
+                let point = p256::Sec1Point::from_affine_coordinates(
                     &x_bytes.into(),
                     &y_bytes.into(),
                     false,

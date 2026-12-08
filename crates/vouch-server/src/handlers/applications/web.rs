@@ -13,6 +13,7 @@ use axum::{
     extract::{Path, State},
     response::{IntoResponse, Redirect, Response},
 };
+use secrecy::ExposeSecret;
 use std::sync::Arc;
 
 use super::types::{
@@ -217,7 +218,7 @@ pub(crate) async fn create_application_form(
 
     let client_secret = if client.token_endpoint_auth_method.uses_client_secret() {
         let secret = generate_client_secret();
-        let secret_hash = hash_token(&secret);
+        let secret_hash = hash_token(secret.expose_secret());
 
         if let Err(e) = db::create_oauth_client_secret(
             &state.store,
@@ -254,7 +255,8 @@ pub(crate) async fn create_application_form(
         name: name.to_string(),
         client_id,
         requires_secret: client_secret.is_some(),
-        client_secret,
+        // Shown to the operator once, so the page needs the plain value.
+        client_secret: client_secret.map(|secret| secret.expose_secret().to_owned()),
         application_type: form.application_type,
         auth,
     }
@@ -640,7 +642,7 @@ pub(crate) async fn add_secret_form(
     }
 
     let secret = generate_client_secret();
-    let secret_hash = hash_token(&secret);
+    let secret_hash = hash_token(secret.expose_secret());
 
     // Cap guard (≤ MAX_ACTIVE_SECRETS) is enforced atomically inside
     // create_oauth_client_secret — the pre-flight count has been dropped because
@@ -686,7 +688,8 @@ pub(crate) async fn add_secret_form(
         app_id: app_id.to_string(),
         name: client.name,
         client_id: client.client_id,
-        client_secret: secret,
+        // Shown to the operator once, so the page needs the plain value.
+        client_secret: secret.expose_secret().to_owned(),
         secret_id: record.id,
         auth,
     }

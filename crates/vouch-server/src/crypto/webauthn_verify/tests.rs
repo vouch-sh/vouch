@@ -1720,7 +1720,7 @@ fn es256_fixture(message: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
     use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 
     let signing_key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap();
-    let point = signing_key.verifying_key().to_encoded_point(false);
+    let point = signing_key.verifying_key().to_sec1_point(false);
     let cose_key = make_es256_cose_key(point.x().unwrap(), point.y().unwrap());
 
     let signature: Signature = signing_key.sign(message);
@@ -1839,7 +1839,7 @@ fn test_es256_curve_mismatch_precedes_signature_check() {
 
     let message = b"webauthn assertion signing input";
     let signing_key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap();
-    let point = signing_key.verifying_key().to_encoded_point(false);
+    let point = signing_key.verifying_key().to_sec1_point(false);
     let signature: Signature = signing_key.sign(message);
 
     // Same key and a signature that would verify, but crv says P-521.
@@ -2729,7 +2729,7 @@ fn test_fido_u2f_accepts_valid_signature() {
 
     // The U2F signing key (the leaf attestation certificate's private key).
     let u2f_signing_key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap();
-    let point = u2f_signing_key.verifying_key().to_encoded_point(false);
+    let point = u2f_signing_key.verifying_key().to_sec1_point(false);
     let x = point.x().unwrap();
     let y = point.y().unwrap();
     let leaf_cert = build_ec_p256_cert(&u2f_signing_key);
@@ -2808,7 +2808,7 @@ fn test_fido_u2f_rejects_tampered_valid_signature() {
     use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 
     let u2f_signing_key = SigningKey::from_bytes(&[7u8; 32].into()).unwrap();
-    let point = u2f_signing_key.verifying_key().to_encoded_point(false);
+    let point = u2f_signing_key.verifying_key().to_sec1_point(false);
     let x = point.x().unwrap();
     let y = point.y().unwrap();
     let leaf_cert = build_ec_p256_cert(&u2f_signing_key);
@@ -2938,7 +2938,7 @@ fn build_ec_p256_cert(signing_key: &p256::ecdsa::SigningKey) -> Vec<u8> {
     use p256::ecdsa::signature::Signer;
 
     let verifying_key = signing_key.verifying_key();
-    let point = verifying_key.to_encoded_point(false);
+    let point = verifying_key.to_sec1_point(false);
     let x = point.x().unwrap();
     let y = point.y().unwrap();
 

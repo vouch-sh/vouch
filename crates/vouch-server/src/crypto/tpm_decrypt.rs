@@ -31,7 +31,8 @@ use anyhow::{Context, Result};
 use aws_sdk_kms::Client as KmsClient;
 use zeroize::Zeroizing;
 
-use super::ber::DerParser;
+use der::asn1::OctetString;
+use der::{Decode as _, EncodingRules, Header, Reader as _, SliceReader, Tag, TagNumber};
 
 // ============================================================================
 // NitroTPM Detection
@@ -320,7 +321,7 @@ const MAX_CMS_SIZE: usize = 64 * 1024;
 // AES-CBC encrypted content) and non-secret parameters (IVs, OIDs).
 // Plaintext key material never enters the parser -- decryption happens
 // downstream in aws-lc-rs with Zeroizing wrappers.
-fn parse_cms_enveloped_data(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+pub(crate) fn parse_cms_enveloped_data(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     if der.len() > MAX_CMS_SIZE {
         anyhow::bail!(
             "CMS envelope too large ({} bytes, max {})",
@@ -329,67 +330,113 @@ fn parse_cms_enveloped_data(der: &[u8]) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         );
     }
 
-    let mut parser = DerParser::new(der);
+    let mut reader = SliceReader::new_with_encoding_rules(der, EncodingRules::Ber)
+        .context("CMS envelope length")?;
+    parse_content_info(&mut reader).context("malformed CMS EnvelopedData")
+}
 
-    // KMS CMS responses may use BER indefinite-length encoding on any
-    // constructed type, so we use BER-aware methods throughout.
+/// RFC 5652 §1: "each content type permits single pass processing using
+/// indefinite-length Basic Encoding Rules (BER) encoding", so every
+/// constructed element below may carry an indefinite length.
+fn parse_content_info(reader: &mut SliceReader<'_>) -> der::Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let explicit_0 = Tag::ContextSpecific {
+        constructed: true,
+        number: TagNumber(0),
+    };
+    constructed(reader, Tag::Sequence, |ci| {
+        skip_element(ci)?; // contentType OID (envelopedData)
+        constructed(ci, explicit_0, |e0| {
+            constructed(e0, Tag::Sequence, |ed| {
+                skip_element(ed)?; // version
+                let encrypted_key = constructed(ed, Tag::Set, |ri| {
+                    constructed(ri, Tag::Sequence, |ktri| {
+                        skip_element(ktri)?; // version
+                        skip_element(ktri)?; // rid
+                        skip_element(ktri)?; // keyEncryptionAlgorithm
+                        Ok(OctetString::decode(ktri)?.into_bytes().into_vec())
+                    })
+                })?;
+                let (iv, encrypted_content) = constructed(ed, Tag::Sequence, |eci| {
+                    skip_element(eci)?; // contentType OID (data)
+                    let iv = constructed(eci, Tag::Sequence, |cea| {
+                        skip_element(cea)?; // algorithm OID (aes-256-cbc)
+                        Ok(OctetString::decode(cea)?.into_bytes().into_vec())
+                    })?;
+                    Ok((iv, read_encrypted_content(eci)?))
+                })?;
+                Ok((encrypted_key, encrypted_content, iv))
+            })
+        })
+    })
+}
 
-    // ContentInfo SEQUENCE
-    let content_info = parser.expect_sequence_ber()?;
-    let mut ci_parser = DerParser::new(content_info);
+/// Read a constructed element tagged `tag`, decode the leading fields with
+/// `f`, then skip any later fields this parser does not need along with the
+/// end-of-contents octets of an indefinite-length encoding.
+fn constructed<'a, T>(
+    reader: &mut SliceReader<'a>,
+    tag: Tag,
+    f: impl FnOnce(&mut SliceReader<'a>) -> der::Result<T>,
+) -> der::Result<T> {
+    let header = Header::decode(reader)?;
+    header.tag().assert_eq(tag)?;
+    reader.read_nested(header.length(), |inner| {
+        let value = f(inner)?;
+        while !inner.is_finished() {
+            if inner.peek_byte() == Some(0) {
+                let eoc = inner.read_slice(2u8.into())?;
+                if eoc != [0, 0] {
+                    return Err(inner.error(der::ErrorKind::Noncanonical { tag }));
+                }
+            } else {
+                skip_element(inner)?;
+            }
+        }
+        Ok(value)
+    })
+}
 
-    // OID (envelopedData) — skip
-    ci_parser.skip_tlv_ber()?;
+/// Skip one element of any tag. A BER indefinite length decodes to the size
+/// of the contents plus the end-of-contents octets, so one slice read covers
+/// the whole element.
+fn skip_element(reader: &mut SliceReader<'_>) -> der::Result<()> {
+    let header = Header::decode(reader)?;
+    reader.read_slice(header.length())?;
+    Ok(())
+}
 
-    // [0] EXPLICIT wrapper
-    let explicit_0 = ci_parser.expect_context_explicit_ber(0)?;
-    let mut e0_parser = DerParser::new(explicit_0);
-
-    // EnvelopedData SEQUENCE
-    let enveloped_data = e0_parser.expect_sequence_ber()?;
-    let mut ed_parser = DerParser::new(enveloped_data);
-
-    // version INTEGER — skip (always definite length)
-    ed_parser.skip_tlv()?;
-
-    // RecipientInfos SET
-    let recipient_infos = ed_parser.expect_set_ber()?;
-    let mut ri_parser = DerParser::new(recipient_infos);
-
-    // KeyTransRecipientInfo SEQUENCE
-    let ktri = ri_parser.expect_sequence_ber()?;
-    let mut ktri_parser = DerParser::new(ktri);
-
-    // version INTEGER — skip
-    ktri_parser.skip_tlv()?;
-    // rid (issuerAndSerialNumber or subjectKeyIdentifier) — skip
-    ktri_parser.skip_tlv_ber()?;
-    // keyEncryptionAlgorithm SEQUENCE — skip
-    ktri_parser.skip_tlv_ber()?;
-    // encryptedKey OCTET STRING (primitive, always definite length)
-    let encrypted_key = ktri_parser.expect_octet_string()?;
-
-    // EncryptedContentInfo SEQUENCE
-    let eci = ed_parser.expect_sequence_ber()?;
-    let mut eci_parser = DerParser::new(eci);
-
-    // contentType OID — skip
-    eci_parser.skip_tlv()?;
-
-    // contentEncryptionAlgorithm SEQUENCE
-    let cea = eci_parser.expect_sequence_ber()?;
-    let mut cea_parser = DerParser::new(cea);
-    // algorithm OID — skip
-    cea_parser.skip_tlv()?;
-    // parameters (IV) OCTET STRING (primitive, always definite length)
-    let iv = cea_parser.expect_octet_string()?;
-
-    // encryptedContent [0] IMPLICIT OCTET STRING
-    // BER may encode this as constructed (tag 0xa0, with inner OCTET STRING
-    // chunks) or primitive (tag 0x80, raw bytes). KMS uses constructed form.
-    let encrypted_content = eci_parser.read_implicit_octet_string_ber(0)?;
-
-    Ok((encrypted_key.to_vec(), encrypted_content, iv.to_vec()))
+/// Read `encryptedContent [0] IMPLICIT OCTET STRING` (RFC 5652 §6.1).
+///
+/// BER lets the sender encode an OCTET STRING as primitive, or as
+/// constructed with OCTET STRING segments and either length form. KMS sends
+/// the constructed form. der decodes constructed strings only with an
+/// indefinite length (RustCrypto/formats#779), so the segments are
+/// reassembled here for both length forms.
+fn read_encrypted_content(reader: &mut SliceReader<'_>) -> der::Result<Vec<u8>> {
+    let header = Header::peek(reader)?;
+    match header.tag() {
+        Tag::ContextSpecific {
+            constructed: false,
+            number: TagNumber(0),
+        } => {
+            let header = Header::decode(reader)?;
+            Ok(reader.read_slice(header.length())?.to_vec())
+        }
+        tag @ Tag::ContextSpecific {
+            constructed: true,
+            number: TagNumber(0),
+        } => {
+            let mut content = Vec::new();
+            constructed(reader, tag, |segments| {
+                while !segments.is_finished() && segments.peek_byte() != Some(0) {
+                    content.extend_from_slice(OctetString::decode(segments)?.as_bytes());
+                }
+                Ok(())
+            })?;
+            Ok(content)
+        }
+        tag => Err(tag.unexpected_error(None).to_error()),
+    }
 }
 
 // ============================================================================
@@ -435,299 +482,9 @@ fn aes_256_cbc_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Zeroi
 // ============================================================================
 
 #[cfg(test)]
-mod tests {
-    #![expect(
-        clippy::unwrap_used,
-        reason = "test code: panic on assertion failure is acceptable"
-    )]
-    use super::*;
-
-    #[test]
-    fn test_rsa_keypair_generation() {
-        let keypair = generate_ephemeral_rsa_keypair().unwrap();
-        // RSA-2048 public key SPKI DER should be around 270-300 bytes
-        assert!(keypair.public_key_der.len() > 200);
-        assert!(keypair.public_key_der.len() < 400);
-        // Key size should be 256 bytes (2048 bits)
-        assert_eq!(keypair.private_key.key_size_bytes(), 256);
-    }
-
-    #[test]
-    fn test_nitro_tpm_not_available_on_dev() {
-        // On dev machines, /dev/tpm0 should not exist
-        // This test documents expected behavior
-        if !std::path::Path::new("/dev/tpm0").exists() {
-            assert!(!is_nitro_tpm_available());
-        }
-    }
-
-    #[test]
-    fn test_aes_256_cbc_round_trip() {
-        use aws_lc_rs::cipher::{AES_256, PaddedBlockEncryptingKey, UnboundCipherKey};
-
-        let key = [0x42u8; 32];
-        let plaintext = b"test plaintext data for CBC mode";
-
-        // Encrypt
-        let enc_key = UnboundCipherKey::new(&AES_256, &key).unwrap();
-        let enc = PaddedBlockEncryptingKey::cbc_pkcs7(enc_key).unwrap();
-        let mut in_out = plaintext.to_vec();
-        let context = enc.encrypt(&mut in_out).unwrap();
-
-        // Extract IV from context
-        let iv: &[u8] = (&context).try_into().unwrap();
-        let iv_vec = iv.to_vec();
-
-        // Decrypt
-        let decrypted = aes_256_cbc_decrypt(&key, &iv_vec, &in_out).unwrap();
-        assert_eq!(&**decrypted, plaintext);
-    }
-
-    /// Test RSA-OAEP encrypt/decrypt round-trip (simulates CMS key transport).
-    #[test]
-    fn test_rsa_oaep_round_trip() {
-        use aws_lc_rs::rsa::{
-            OAEP_SHA256_MGF1SHA256, OaepPrivateDecryptingKey, OaepPublicEncryptingKey,
-        };
-
-        let keypair = generate_ephemeral_rsa_keypair().unwrap();
-
-        // Encrypt a 32-byte "data key" with the public key
-        let data_key = [0xAB; 32];
-        let pub_key =
-            aws_lc_rs::rsa::PublicEncryptingKey::from_der(&keypair.public_key_der).unwrap();
-        let oaep_pub = OaepPublicEncryptingKey::new(pub_key).unwrap();
-        let mut ciphertext = vec![0u8; oaep_pub.ciphertext_size()];
-        let ct = oaep_pub
-            .encrypt(&OAEP_SHA256_MGF1SHA256, &data_key, &mut ciphertext, None)
-            .unwrap();
-
-        // Decrypt with private key
-        let oaep_priv = OaepPrivateDecryptingKey::new(keypair.private_key).unwrap();
-        let mut plaintext_buf = vec![0u8; 256];
-        let pt = oaep_priv
-            .decrypt(&OAEP_SHA256_MGF1SHA256, ct, &mut plaintext_buf, None)
-            .unwrap();
-
-        assert_eq!(pt, &data_key);
-    }
-
-    /// AES-256-CBC: wrong key must not produce correct plaintext.
-    #[test]
-    fn test_aes_256_cbc_wrong_key() {
-        use aws_lc_rs::cipher::{AES_256, PaddedBlockEncryptingKey, UnboundCipherKey};
-
-        let key = [0x42u8; 32];
-        let wrong_key = [0x43u8; 32];
-        let plaintext = b"test plaintext data for CBC mode";
-
-        let enc_key = UnboundCipherKey::new(&AES_256, &key).unwrap();
-        let enc = PaddedBlockEncryptingKey::cbc_pkcs7(enc_key).unwrap();
-        let mut in_out = plaintext.to_vec();
-        let context = enc.encrypt(&mut in_out).unwrap();
-        let iv: &[u8] = (&context).try_into().unwrap();
-
-        let result = aes_256_cbc_decrypt(&wrong_key, iv, &in_out);
-        if let Ok(decrypted) = result {
-            assert_ne!(
-                &**decrypted, plaintext,
-                "wrong key must not recover original plaintext"
-            );
-        }
-    }
-
-    /// AES-256-CBC: wrong IV should produce wrong plaintext or fail.
-    #[test]
-    fn test_aes_256_cbc_wrong_iv() {
-        use aws_lc_rs::cipher::{AES_256, PaddedBlockEncryptingKey, UnboundCipherKey};
-
-        let key = [0x42u8; 32];
-        let plaintext = b"test plaintext data for CBC mode";
-
-        let enc_key = UnboundCipherKey::new(&AES_256, &key).unwrap();
-        let enc = PaddedBlockEncryptingKey::cbc_pkcs7(enc_key).unwrap();
-        let mut in_out = plaintext.to_vec();
-        let _context = enc.encrypt(&mut in_out).unwrap();
-
-        let wrong_iv = [0xFF; 16];
-        let result = aes_256_cbc_decrypt(&key, &wrong_iv, &in_out);
-        if let Ok(decrypted) = result {
-            assert_ne!(&**decrypted, plaintext);
-        }
-    }
-
-    /// AES-256-CBC: invalid IV length should fail.
-    #[test]
-    fn test_aes_256_cbc_bad_iv_length() {
-        let key = [0x42u8; 32];
-        let result = aes_256_cbc_decrypt(&key, &[0u8; 12], &[0u8; 32]);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn test_parse_cms_enveloped_data_too_large() {
-        let oversized = vec![0x30; MAX_CMS_SIZE + 1];
-        let result = parse_cms_enveloped_data(&oversized);
-        let err = result.unwrap_err().to_string();
-        assert!(
-            err.contains("too large"),
-            "Expected 'too large' error, got: {err}"
-        );
-    }
-
-    #[test]
-    fn test_parse_cms_enveloped_data_empty() {
-        let result = parse_cms_enveloped_data(&[]);
-        assert!(result.is_err(), "Empty input must return Err");
-    }
-
-    #[test]
-    fn test_parse_cms_enveloped_data_garbage_bytes() {
-        let garbage = [0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0xFF];
-        let result = parse_cms_enveloped_data(&garbage);
-        assert!(result.is_err(), "Garbage DER input must return Err");
-    }
-
-    #[test]
-    fn test_aes_256_cbc_bad_key_length_short() {
-        let short_key = [0x42u8; 16];
-        let result = aes_256_cbc_decrypt(&short_key, &[0u8; 16], &[0u8; 32]);
-        let err = result.unwrap_err().to_string();
-        assert!(
-            err.contains("32-byte key"),
-            "Expected '32-byte key' error, got: {err}"
-        );
-    }
-
-    #[test]
-    fn test_aes_256_cbc_bad_key_length_zero() {
-        let result = aes_256_cbc_decrypt(&[], &[0u8; 16], &[0u8; 32]);
-        let err = result.unwrap_err().to_string();
-        assert!(
-            err.contains("32-byte key"),
-            "Expected '32-byte key' error, got: {err}"
-        );
-    }
-
-    /// Conditional test: verify `is_attest_binary_available()` returns false
-    /// when the TPM device is not present (dev machines).
-    #[test]
-    fn test_attest_binary_not_in_path_on_dev() {
-        if std::path::Path::new(TPM_DEVICE_PATH).exists() {
-            // Skip on NitroTPM-enabled instances
-            return;
-        }
-        // On dev machines without aws-nitro-tpm-tools installed,
-        // the binary should not be in PATH.
-        // If it IS installed (unlikely on dev), the test still passes
-        // since we only assert the function doesn't panic.
-        let _checked = is_attest_binary_available();
-    }
-
-    /// End-to-end CMS EnvelopedData parsing + decryption with a hand-crafted structure.
-    #[test]
-    fn test_cms_enveloped_data_end_to_end() {
-        use aws_lc_rs::cipher::{AES_256, PaddedBlockEncryptingKey, UnboundCipherKey};
-        use aws_lc_rs::rsa::{OAEP_SHA256_MGF1SHA256, OaepPublicEncryptingKey};
-
-        let keypair = generate_ephemeral_rsa_keypair().unwrap();
-
-        let content_key = [0x42u8; 32];
-        let payload = b"decrypted config payload from KMS";
-
-        let pub_key =
-            aws_lc_rs::rsa::PublicEncryptingKey::from_der(&keypair.public_key_der).unwrap();
-        let oaep_pub = OaepPublicEncryptingKey::new(pub_key).unwrap();
-        let mut encrypted_key_buf = vec![0u8; oaep_pub.ciphertext_size()];
-        let encrypted_key = oaep_pub
-            .encrypt(
-                &OAEP_SHA256_MGF1SHA256,
-                &content_key,
-                &mut encrypted_key_buf,
-                None,
-            )
-            .unwrap();
-
-        let enc_unbound = UnboundCipherKey::new(&AES_256, &content_key).unwrap();
-        let enc = PaddedBlockEncryptingKey::cbc_pkcs7(enc_unbound).unwrap();
-        let mut cbc_out = payload.to_vec();
-        let cbc_context = enc.encrypt(&mut cbc_out).unwrap();
-        let iv: &[u8] = (&cbc_context).try_into().unwrap();
-
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "DER short-form length: each `as u8` is guarded by an explicit branch bound"
-        )]
-        fn der_tlv(tag: u8, value: &[u8]) -> Vec<u8> {
-            let mut out = vec![tag];
-            let len = value.len();
-            if len < 0x80 {
-                out.push(len as u8);
-            } else if len <= 0xFF {
-                out.push(0x81);
-                out.push(len as u8);
-            } else {
-                out.push(0x82);
-                out.push((len >> 8) as u8);
-                out.push((len & 0xFF) as u8);
-            }
-            out.extend_from_slice(value);
-            out
-        }
-
-        let oid_enveloped_data = [
-            0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x03,
-        ];
-        let oid_data = [
-            0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01,
-        ];
-        let oid_rsa_oaep = [
-            0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x07,
-        ];
-        let oid_aes256cbc = [
-            0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x01, 0x2a,
-        ];
-
-        let version = [0x02, 0x01, 0x00];
-        let rid = der_tlv(0x04, &[0x00]);
-        let key_enc_alg = der_tlv(0x30, &oid_rsa_oaep);
-        let enc_key_octet = der_tlv(0x04, encrypted_key);
-
-        let mut ktri_inner = Vec::new();
-        ktri_inner.extend_from_slice(&version);
-        ktri_inner.extend_from_slice(&rid);
-        ktri_inner.extend_from_slice(&key_enc_alg);
-        ktri_inner.extend_from_slice(&enc_key_octet);
-        let ktri = der_tlv(0x30, &ktri_inner);
-        let recipient_infos = der_tlv(0x31, &ktri);
-
-        let iv_octet = der_tlv(0x04, iv);
-        let mut cea_inner = Vec::new();
-        cea_inner.extend_from_slice(&oid_aes256cbc);
-        cea_inner.extend_from_slice(&iv_octet);
-        let content_enc_alg = der_tlv(0x30, &cea_inner);
-        let encrypted_content_implicit = der_tlv(0x80, &cbc_out);
-
-        let mut eci_inner = Vec::new();
-        eci_inner.extend_from_slice(&oid_data);
-        eci_inner.extend_from_slice(&content_enc_alg);
-        eci_inner.extend_from_slice(&encrypted_content_implicit);
-        let encrypted_content_info = der_tlv(0x30, &eci_inner);
-
-        let mut ed_inner = Vec::new();
-        ed_inner.extend_from_slice(&version);
-        ed_inner.extend_from_slice(&recipient_infos);
-        ed_inner.extend_from_slice(&encrypted_content_info);
-        let enveloped_data = der_tlv(0x30, &ed_inner);
-
-        let explicit_0 = der_tlv(0xa0, &enveloped_data);
-
-        let mut ci_inner = Vec::new();
-        ci_inner.extend_from_slice(&oid_enveloped_data);
-        ci_inner.extend_from_slice(&explicit_0);
-        let content_info = der_tlv(0x30, &ci_inner);
-
-        let decrypted = decrypt_cms_envelope(&content_info, keypair.private_key).unwrap();
-        assert_eq!(&**decrypted, payload);
-    }
-}
+#[expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test code: panic on assertion failure is acceptable"
+)]
+mod tests;

@@ -1210,8 +1210,6 @@ rfc5652#5.6#3980ac48	MUST	For the signature to be valid, the message digest valu
 rfc5652#5.6#3af3dc80	MUST NOT	The recipient MUST NOT rely on any message digest values computed by the originator.
 rfc5652#5.6#5575ca26	MUST	If the SignedData signerInfo includes signedAttributes, then the content-type attribute value MUST match the SignedData encapContentInfo eContentType value.
 rfc5652#5.6#f8fc3b13	MUST	If the SignedData signerInfo includes signedAttributes, then the content message digest MUST be calculated as described in Section 5.4.
-rfc5652#6.1#54e6b44b	MUST	The version MUST be assigned as follows:
-rfc5652#6.1#f495777c	MUST	There MUST be at least one element in the collection.
 rfc5652#6.2#2a307c81	MUST	Since all implementations will not support every possible key management algorithm, all implementations MUST gracefully handle unimplemented algorithms when the
 rfc5652#6.2#c150fe9e	MUST	Implementations MUST support key transport, key agreement, and previously distributed symmetric key-encryption keys, as represented by ktri, kari, and kekri, re
 rfc5652#6.2#fabd15ab	MUST	Since each recipient can employ a different key management technique and future specifications could define additional key management techniques, all implementa
@@ -1602,7 +1600,6 @@ rfc7239#8.3#7c32a9a5	SHOULD NOT	specifically request privacy semantics, the prox
 rfc7239#8.3#e62f1c54	SHOULD	If identifiers that persist across requests are required, their lifetimes SHOULD be limited and they SHOULD NOT persist longer than client IP addresses.
 rfc7515#10.13#0ededb77	MUST	Ideally, JWS implementations SHOULD ensure that characters outside the Basic Multilingual Plane are preserved and compared correctly; alternatively, if this is 
 rfc7515#10.6#1d4bc23a	MUST	When using such libraries, as part of the algorithm validation performed, implementations MUST ensure that the algorithm information encoded in the signature co
-rfc7515#2#f494d010	MUST	StringOrURI A JSON string value, with the additional requirement that while arbitrary string values MAY be used, any value containing a ":" character MUST be a 
 rfc7515#3.2#32ffb7a9	MUST	In the JWS JSON Serialization, one or both of the JWS Protected Header and JWS Unprotected Header MUST be present.
 rfc7515#5.1#4932cba0	MUST	The "alg" (algorithm) Header Parameter MUST be present in the JOSE Header, with the algorithm value accurately representing the algorithm used to construct the 
 rfc7515#5.3#281e5f86	MUST	These comparison rules MUST be used for all JSON string comparisons except in cases where the definition of the member explicitly calls out that a different com

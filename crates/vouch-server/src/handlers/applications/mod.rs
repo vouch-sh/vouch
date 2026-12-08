@@ -9,9 +9,8 @@ pub(crate) mod validate;
 mod web;
 
 use crate::db;
-use aws_lc_rs::rand as aws_rand;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use secrecy::SecretString;
+use vouch_common::random::random_token;
 
 // Re-export handler functions used by the router.
 pub(crate) use web::{
@@ -36,12 +35,10 @@ const SECRET_LENGTH: usize = 32;
 /// Panics if the system RNG fails.
 #[expect(
     clippy::expect_used,
-    reason = ".expect on aws_rand::fill is acceptable: RNG failure is fatal at startup"
+    reason = "an RNG failure is unrecoverable; every caller would only report a 500"
 )]
-pub(crate) fn generate_client_secret() -> String {
-    let mut bytes = [0u8; SECRET_LENGTH];
-    aws_rand::fill(&mut bytes).expect("RNG failure");
-    format!("vouch_{}", URL_SAFE_NO_PAD.encode(bytes))
+pub(crate) fn generate_client_secret() -> SecretString {
+    random_token("vouch_", SECRET_LENGTH).expect("RNG failure")
 }
 
 /// Parse redirect URIs from form input (newline or comma separated).

@@ -25,17 +25,16 @@ pub(crate) use policies::*;
 pub(crate) use scim_tokens::*;
 pub(crate) use subdomain::*;
 
+use crate::AppState;
 use crate::db;
 use crate::db::{ScimScope, ScimScopeSet};
 use crate::error::ServiceError;
-use crate::{AppState, crypto};
 use aws_lc_rs::digest::{self, SHA256};
 use axum::http::StatusCode;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
+use vouch_common::random::random_token;
 
 /// Query parameters for paginated pages.
 #[derive(Debug, Deserialize)]
@@ -53,19 +52,18 @@ pub(crate) struct GeneratedScimToken {
 
 /// Generate a random SCIM token and its hash for storage.
 pub(crate) fn generate_scim_token() -> Result<GeneratedScimToken, ServiceError> {
-    let token_bytes = crypto::generate_random_bytes(32).map_err(|_| {
+    let plaintext = random_token("vouch_scim_", 32).map_err(|_| {
         ServiceError::api(
             StatusCode::INTERNAL_SERVER_ERROR,
             "rng_error",
             "RNG failure",
         )
     })?;
-    let plaintext = format!("vouch_scim_{}", URL_SAFE_NO_PAD.encode(token_bytes));
-    let hash = hex::encode(digest::digest(&SHA256, plaintext.as_bytes()));
-    Ok(GeneratedScimToken {
-        plaintext: SecretString::from(plaintext),
-        hash,
-    })
+    let hash = hex::encode(digest::digest(
+        &SHA256,
+        plaintext.expose_secret().as_bytes(),
+    ));
+    Ok(GeneratedScimToken { plaintext, hash })
 }
 
 /// Compute token expiration from a number of days.
