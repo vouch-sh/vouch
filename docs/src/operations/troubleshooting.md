@@ -182,7 +182,10 @@ allow:
 The token also names the STS role session (the
 `https://aws.amazon.com/role_session_name` claim) with the first 64 characters
 of the same email, so it follows the source-identity rule. STS rejects a
-request whose `RoleSessionName` differs from the claim.
+request whose `RoleSessionName` differs from the claim. It also caps the role
+session at one hour (the `https://aws.amazon.com/session_duration` claim):
+STS issues the shorter of that and any `DurationSeconds` the caller requests,
+so credentials minted from the token never last longer than one hour.
 
 Vouch refuses the token instead of rewriting the value, because the source
 identity is what CloudTrail records and trust policies match. The
