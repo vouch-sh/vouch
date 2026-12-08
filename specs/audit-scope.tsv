@@ -45,7 +45,7 @@ rfc4514	consumes	parser	Subject DN string form read for mTLS client certificates
 rfc5280	consumes	verifier	X.509 path and extension checks for mTLS and attestation chains.
 rfc5321	reference	-	Cited only for email local-part parsing rationale; Vouch is not an SMTP implementation.
 rfc5480	consumes	parser	EC SubjectPublicKeyInfo parsing.
-rfc5652	consumes	parser	BER rules for AWS KMS signature responses.
+rfc5652	consumes	parser	CMS EnvelopedData parsing for the AWS KMS CiphertextForRecipient response (crypto/tpm_decrypt.rs).
 rfc5915	consumes	parser	EC private key structure.
 rfc6265	implements	server	Session cookie issuance and attributes.
 rfc6454	consumes	verifier	Origin comparison for WebAuthn and CORS.
@@ -56,7 +56,7 @@ rfc6762	reference	-	mDNS is not implemented; only the .local reservation is used
 rfc6797	implements	server	HSTS response header.
 rfc6819	implements	authorization-server	Threat-model mitigations for the AS.
 rfc7009	implements	authorization-server	Token revocation endpoint.
-rfc7231	consumes	server	Superseded by RFC 9110; retained for status-code semantics.
+rfc7231	reference	-	Obsoleted by RFC 9110, whose header reads "Obsoletes: 2818, 7230, 7231, 7232, 7233, 7235, 7538, 7615, 7694". The same obligations are counted once, under rfc9110; retained for citations in older comments.
 rfc7235	consumes	server	WWW-Authenticate challenge construction.
 rfc7239	consumes	server	Forwarded header parsing behind a proxy.
 rfc7515	consumes	producer,verifier	JWS signing and verification.
