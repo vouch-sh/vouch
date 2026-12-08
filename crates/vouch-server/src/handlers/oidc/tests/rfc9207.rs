@@ -58,7 +58,7 @@ async fn test_rfc9207_iss_in_error_redirect() {
 async fn test_rfc9207_iss_matches_discovery_issuer() {
     // RFC 9207 Section 2: The iss value must be byte-for-byte identical
     // to the issuer in the discovery document.
-    let (app, _state) = test_app().await;
+    let (app, state) = test_app().await;
 
     // Get issuer from discovery
     let (status, body) = http_get(&app, "/.well-known/openid-configuration", &[]).await;
@@ -75,8 +75,14 @@ async fn test_rfc9207_iss_matches_discovery_issuer() {
         "Discovery must advertise iss parameter support per RFC 9207"
     );
 
-    // Verify it matches the configured base_url (used in redirects)
-    assert!(!discovery_issuer.is_empty(), "Issuer must not be empty");
+    // The `iss` response parameter is built from the configured base_url
+    // (asserted by `test_rfc9207_authorize_response_includes_iss_parameter`),
+    // so equality here is what makes the two byte-for-byte identical.
+    assert_eq!(
+        discovery_issuer,
+        state.config().base_url,
+        "metadata issuer and the iss response parameter share one source"
+    );
     assert!(
         discovery_issuer.starts_with("https://"),
         "Issuer must be an HTTPS URL"

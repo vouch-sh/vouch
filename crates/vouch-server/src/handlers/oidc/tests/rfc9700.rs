@@ -325,6 +325,23 @@ async fn test_rfc9700_authorize_pkce_required_for_public_client_without_challeng
         "Redirect must include error=invalid_request for missing PKCE: {location}"
     );
 
+    // RFC 7636 §4.4.1: "The "error_description" or the response of
+    // "error_uri" SHOULD explain the nature of error, e.g., code challenge
+    // required."
+    let description = location
+        .split(['?', '&'])
+        .find_map(|pair| pair.strip_prefix("error_description="))
+        .map(|v| {
+            urlencoding::decode(&v.replace('+', " "))
+                .expect("valid encoding")
+                .into_owned()
+        })
+        .expect("error redirect carries error_description");
+    assert!(
+        description.contains("code_challenge"),
+        "error_description must say the code challenge is required: {description}"
+    );
+
     // State must be echoed even in error
     assert!(
         location.contains(&format!("state={state_param}")),
@@ -669,7 +686,10 @@ async fn test_rfc9700_http_redirect_uri_is_rejected_except_on_loopback() {
 
 /// RFC 9700 §2.6: "However, CORS MUST NOT be supported at the authorization
 /// endpoint, as the client does not access this endpoint directly; instead,
-/// the client redirects the user agent to it."
+/// the client redirects the user agent to it." FAPI 2.0 §5.2.3 says the same:
+/// "Servers shall not support CORS [CORS.Protocol] for the authorization
+/// endpoint, as clients must perform an HTTP redirect rather than access this
+/// endpoint directly."
 ///
 /// The authorization endpoint is reached by top-level browser navigation,
 /// which does not consult CORS, so answering a cross-origin `Origin` with
