@@ -1648,7 +1648,10 @@ mod tests {
         assert!(result.is_ok());
     }
 
-    // RFC 7636 §4.2: S256 is used when the client can support it.
+    // RFC 7636 §4.2: S256 is used when the client can support it. RFC 7636
+    // §4.4.1: "If the server supporting PKCE does not support the requested
+    // transformation, the authorization endpoint MUST return the authorization
+    // error response with "error" value set to "invalid_request"."
     #[test]
     fn test_validate_authorize_request_rejects_plain_pkce() {
         // RFC 9700: Only S256 is supported

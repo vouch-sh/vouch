@@ -409,6 +409,11 @@ async fn test_rfc7662_cross_client_introspection() {
     );
 }
 
+// RFC 7662 §2.3: "a properly formed and authorized query for an inactive or
+// otherwise invalid token (or a token the protected resource is not allowed to
+// know about) is not considered an error response by this specification. In
+// these cases, the authorization server MUST instead respond with an
+// introspection response with the "active" field set to "false""
 #[tokio::test]
 async fn test_rfc7662_cross_client_introspection_returns_inactive() {
     // RFC 7662 Section 4: A token issued to Client A, when introspected by

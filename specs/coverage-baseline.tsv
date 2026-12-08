@@ -120,11 +120,6 @@ fapi-2_0-security-profile#5.3.3.2#57076d1c	MUST	4 shall generate the PKCE challe
 fapi-2_0-security-profile#5.3.3.2#68194010	MUST	5 shall check the iss parameter in the authorization response according to [RFC9207] to prevent mix-up attacks;
 fapi-2_0-security-profile#5.3.3.2#9210f34d	MUST	1 shall use the authorization code grant described in [RFC6749];
 fapi-2_0-security-profile#5.3.3.2#cd292b3d	MUST	2 shall use pushed authorization requests according to [RFC9126];
-fapi-2_0-security-profile#5.3.4#2b73856f	MUST NOT	2 shall not accept access tokens in the query parameters stated in Section 2.3 of OAuth 2.0 Bearer Token Usage [RFC6750];
-fapi-2_0-security-profile#5.3.4#3f875859	MUST	4 shall verify that the authorization represented by the access token is sufficient for the requested resource access and otherwise return errors as in Section 
-fapi-2_0-security-profile#5.3.4#861bf95e	MUST	3 shall verify the validity, integrity, expiration and revocation status of access tokens;
-fapi-2_0-security-profile#5.3.4#b4ddb71e	MUST	1 shall accept access tokens in the HTTP header as in Section 2.1 of OAuth 2.0 Bearer Token Usage [RFC6750] or Section 7.1 of DPoP [RFC9449];
-fapi-2_0-security-profile#5.3.4#d8b2a7b2	MUST	5 shall support and verify sender-constrained access tokens using one or both of the following methods:
 fapi-2_0-security-profile#5.5#666a516a	MUST	Table 1 FAPI 1.0 - Part 2: Advanced FAPI 2.0 Reasons JAR PAR integrity protection and compatibility improvements for authorization requests JARM only code in re
 fapi-2_0-security-profile#6.5#d70299bf	MUST	3 The victim may be tricked into believing that an authentication/authorization is legitimately required.
 fapi-2_0-security-profile#6.6#905f9a63	SHOULD	The OpenID Foundation provides tools that can be used to confirm that an implementation is correct: https://openid.net/certification/ The OpenID Foundation main
@@ -1169,13 +1164,6 @@ rfc7617#2.1#ac61c9b6	MUST	For the password, recipients MUST support all characte
 rfc7617#2.1#f5b6336e	MUST	For the user-id, recipients MUST support all characters defined in the "UsernameCasePreserved" profile defined in Section 3.3 of [RFC7613], with the exception o
 rfc7617#2.2#6aa53f19	SHOULD	A client SHOULD assume that resources identified by URIs with a prefix-match of the authentication scope are also within the protection space specified by the r
 rfc7617#4#2df23f2c	SHOULD NOT	Because Basic authentication involves the cleartext transmission of passwords, it SHOULD NOT be used (without enhancements such as HTTPS [RFC2818]) to protect s
-rfc7636#4.4#5ee7838e	MUST	When the server issues the authorization code in the authorization response, it MUST associate the "code_challenge" and "code_challenge_method" values with the 
-rfc7636#4.4#f1ad4675	MUST NOT	The server MUST NOT include the "code_challenge" value in client requests in a form that other entities can extract.
-rfc7636#4.4.1#1fd376ee	MUST	If the server requires Proof Key for Code Exchange (PKCE) by OAuth public clients and the client does not send the "code_challenge" in the request, the authoriz
-rfc7636#4.4.1#2696b300	MUST	If the server supporting PKCE does not support the requested transformation, the authorization endpoint MUST return the authorization error response with "error
-rfc7636#4.4.1#305e2689	SHOULD	The "error_description" or the response of "error_uri" SHOULD explain the nature of error, e.g., code challenge required.
-rfc7636#4.4.1#9afaead6	SHOULD	The "error_description" or the response of "error_uri" SHOULD explain the nature of error, e.g., transform algorithm not supported.
-rfc7636#4.5#0d565b22	MUST	That is the method that the token endpoint MUST use to verify the "code_verifier".
 rfc7636#5#b306870f	SHOULD	As the OAuth 2.0 [RFC6749] server responses are unchanged by this specification, client implementations of this specification do not need to know if the server 
 rfc7636#6.2.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
 rfc7636#7.1#76cfa579	SHOULD	The client SHOULD create a "code_verifier" with a minimum of 256 bits of entropy.
@@ -1343,7 +1331,6 @@ rfc7644#7.7#d827f517	SHOULD	Administrators should undertake industry best practi
 rfc7644#7.7#f6ccedaa	SHOULD	As outlined in Section 5.1.4.2 of [RFC6819], administrators SHOULD take countermeasures such as the following, to prevent online attacks on secrets: o Mitigate 
 rfc7644#7.8#6a78aa10	MUST	When comparing Unicode strings such as those in query filters or testing for uniqueness of usernames and passwords, strings MUST be appropriately prepared befor
 rfc7644#8.1#dc0450c8	SHOULD	Applications intending to use the SCIM protocol SHOULD use the "application/scim+json" media type.
-rfc7662#2.3#a673ea46	MUST	In these cases, the authorization server MUST instead respond with an introspection response with the "active" field set to "false" as described in Section 2.2.
 rfc7662#3.1.1#2af4eae2	SHOULD NOT	Names that match other registered names in a case insensitive manner SHOULD NOT be accepted.
 rfc7662#3.1.1#8250fada	SHOULD	Names that match claims registered in the "JSON Web Token Claims" registry established by [RFC7519] SHOULD have comparable definitions and semantics.
 rfc7662#5#ac4cd509	MUST	When this is the case, measures MUST be taken to prevent disclosure of this information to unintended parties.

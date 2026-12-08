@@ -206,7 +206,10 @@ async fn test_rfc9449_client_credentials_cnf_jkt_matches_proof_key() {
 
 #[tokio::test]
 async fn test_dpop_userinfo_with_dpop_scheme() {
-    // RFC 9449 Section 7.1: UserInfo with DPoP-bound token and DPoP authorization scheme
+    // RFC 9449 Section 7.1: UserInfo with DPoP-bound token and DPoP authorization scheme.
+    // FAPI 2.0 §5.3.4: resource servers "shall support and verify
+    // sender-constrained access tokens using one or both of the following
+    // methods: MTLS as described in [RFC8705], DPoP as described in [RFC9449]."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "dpop-userinfo@example.com").await;

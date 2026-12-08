@@ -120,6 +120,9 @@ async fn test_rfc7636_plain_method_rejection() {
 #[tokio::test]
 async fn test_rfc7636_end_to_end_pkce_flow() {
     // RFC 7636 Section 4.6: Full PKCE flow: authorize with challenge, exchange with verifier.
+    // RFC 7636 §4.5: "The "code_challenge_method" is bound to the Authorization
+    // Code when the Authorization Code is issued. That is the method that the
+    // token endpoint MUST use to verify the "code_verifier"."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "pkce-e2e@example.com").await;
@@ -172,7 +175,11 @@ async fn test_rfc7636_end_to_end_pkce_flow() {
 
 #[tokio::test]
 async fn test_rfc7636_wrong_verifier_rejected() {
-    // RFC 7636: Wrong code_verifier must be rejected.
+    // RFC 7636 §4.4: "When the server issues the authorization code in the
+    // authorization response, it MUST associate the "code_challenge" and
+    // "code_challenge_method" values with the authorization code so it can be
+    // verified later." A verifier that does not hash to the stored challenge
+    // is rejected.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "pkce-wrong@example.com").await;
