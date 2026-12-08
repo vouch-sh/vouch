@@ -242,6 +242,8 @@ fn build_aws_session_tags(
 /// - `sub`: User email
 /// - `https://aws.amazon.com/role_session_name`: the email's first 64
 ///   characters, so STS rejects any other `RoleSessionName`
+/// - `https://aws.amazon.com/session_duration`: 3600, so STS caps the role
+///   session at one hour whatever `DurationSeconds` the caller asks for
 /// - `aud`: Vouch issuer URL (AWS matches against the OIDC provider)
 /// - `iss`: Vouch issuer URL
 /// - `hardware_aaguid`: FIDO2 authenticator AAGUID (for hardware key verification)

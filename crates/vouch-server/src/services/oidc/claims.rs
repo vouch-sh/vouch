@@ -225,6 +225,22 @@ pub struct OidcIdTokenClaims {
         skip_serializing_if = "Option::is_none"
     )]
     pub role_session_name: Option<String>,
+    /// AWS STS role session ceiling in seconds
+    /// (`https://aws.amazon.com/session_duration`).
+    ///
+    /// STS `AssumeRoleWithWebIdentity` `DurationSeconds`: "When the token
+    /// carries that claim, AWS STS uses the lower of the claim and the
+    /// duration the request asks for, so the `session_duration` claim can
+    /// shorten a session but never lengthen one." Without it, a token
+    /// holder could request credentials up to the role's maximum session
+    /// duration and outlive the token itself.
+    ///
+    /// Only set for AWS tokens (via `for_aws()`).
+    #[serde(
+        rename = "https://aws.amazon.com/session_duration",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub session_duration: Option<u32>,
     /// AWS session tags for ABAC and CloudTrail attribution.
     ///
     /// Uses the nested claim format per:
@@ -577,6 +593,7 @@ pub struct OidcIdTokenClaimsBuilder {
     hd: Option<String>,
     source_identity: Option<String>,
     role_session_name: Option<String>,
+    session_duration: Option<u32>,
     aws_tags: Option<AwsSessionTags>,
     aws_roles: Option<Vec<String>>,
     auth_time: Option<Timestamp>,
@@ -606,6 +623,7 @@ impl OidcIdTokenClaimsBuilder {
             hd: None,
             source_identity: None,
             role_session_name: None,
+            session_duration: None,
             aws_tags: None,
             aws_roles: None,
             auth_time: None,
@@ -622,16 +640,26 @@ impl OidcIdTokenClaimsBuilder {
     /// Includes `https://aws.amazon.com/source_identity` claim set to the
     /// user's email for role chaining audit trails, and
     /// `https://aws.amazon.com/role_session_name` set to its first 64
-    /// characters.
+    /// characters, and `https://aws.amazon.com/session_duration` capping
+    /// the STS role session at [`Self::AWS_SESSION_DURATION_SECONDS`].
     #[must_use]
     pub fn for_aws(issuer: &str, email: &str, source_identity: AwsSourceIdentity) -> Self {
-        Self::new()
+        let mut builder = Self::new()
             .issuer(issuer)
             .subject(email)
             .audience(issuer) // AWS uses issuer as audience
             .email(email)
-            .source_identity(source_identity)
+            .source_identity(source_identity);
+        builder.session_duration = Some(Self::AWS_SESSION_DURATION_SECONDS);
+        builder
     }
+
+    /// Ceiling on the STS role session an AWS token can mint.
+    ///
+    /// The CLI omits `DurationSeconds`, so STS issues its one-hour default
+    /// ("By default, the value is set to `3600` seconds."); the claim holds
+    /// any other caller of the token to the same hour.
+    pub const AWS_SESSION_DURATION_SECONDS: u32 = 3600;
 
     /// Create a builder pre-configured for an external relying party that
     /// validates a specific `aud` claim.
@@ -817,6 +845,7 @@ impl OidcIdTokenClaimsBuilder {
             hd: self.hd,
             source_identity: self.source_identity,
             role_session_name: self.role_session_name,
+            session_duration: self.session_duration,
             aws_tags: self.aws_tags,
             aws_roles: self.aws_roles,
             auth_time: self.auth_time.map(Timestamp::as_second),
@@ -929,6 +958,50 @@ mod tests {
         let json = serde_json::to_value(&claims).unwrap();
         assert!(
             json.get("https://aws.amazon.com/role_session_name")
+                .is_none()
+        );
+    }
+
+    // STS AssumeRoleWithWebIdentity DurationSeconds: "AWS STS uses the lower
+    // of the claim and the duration the request asks for", and "The
+    // session_duration claim must be a whole number of seconds from 900
+    // seconds (15 minutes) to 43200 seconds (12 hours), supplied either as a
+    // JSON number or as a numeric string."
+    #[test]
+    fn test_aws_session_duration_claim() {
+        let claims = OidcIdTokenClaimsBuilder::for_aws(
+            "https://vouch.example.com",
+            "user@example.com",
+            AwsSourceIdentity::parse("user@example.com").unwrap(),
+        )
+        .issued_at(test_now())
+        .build()
+        .unwrap();
+        let json = serde_json::to_value(&claims).unwrap();
+        assert_eq!(
+            json["https://aws.amazon.com/session_duration"],
+            serde_json::json!(3600),
+            "a JSON number, matching the STS default the CLI relies on"
+        );
+        assert!(
+            (900..=43_200).contains(&OidcIdTokenClaimsBuilder::AWS_SESSION_DURATION_SECONDS),
+            "STS refuses the token outside 900..=43200"
+        );
+    }
+
+    #[test]
+    fn test_aws_session_duration_absent_for_non_aws_tokens() {
+        let claims = OidcIdTokenClaimsBuilder::for_audience(
+            "https://vouch.example.com",
+            "user@example.com",
+            "kubernetes",
+        )
+        .issued_at(test_now())
+        .build()
+        .unwrap();
+        let json = serde_json::to_value(&claims).unwrap();
+        assert!(
+            json.get("https://aws.amazon.com/session_duration")
                 .is_none()
         );
     }

@@ -112,6 +112,13 @@ zeroize = { workspace = true }
 [target.'cfg(target_os = "linux")'.dependencies]
 aws-lc-rs = { workspace = true, features = ["fips"] }
 rustls = { workspace = true, features = ["fips"] }
+# Route AWS SDK SigV4 signing and request checksums through AWS-LC FIPS too.
+# The feature goes on each service crate: on aws-config alone it skips checksums.
+aws-config = { workspace = true, features = ["aws-lc-fips"] }
+aws-sdk-dsql = { workspace = true, features = ["aws-lc-fips"] }
+aws-sdk-kms = { workspace = true, features = ["aws-lc-fips"] }
+aws-sdk-s3 = { workspace = true, features = ["aws-lc-fips"] }
+aws-sdk-ssm = { workspace = true, features = ["aws-lc-fips"] }
 
 # Only the musl builds install it as the global allocator (see main.rs).
 [target.'cfg(target_env = "musl")'.dependencies]
