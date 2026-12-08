@@ -121,6 +121,8 @@ async fn test_rfc6749_authorize_unknown_client_shows_error_page() {
 async fn test_rfc6749_authorize_unregistered_redirect_uri_shows_error_page() {
     // RFC 6749 Section 10.6: If redirect_uri is not registered, the server MUST NOT
     // redirect — it must display an error to the user.
+    // OIDC Core §3.1.2.6: "If the Redirection URI is invalid, the Authorization
+    // Server MUST NOT redirect the User Agent to the invalid Redirection URI."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "authorize-badredir@example.com").await;
@@ -160,6 +162,10 @@ async fn test_rfc6749_authorize_unregistered_redirect_uri_shows_error_page() {
 async fn test_rfc6749_authorize_missing_response_type_redirects_with_error() {
     // RFC 6749 Section 4.1.2.1: Missing response_type must produce error=invalid_request
     // redirected back to the registered redirect_uri.
+    // RFC 6749 §3.1.1: "If an authorization request is missing the
+    // "response_type" parameter, or if the response type is not understood,
+    // the authorization server MUST return an error response as described in
+    // Section 4.1.2.1."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "authorize-nort@example.com").await;
@@ -286,6 +292,9 @@ async fn test_rfc6749_authorize_missing_redirect_uri_multi_uri_shows_error_page(
 async fn test_rfc6749_authorize_unsupported_response_type_redirects_with_error() {
     // RFC 6749 Section 4.1.2.1: If response_type is unsupported, the server
     // MUST redirect to the redirect_uri with error=unsupported_response_type.
+    // RFC 6749 §3.1.1: "if the response type is not understood, the
+    // authorization server MUST return an error response as described in
+    // Section 4.1.2.1."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "authorize-badrt@example.com").await;

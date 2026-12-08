@@ -448,6 +448,9 @@ async fn test_rfc9470_max_age_large_value_allows_fresh_session() {
 async fn test_rfc9470_prompt_login_forces_reauth() {
     // OIDC Core Section 3.1.2.1: prompt=login forces the user to
     // re-authenticate even if they have a valid session.
+    // OIDC Core §3.1.2.3, on a request whose prompt is "login": "In this
+    // case, the Authorization Server MUST reauthenticate the End-User even if
+    // the End-User is already authenticated."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "prompt-login@example.com").await;
@@ -566,6 +569,9 @@ async fn test_rfc9470_prompt_none_with_valid_session_succeeds() {
 async fn test_rfc9470_prompt_none_without_session_returns_login_required() {
     // OIDC Core Section 3.1.2.1: prompt=none without a valid session must
     // return error=login_required (not redirect to login).
+    // OIDC Core §3.1.2.3, on a request whose prompt is "none": "In this case,
+    // the Authorization Server MUST return an error if an End-User is not
+    // already Authenticated or could not be silently Authenticated."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "prompt-none-noauth@example.com").await;

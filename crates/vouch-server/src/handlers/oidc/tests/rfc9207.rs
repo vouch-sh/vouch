@@ -66,7 +66,10 @@ async fn test_rfc9207_iss_matches_discovery_issuer() {
     let discovery: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
     let discovery_issuer = discovery["issuer"].as_str().expect("issuer in discovery");
 
-    // RFC 9207 Section 3: Discovery must advertise iss parameter support
+    // RFC 9207 §2.3: "The server MUST indicate its support for the iss
+    // parameter by setting the metadata parameter
+    // authorization_response_iss_parameter_supported, defined in Section 3,
+    // to true."
     assert_eq!(
         discovery["authorization_response_iss_parameter_supported"], true,
         "Discovery must advertise iss parameter support per RFC 9207"

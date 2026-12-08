@@ -961,6 +961,9 @@ async fn test_rfc9700_loopback_redirect_uri_allows_a_variable_port() {
 /// "when an attempt is made to redeem a code twice, the authorization server
 /// SHOULD revoke all tokens issued previously based on that code."
 ///
+/// OIDC Core §3.1.3.2 puts the same check on the OpenID Provider: "If
+/// possible, verify that the Authorization Code has not been previously used."
+///
 /// The second half is what makes the first useful against an attacker who
 /// redeems the code before the legitimate client does.
 #[tokio::test]

@@ -354,7 +354,11 @@ async fn test_access_token_exp_greater_than_iat() {
 
 #[tokio::test]
 async fn test_access_token_scope_claim_present() {
-    // RFC 9068 Section 2.2: scope claim, when present, MUST be a string (space-separated).
+    // RFC 9068 §2.2.3: "If an authorization request includes a scope
+    // parameter, the corresponding issued JWT access token SHOULD include a
+    // "scope" claim as defined in Section 4.2 of [RFC8693]."
+    // RFC 8693 §4.2: "The value of the "scope" claim is a JSON string
+    // containing a space-separated list of scopes associated with the token".
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "at-scope@example.com").await;
