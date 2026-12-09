@@ -601,7 +601,20 @@ fn try_verify_with_cert(
         pk.verify(message, sig_bytes)
             .map_err(|_| SignatureError::SignatureInvalid)
     } else if algorithm_uri == SIG_ECDSA_SHA256 {
-        let pk = signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_ASN1, pk_bytes);
+        // XML Signature Section 6.4.3 (https://www.w3.org/TR/xmldsig-core1/#sec-ECDSA):
+        // "The signature value consists of the base64 encoding of the
+        // concatenation of two octet-streams that respectively result from the
+        // octet-encoding of the values r and s in that order. Integer to
+        // octet-stream conversion must be done according to the I2OSP
+        // operation defined in the RFC 3447 [PKCS1] specification with the l
+        // parameter equal to the size of the base point order of the curve in
+        // bytes (e.g. 32 for the P-256 curve and 66 for the P-521 curve)."
+        //
+        // So the SignatureValue is the fixed-length 64-byte r || s, not the
+        // ASN.1 DER `Ecdsa-Sig-Value` used by X.509 and TLS. The section
+        // defines no alternative encoding, so a DER-encoded value is rejected
+        // rather than accepted as a fallback.
+        let pk = signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, pk_bytes);
         pk.verify(message, sig_bytes)
             .map_err(|_| SignatureError::SignatureInvalid)
     } else {

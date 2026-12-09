@@ -2430,8 +2430,6 @@ xmldsig-core1#6.4.2#232b2c7c	SHOULD NOT	RSA public keys of 1024 bits or less sho
 xmldsig-core1#6.4.2#3a7732fb	SHOULD	Implementers should consult this publication for guidance on acceptable key lengths for applications, however 2048-bit public keys are the minimum recommended k
 xmldsig-core1#6.4.2#9a86967f	MUST	XML Signature 1.1 implementations must use at least 2048-bit keys for creating signatures, and should use at least 3072-bit keys for signatures that will be ver
 xmldsig-core1#6.4.2#b587d5f1	MUST	All conforming implementations of XML Signature 1.1 must support RSA signature generation and verification with public keys at least 2048 bits in length.
-xmldsig-core1#6.4.3#3c01ab1a	MUST	Integer to octet-stream conversion must be done according to the I2OSP operation defined in the RFC 3447 [PKCS1] specification with the l parameter equal to the
-xmldsig-core1#6.4.3#98d48442	SHOULD	It is further recommended that implementations also implement algorithms that lead to the same results as ECDSA over the P-384 and P-521 prime curves; these cur
 xmldsig-core1#6.5#71858ad4	MUST	This is because the XML processor used to prepare the XPath data model input is required (by the Data Model) to use Normalization Form C when converting an XML 
 xmldsig-core1#6.5.1#f16a0deb	MUST	Identifier for required Canonical XML 1.0 (omits comments): http://www.w3.org/TR/2001/REC-xml-c14n-20010315 Identifier for Canonical XML 1.0 with Comments: http
 xmldsig-core1#6.5.2#5a3ee4f6	MUST	Identifier for required Canonical XML 1.1 (omits comments): http://www.w3.org/2006/12/xml-c14n11 Identifier for Canonical XML 1.1 with Comments: http://www.w3.o

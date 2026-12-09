@@ -1131,6 +1131,60 @@ pub(crate) fn build_signed_saml_response_with_restrictions(
     subject_confirmation_in_response_to: Option<&str>,
     subject_confirmation_not_on_or_after: Option<&str>,
 ) -> String {
+    build_signed_saml_response_with_signer(
+        "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+        &|signed_info| {
+            let rng = aws_lc_rs::rand::SystemRandom::new();
+            let mut sig_buf = vec![0u8; key_pair.public_modulus_len()];
+            key_pair
+                .sign(
+                    &aws_lc_rs::signature::RSA_PKCS1_SHA256,
+                    &rng,
+                    signed_info,
+                    &mut sig_buf,
+                )
+                .unwrap();
+            sig_buf
+        },
+        email,
+        response_id,
+        assertion_id,
+        in_response_to,
+        destination,
+        issuer,
+        restrictions,
+        not_before,
+        not_on_or_after,
+        subject_confirmation_in_response_to,
+        subject_confirmation_not_on_or_after,
+    )
+}
+
+/// The signing pipeline behind every assertion-signed test response.
+///
+/// `signature_method` is the `<ds:SignatureMethod Algorithm>` URI and `sign`
+/// maps the canonical `<ds:SignedInfo>` bytes to the raw octets that are
+/// base64-encoded into `<ds:SignatureValue>`, so a caller chooses both the
+/// algorithm and the exact signature encoding.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "test helper builds SAML response with all signed-element parameters"
+)]
+fn build_signed_saml_response_with_signer(
+    signature_method: &str,
+    sign: &dyn Fn(&[u8]) -> Vec<u8>,
+    email: &str,
+    response_id: &str,
+    assertion_id: &str,
+    in_response_to: &str,
+    destination: &str,
+    issuer: &str,
+    restrictions: &[Vec<&str>],
+    not_before: &str,
+    not_on_or_after: &str,
+    subject_confirmation_in_response_to: Option<&str>,
+    subject_confirmation_not_on_or_after: Option<&str>,
+) -> String {
     use aws_lc_rs::digest;
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD as B64;
@@ -1209,7 +1263,7 @@ pub(crate) fn build_signed_saml_response_with_restrictions(
     // Step 4: Build SignedInfo with the computed digest.
     let ref_uri = format!("#{assertion_id}");
     let signed_info_xml = format!(
-        r#"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod><ds:Reference URI="{ref_uri}"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{digest_b64}</ds:DigestValue></ds:Reference></ds:SignedInfo>"#
+        r#"<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:CanonicalizationMethod><ds:SignatureMethod Algorithm="{signature_method}"></ds:SignatureMethod><ds:Reference URI="{ref_uri}"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"></ds:Transform><ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"></ds:Transform></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod><ds:DigestValue>{digest_b64}</ds:DigestValue></ds:Reference></ds:SignedInfo>"#
     );
 
     // Step 5: The canonical form of SignedInfo IS the SignedInfo XML itself
@@ -1219,18 +1273,8 @@ pub(crate) fn build_signed_saml_response_with_restrictions(
     let signed_info_node = doc_si.root().children().find(|n| n.is_element()).unwrap();
     let canonical_signed_info = c14n::exclusive_c14n(signed_info_node, &[]);
 
-    // Step 6: Sign the canonical SignedInfo with RSA-PKCS1-SHA256.
-    let rng = aws_lc_rs::rand::SystemRandom::new();
-    let mut sig_buf = vec![0u8; key_pair.public_modulus_len()];
-    key_pair
-        .sign(
-            &aws_lc_rs::signature::RSA_PKCS1_SHA256,
-            &rng,
-            canonical_signed_info.as_bytes(),
-            &mut sig_buf,
-        )
-        .unwrap();
-    let sig_b64 = B64.encode(&sig_buf);
+    // Step 6: Sign the canonical SignedInfo with the caller's signer.
+    let sig_b64 = B64.encode(sign(canonical_signed_info.as_bytes()));
 
     // Step 7: Build the Signature element. Inserted immediately after
     // </saml:Issuer> with no leading whitespace (see whitespace design note).
@@ -1662,6 +1706,170 @@ fn validate_saml_response_tampered_email_fails_digest_check() {
             ResponseError::SignatureInvalid(SignatureError::DigestMismatch)
         ),
         "Expected DigestMismatch for tampered assertion, got: {err}"
+    );
+}
+
+// =========================================================================
+// ECDSA P-256 signature encoding
+// =========================================================================
+
+const SIG_METHOD_ECDSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
+
+/// Build a P-256 key pair and a minimal (parseable) self-signed X.509 DER
+/// certificate carrying its public key.
+fn generate_test_ec_key_and_cert() -> (aws_lc_rs::signature::EcdsaKeyPair, Vec<u8>) {
+    use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair as _};
+
+    let key_pair = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_ASN1_SIGNING).unwrap();
+
+    // AlgorithmIdentifier { ecdsa-with-SHA256 } (1.2.840.10045.4.3.2).
+    let sig_alg_id = der_sequence(&[&[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]]);
+    // AlgorithmIdentifier { id-ecPublicKey (1.2.840.10045.2.1),
+    // prime256v1 (1.2.840.10045.3.1.7) }.
+    let key_alg_id = der_sequence(&[
+        &[0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01],
+        &[0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07],
+    ]);
+    let version = &[0xa0, 0x03, 0x02, 0x01, 0x02];
+    let serial = der_integer(&[0x01]);
+    let cn_oid = &[0x06, 0x03, 0x55, 0x04, 0x03];
+    let cn_value = &[0x0c, 0x04, b'T', b'e', b's', b't'];
+    let rdn_set = der_set(&[&der_sequence(&[cn_oid, cn_value])]);
+    let name = der_sequence(&[&rdn_set]);
+    let validity = der_sequence(&[b"\x17\x0d240101000000Z", b"\x17\x0d490101000000Z"]);
+    // The subjectPublicKey is the uncompressed point 0x04 || X || Y.
+    let spki = der_sequence(&[&key_alg_id, &der_bit_string(key_pair.public_key().as_ref())]);
+    let tbs = der_sequence(&[
+        version,
+        &serial,
+        &sig_alg_id,
+        &name,
+        &validity,
+        &name,
+        &spki,
+    ]);
+    let rng = aws_lc_rs::rand::SystemRandom::new();
+    let cert_sig = key_pair.sign(&rng, &tbs).unwrap();
+    let cert_der = der_sequence(&[&tbs, &sig_alg_id, &der_bit_string(cert_sig.as_ref())]);
+    (key_pair, cert_der)
+}
+
+/// Sign `message` with ECDSA P-256 / SHA-256 in the given aws-lc-rs encoding
+/// (fixed-length r || s, or ASN.1 DER).
+fn ecdsa_p256_sign(
+    key_pair: &aws_lc_rs::signature::EcdsaKeyPair,
+    encoding: &'static aws_lc_rs::signature::EcdsaSigningAlgorithm,
+    message: &[u8],
+) -> Vec<u8> {
+    use aws_lc_rs::signature::EcdsaKeyPair;
+
+    // The encoding is a property of the key pair in aws-lc-rs, so re-wrap the
+    // same private key under the requested one.
+    let pkcs8 = key_pair.to_pkcs8v1().unwrap();
+    let signer = EcdsaKeyPair::from_pkcs8(encoding, pkcs8.as_ref()).unwrap();
+    let rng = aws_lc_rs::rand::SystemRandom::new();
+    signer.sign(&rng, message).unwrap().as_ref().to_vec()
+}
+
+/// Build an ECDSA-SHA256 assertion-signed response for the standard test
+/// provider and run it through `validate_saml_response`. `sign` produces the
+/// `<ds:SignatureValue>` octets from the canonical `<ds:SignedInfo>`.
+fn validate_ecdsa_signed_response(
+    cert_der: Vec<u8>,
+    sign: &dyn Fn(&[u8]) -> Vec<u8>,
+) -> Result<SamlAssertion, ResponseError> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as B64;
+
+    let provider = test_provider(cert_der);
+    let (not_before, not_on_or_after) = valid_time_window();
+    let restrictions: [Vec<&str>; 1] = [vec!["https://vouch.example.com"]];
+    let xml = build_signed_saml_response_with_signer(
+        SIG_METHOD_ECDSA_SHA256,
+        sign,
+        "alice@example.com",
+        "_response_ec",
+        "_assertion_ec",
+        "_request_ec",
+        "https://vouch.example.com/saml/acs",
+        "https://idp.example.com",
+        &restrictions,
+        &not_before,
+        &not_on_or_after,
+        Some("_request_ec"),
+        Some(&not_on_or_after),
+    );
+    validate_saml_response(
+        &B64.encode(xml.as_bytes()),
+        "_request_ec",
+        &provider,
+        test_arrival(),
+    )
+}
+
+// XML Signature Section 6.4.3: the ECDSA SignatureValue is the concatenation of r and s, each
+// I2OSP-encoded to the size of the base point order (32 octets for P-256), so a 64-octet raw
+// r || s value validates end to end.
+#[test]
+fn validate_saml_response_ecdsa_p256_raw_r_s_signature_passes() {
+    use aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING;
+
+    let (key_pair, cert_der) = generate_test_ec_key_and_cert();
+    let sig_len = std::cell::Cell::new(0);
+    let result = validate_ecdsa_signed_response(cert_der, &|signed_info| {
+        let sig = ecdsa_p256_sign(&key_pair, &ECDSA_P256_SHA256_FIXED_SIGNING, signed_info);
+        sig_len.set(sig.len());
+        sig
+    });
+
+    assert_eq!(sig_len.get(), 64, "r || s for P-256 is 2 x 32 octets");
+    let assertion = result.expect("a raw r || s ECDSA P-256 signature must validate");
+    assert_eq!(assertion.email, "alice@example.com");
+}
+
+// XML Signature Section 6.4.3: a raw r || s value that does not verify over SignedInfo is
+// rejected. The assertion and its digest are untouched, so the failure is the ECDSA check itself.
+#[test]
+fn validate_saml_response_ecdsa_p256_tampered_signature_fails() {
+    use aws_lc_rs::signature::ECDSA_P256_SHA256_FIXED_SIGNING;
+
+    let (key_pair, cert_der) = generate_test_ec_key_and_cert();
+    let err = validate_ecdsa_signed_response(cert_der, &|signed_info| {
+        let mut sig = ecdsa_p256_sign(&key_pair, &ECDSA_P256_SHA256_FIXED_SIGNING, signed_info);
+        // Flip one bit in the last octet of s.
+        let last = sig.last_mut().unwrap();
+        *last ^= 0x01;
+        sig
+    })
+    .expect_err("a tampered ECDSA signature must not validate");
+
+    assert!(
+        matches!(
+            err,
+            ResponseError::SignatureInvalid(SignatureError::NoCertificateMatch)
+        ),
+        "expected the signature check to fail, got: {err}"
+    );
+}
+
+// XML Signature Section 6.4.3 defines r || s as the only SignatureValue encoding for ECDSA, so
+// an otherwise valid signature in ASN.1 DER form (the X.509/TLS encoding) is rejected.
+#[test]
+fn validate_saml_response_ecdsa_p256_der_signature_is_rejected() {
+    use aws_lc_rs::signature::ECDSA_P256_SHA256_ASN1_SIGNING;
+
+    let (key_pair, cert_der) = generate_test_ec_key_and_cert();
+    let err = validate_ecdsa_signed_response(cert_der, &|signed_info| {
+        ecdsa_p256_sign(&key_pair, &ECDSA_P256_SHA256_ASN1_SIGNING, signed_info)
+    })
+    .expect_err("a DER-encoded ECDSA signature must not validate");
+
+    assert!(
+        matches!(
+            err,
+            ResponseError::SignatureInvalid(SignatureError::NoCertificateMatch)
+        ),
+        "expected the signature check to fail, got: {err}"
     );
 }
 
