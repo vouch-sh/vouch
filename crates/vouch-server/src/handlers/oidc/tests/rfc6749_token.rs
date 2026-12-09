@@ -1561,3 +1561,58 @@ async fn test_duplicate_flow_does_not_revoke_other_flow_token() {
         "token B must be live after its own exchange"
     );
 }
+
+// RFC 6749 §2.2: "The client identifier is not a secret; it is exposed to the
+// resource owner and MUST NOT be used alone for client authentication."
+// RFC 6749 §10.2: "The authorization server MUST authenticate the client
+// whenever possible."
+#[tokio::test]
+async fn test_rfc6749_client_id_alone_does_not_authenticate_a_confidential_client() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "client-id-alone@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    // The default test client is confidential and holds a client secret.
+    let client = create_test_oauth_client(&state.store, &user.id).await;
+
+    // A valid, unredeemed code: the only thing missing is the secret.
+    let code = issue_code(
+        &state,
+        &user,
+        &auth_id,
+        &client.client_id,
+        TestCodeSpec::default(),
+    )
+    .await;
+
+    let (status, body) = http_post_form(
+        &app,
+        "/oauth/token",
+        &format!(
+            "grant_type=authorization_code&code={code}\
+             &redirect_uri=https://example.com/callback&client_id={}",
+            client.client_id
+        ),
+        &[],
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    let error: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
+    assert_eq!(error["error"], "invalid_client", "{body}");
+    assert!(error.get("access_token").is_none(), "{body}");
+
+    // The refusal did not consume the code: the same code still redeems once
+    // the client authenticates.
+    let (status, body) = http_post_form(
+        &app,
+        "/oauth/token",
+        &format!(
+            "grant_type=authorization_code&code={code}\
+             &redirect_uri=https://example.com/callback"
+        ),
+        &[("Authorization", &client.basic_auth_header())],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

@@ -897,3 +897,78 @@ async fn test_scim_handler_json_errors_pass_through_unchanged() {
     let error = assert_scim_error(&response, StatusCode::BAD_REQUEST, Some("invalidFilter"));
     assert_eq!(error["detail"], "Filter exceeds maximum length");
 }
+
+// RFC 7644 §3.8: "Servers MUST accept requests and be able to return
+// JSON-structured responses using UTF-8 encoding [RFC3629]." and "Service
+// providers MUST support the "Accept" header "Accept: application/scim+json"
+// and SHOULD support the header "Accept: application/json", both of which
+// specify JSON documents conforming to [RFC7159]."
+//
+// What is pinned: a request carrying either Accept value, or none, is served
+// a JSON document and non-ASCII text survives the round trip. What is not:
+// the same paragraph ends "The format defaults to "application/scim+json" if
+// no format is specified.", and Vouch labels every SCIM response
+// `application/json`, so the response media type is deliberately accepted in
+// either form below.
+#[tokio::test]
+async fn test_rfc7644_accept_headers_and_utf8_round_trip() {
+    let (app, state) = test_app().await;
+    let token = create_test_scim_token(&state.store, "test-accept", "test-org").await;
+    let auth_header = format!("Bearer {token}");
+
+    // A name outside ASCII, including a character outside the BMP, sent as
+    // raw UTF-8.
+    let display_name = "Zoë Åström 田中 𝒜";
+    let (status, body) = http_post_json(
+        &app,
+        "/scim/v2/Users",
+        &serde_json::json!({
+            "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            "userName": "utf8-accept@test-org.example.com",
+            "name": { "formatted": display_name },
+            "active": true
+        })
+        .to_string(),
+        &[("Authorization", &auth_header)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "setup create failed: {body}");
+    let created: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
+    let user_id = created["id"].as_str().expect("user id");
+
+    for accept in [
+        Some("application/scim+json"),
+        Some("application/json"),
+        None,
+    ] {
+        let mut headers = vec![("Authorization", auth_header.as_str())];
+        if let Some(accept) = accept {
+            headers.push(("Accept", accept));
+        }
+        let response = http_get_full(&app, &format!("/scim/v2/Users/{user_id}"), &headers).await;
+        assert_eq!(response.status, StatusCode::OK, "Accept: {accept:?}");
+
+        let content_type = response
+            .headers
+            .get("Content-Type")
+            .expect("Content-Type")
+            .to_str()
+            .expect("ASCII");
+        assert!(
+            content_type.starts_with("application/scim+json")
+                || content_type.starts_with("application/json"),
+            "Accept: {accept:?} answered with {content_type}"
+        );
+        assert!(
+            !content_type.to_ascii_lowercase().contains("charset")
+                || content_type.to_ascii_lowercase().contains("utf-8"),
+            "a declared charset must be UTF-8: {content_type}"
+        );
+
+        let user: serde_json::Value = serde_json::from_str(&response.body).expect("Valid JSON");
+        assert_eq!(
+            user["name"]["formatted"], display_name,
+            "Accept: {accept:?} must return the UTF-8 name unchanged"
+        );
+    }
+}

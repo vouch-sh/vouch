@@ -223,15 +223,6 @@ oidc-core-1_0#11#8e0e32bd	SHOULD	o SHOULD explicitly receive or have consent for
 oidc-core-1_0#11#9b9b780f	MUST	o MUST ensure that the prompt parameter contains "consent" unless other conditions for processing the request permitting offline access to the requested resourc
 oidc-core-1_0#11#e9f36400	MUST	When offline access is requested, a "prompt" parameter value of "consent" MUST be used unless other conditions for processing the request permitting offline acc
 oidc-core-1_0#11#ed6321c9	MUST	o MUST ignore the "offline_access" request unless the Client is using a "response_type" value that would result in an Authorization Code being returned,.
-oidc-core-1_0#12.1#4d089e55	MUST	The Authorization Server MUST validate the Refresh Token, MUST verify that it was issued to the Client, and must verify that the Client successfully authenticat
-oidc-core-1_0#12.1#69762695	MUST	To refresh an Access Token, the Client MUST authenticate to the Token Endpoint using the authentication method registered for its "client_id", as documented in 
-oidc-core-1_0#12.2#1619ae5c	MUST	o its "aud" Claim Value MUST be the same as in the ID Token issued when the original authentication occurred,.
-oidc-core-1_0#12.2#4857967d	MUST	o if the ID Token contains an "auth_time" Claim, its value MUST represent the time of the original authentication - not the time that the new ID token is issued
-oidc-core-1_0#12.2#4dfff248	MUST	o it SHOULD NOT have a "nonce" Claim, even when the ID Token issued at the time of the original authentication contained "nonce"; however, if it is present, its
-oidc-core-1_0#12.2#7551f0b9	MUST	o its "iat" Claim MUST represent the time that the new ID Token is issued,.
-oidc-core-1_0#12.2#95c9952c	MUST	o if the implementation is using extensions (which are beyond the scope of this specification) that result in the "azp" (authorized party) Claim being present, 
-oidc-core-1_0#12.2#abbe0e47	MUST	o its "sub" Claim Value MUST be the same as in the ID Token issued when the original authentication occurred,.
-oidc-core-1_0#12.2#e2857fa7	MUST	o its "iss" Claim Value MUST be the same as in the ID Token issued when the original authentication occurred,.
 oidc-core-1_0#13.3#45a68306	SHOULD	Omitted parameters and parameters with no value SHOULD be omitted from the object and not represented by a JSON "null" value, unless otherwise specified.
 oidc-core-1_0#14#250a7027	MUST NOT	Unicode Normalization [USA15] MUST NOT be applied at any point to either the JSON string or to the string it is to be compared against.
 oidc-core-1_0#14#35645fe7	MUST	In all such cases, a single ASCII space character (0x20) MUST be used as the delimiter.
@@ -288,50 +279,6 @@ oidc-core-1_0#3.1.3.5#96684dd1	MUST	The Client MUST validate the Token Response 
 oidc-core-1_0#3.1.3.5#bf6c56c7	MUST	The Client MUST validate the Token Response as follows: 3. Follow the Access Token validation rules in Section 3.1.3.8.
 oidc-core-1_0#3.1.3.5#c3d350dd	MUST	The Client MUST validate the Token Response as follows: 1. Follow the validation rules in RFC 6749, especially those in Sections 5.1 and 10.12.
 oidc-core-1_0#3.1.3.5#df14ac13	MUST	The Client MUST validate the Token Response as follows: 2. Follow the ID Token validation rules in Section 3.1.3.7.
-oidc-core-1_0#3.2.2.1#8d05dee5	MUST	Sufficient entropy MUST be present in the "nonce" values used to prevent attackers from guessing values.
-oidc-core-1_0#3.2.2.1#ca0f0328	MUST NOT	When using this flow, the Redirection URI MUST NOT use the "http" scheme unless the Client is a native application, in which case it MAY use the "http" scheme w
-oidc-core-1_0#3.2.2.1#e783d29f	MUST	This URI MUST exactly match one of the Redirection URI values for the Client pre-registered at the OpenID Provider, with the matching performed as described in 
-oidc-core-1_0#3.2.2.10#440a3fe4	MUST	nonce Use of the "nonce" Claim is REQUIRED for this flow.
-oidc-core-1_0#3.2.2.10#4e064a2f	MUST	If the ID Token is issued from the Authorization Endpoint with an "access_token" value, which is the case for the "response_type" value "id_token token", this i
-oidc-core-1_0#3.2.2.11#2e46ca01	MUST	The value of the "nonce" Claim MUST be checked to verify that it is the same value as the one that was sent in the Authentication Request.
-oidc-core-1_0#3.2.2.11#416bc4d8	SHOULD	The Client SHOULD check the "nonce" value for replay attacks.
-oidc-core-1_0#3.2.2.11#659b83d4	MUST	The Client MUST validate the signature of the ID Token according to JWS [JWS] using the algorithm specified in the "alg" Header Parameter of the JOSE Header.
-oidc-core-1_0#3.2.2.11#87aea0be	MUST	When using the Implicit Flow, the contents of the ID Token MUST be validated in the same manner as for the Authorization Code Flow, as defined in Section 3.1.3.
-oidc-core-1_0#3.2.2.5#1d3ed126	MUST	Clients MUST verify that the "state" value is equal to the value of "state" parameter in the Authorization Request.
-oidc-core-1_0#3.2.2.5#4bc3b876	MUST	The value MUST be "Bearer" or another "token_type" value that the Client has negotiated with the Authorization Server.
-oidc-core-1_0#3.2.2.5#839c0c96	MUST	Clients implementing this profile MUST support the OAuth 2.0 Bearer Token Usage [RFC6750] specification.
-oidc-core-1_0#3.2.2.5#9d0f2aab	MUST	REQUIRED if the "state" parameter is present in the Authorization Request.
-oidc-core-1_0#3.2.2.6#c6243a1b	MUST	User denies the authorization or the End-User authentication fails, the Authorization Server MUST return the error Authorization Response in the fragment compon
-oidc-core-1_0#3.2.2.8#397fbeb1	MUST	When using the Implicit Flow, the Client MUST validate the response as follows: 3. Follow the ID Token validation rules in Section 3.2.2.11.
-oidc-core-1_0#3.2.2.8#908dc4f4	MUST	When using the Implicit Flow, the Client MUST validate the response as follows: 4. Follow the Access Token validation rules in Section 3.2.2.9, unless the "resp
-oidc-core-1_0#3.2.2.8#a59fd0ad	MUST	When using the Implicit Flow, the Client MUST validate the response as follows:
-oidc-core-1_0#3.2.2.8#eba63252	MUST	When using the Implicit Flow, the Client MUST validate the response as follows: 2. Follow the validation rules in RFC 6749, especially those in Sections 4.2.2 a
-oidc-core-1_0#3.2.2.8#fe5e40b8	MUST	When using the Implicit Flow, the Client MUST validate the response as follows: 1. Verify that the response conforms to Section 5 of [OAuth.Responses].
-oidc-core-1_0#3.2.2.9#2c55dd85	MUST	The value of "at_hash" in the ID Token MUST match the value produced in the previous step.
-oidc-core-1_0#3.2.2.9#b225efb6	SHOULD	To validate an Access Token issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following: 2. Take the left-most half of the hash 
-oidc-core-1_0#3.2.2.9#ea948569	SHOULD	To validate an Access Token issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following:
-oidc-core-1_0#3.2.2.9#eb16fd6a	SHOULD	To validate an Access Token issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following: 1. Hash the octets of the ASCII represe
-oidc-core-1_0#3.3.2.1#6f47ec19	MUST	nonce REQUIRED if the Response Type of the request is "code id_token" or "code id_token token" and OPTIONAL when the Response Type of the request is "code token
-oidc-core-1_0#3.3.2.1#8d05dee5	MUST	Sufficient entropy MUST be present in the "nonce" values used to prevent attackers from guessing values.
-oidc-core-1_0#3.3.2.10#4665f1a1	SHOULD	To validate an Authorization Code issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following:
-oidc-core-1_0#3.3.2.10#4ca4525b	SHOULD	To validate an Authorization Code issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following: 1. Hash the octets of the ASCII r
-oidc-core-1_0#3.3.2.10#bae77c3b	SHOULD	To validate an Authorization Code issued from the Authorization Endpoint with an ID Token, the Client SHOULD do the following: 2. Take the left-most half of the
-oidc-core-1_0#3.3.2.10#c52059fa	MUST	The value of "c_hash" in the ID Token MUST match the value produced in the previous step if "c_hash" is present in the ID Token.
-oidc-core-1_0#3.3.2.11#4056ee8c	MUST	If the ID Token is issued from the Authorization Endpoint with a "code", which is the case for the "response_type" values "code id_token" and "code id_token tok
-oidc-core-1_0#3.3.2.11#679740ed	MUST	If the ID Token is issued from the Authorization Endpoint with an "access_token" value, which is the case for the "response_type" value "code id_token token", t
-oidc-core-1_0#3.3.2.11#802767b4	MUST	nonce If a "nonce" parameter is present in the Authentication Request, Authorization Servers MUST include a "nonce" Claim in the ID Token.
-oidc-core-1_0#3.3.2.12#0a259ec2	MUST	When using the Hybrid Flow, the contents of an ID Token returned from the Authorization Endpoint MUST be validated in the same manner as for the Implicit Flow, 
-oidc-core-1_0#3.3.2.6#ab432dd4	MUST	Whenever Error Response parameters are returned, such as when End- User denies the authorization or the End-User authentication fails, the Authorization Server 
-oidc-core-1_0#3.3.2.8#0f29fc77	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows: 5. Follow the Authorization Code validation rules in Section 3.3.2.10 when the "re
-oidc-core-1_0#3.3.2.8#33abfad0	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows: 1. Verify that the response conforms to Section 5 of [OAuth.Responses].
-oidc-core-1_0#3.3.2.8#648a5603	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows: 4. Follow the Access Token validation rules in Section 3.3.2.9 when the "response_
-oidc-core-1_0#3.3.2.8#7c48d9a0	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows: 3. Follow the ID Token validation rules in Section 3.3.2.12 when the "response_typ
-oidc-core-1_0#3.3.2.8#bc5c29c8	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows:
-oidc-core-1_0#3.3.2.8#e587201f	MUST	When using the Hybrid Flow, the Client MUST validate the response as follows: 2. Follow the validation rules in RFC 6749, especially those in Sections 4.2.2 and
-oidc-core-1_0#3.3.3.6#2fd5345b	SHOULD	If either ID Token contains Claims about the End-User, any that are present in both SHOULD have the same values in both.
-oidc-core-1_0#3.3.3.6#505304aa	MUST	If an ID Token is returned from both the Authorization Endpoint and from the Token Endpoint, which is the case for the "response_type" values "code id_token" an
-oidc-core-1_0#3.3.3.6#dd8e13aa	SHOULD	All Claims about the Authentication event present in either SHOULD be present in both.
-oidc-core-1_0#3.3.3.7#4610cdc8	MUST	When using the Hybrid Flow, the contents of an ID Token returned from the Token Endpoint MUST be validated in the same manner as for the Authorization Code Flow
 oidc-core-1_0#5.1.1#7e5119e2	SHOULD	If both variants are returned, they SHOULD represent the same address, with the formatted address indicating how the component fields are combined.
 oidc-core-1_0#5.1.2#dfb1decc	SHOULD	When using such Claims, it is RECOMMENDED that collision-resistant names be used for the Claim Names, as described in the JSON Web Token (JWT) [JWT] specificati
 oidc-core-1_0#5.5#0dc2562c	SHOULD	Should an OP not support this parameter and an RP uses it, the OP SHOULD return a set of Claims to the RP that it believes would be useful to the RP and the End
@@ -348,16 +295,6 @@ oidc-core-1_0#5.5.1.1#81291e5d	MUST	If this is an Essential Claim and the requir
 oidc-core-1_0#5.5.1.1#cbc7484d	SHOULD	If the Claim is not Essential and a requested value cannot be provided, the Authorization Server SHOULD return the session's current "acr" as the value of the "
 oidc-core-1_0#5.5.2#ec0faaec	SHOULD	If an OP receives a request for human-readable Claims in a language and script that it does not have, any versions of those Claims returned that do not use the 
 oidc-core-1_0#5.6#191de04b	MUST	Normal Claims MUST be supported.
-oidc-core-1_0#5.6.2#05a93320	SHOULD	An "iss" (issuer) Claim SHOULD be included in any JWT issued by a Claims Provider so that the Claims Provider's keys can be retrieved for signature validation o
-oidc-core-1_0#5.6.2#2b24bcf3	MUST	Aggregated Claims JSON object that MUST contain the "JWT" member whose value is a JWT [JWT] that MUST contain all the Claims in the "_claim_names" object that r
-oidc-core-1_0#5.6.2#408d2c58	MUST	the Authorization Request header field and Claims Providers MUST support this method.
-oidc-core-1_0#5.6.2#573a968b	MUST	Since it is not an error condition to not return a requested Claim, RPs MUST be prepared to handle the condition that some Claims listed in "_claim_sources" are
-oidc-core-1_0#5.6.2#5d72f69c	MUST	Any members used that are not understood MUST be ignored.
-oidc-core-1_0#5.6.2#61d96897	SHOULD NOT	A "sub" (subject) Claim SHOULD NOT be returned from the Claims Provider unless its value is an identifier for the End-User at the Claims Provider (and not for t
-oidc-core-1_0#5.6.2#7f310fb6	SHOULD NOT	The JWT SHOULD NOT contain a "sub" (subject) Claim unless its value is an identifier for the End-User at the Claims Provider (and not for the OpenID Provider or
-oidc-core-1_0#5.6.2#86ccaca0	SHOULD	Claims SHOULD be requested using.
-oidc-core-1_0#5.6.2#97b34f2f	SHOULD	They SHOULD treat this the same as when any other requested Claim is not returned.
-oidc-core-1_0#5.6.2#cdd5b87b	MUST	The endpoint URL MUST return the Claim as a JWT.
 oidc-core-1_0#5.7#26ebcfb7	MUST	The "sub" (subject) and "iss" (issuer) Claims from the ID Token, used together, are the only Claims that an RP can rely upon as a stable identifier for the End-
 oidc-core-1_0#5.7#7e61149c	MUST NOT	Therefore, other Claims such as "email", "phone_number", "preferred_username", and "name" MUST NOT be used as unique identifiers for the End-User, whether obtai
 oidc-core-1_0#6.2.1#29f5c203	SHOULD	It is RECOMMENDED that it be removed if it is known that it will not be used again or after a reasonable timeout unless access control measures are taken.
@@ -369,34 +306,7 @@ oidc-core-1_0#6.3.1#62ccf90e	MUST	In the former case, signature validation MUST 
 oidc-core-1_0#6.3.1#8ca20d9b	MUST	The Authorization Server MUST return an error if decryption fails.
 oidc-core-1_0#6.3.1#e09d24c9	MUST	The Authorization Server MUST decrypt the JWT in accordance with the JSON Web Encryption [JWE] specification.
 oidc-core-1_0#6.3.3#6a62748b	MUST	The Authorization Server MUST assemble the set of Authorization Request parameters to be used from the Request Object value and the OAuth 2.0 Authorization Requ
-oidc-core-1_0#7.2.1#3dfb5dbe	SHOULD NOT	The "registration" parameter SHOULD NOT be used when the OP is not a Self-Issued OP.
-oidc-core-1_0#7.2.1#9734c0a8	MUST	None of this information is REQUIRED by Self-Issued OPs, so the use of this parameter is OPTIONAL.
-oidc-core-1_0#7.3#64f02aae	MUST NOT	The entire URL MUST NOT exceed 2048 ASCII characters.
-oidc-core-1_0#7.3#b102927d	MUST	Since the Client's "redirect_uri" URI value is communicated as the Client ID, a "redirect_uri" parameter is NOT REQUIRED to also be included in the request.
-oidc-core-1_0#7.4#904329af	MUST	No Access Token is returned for accessing a UserInfo Endpoint, so all Claims returned MUST be in the ID Token.
-oidc-core-1_0#7.4#9c470b8e	MUST	This thumbprint value is computed as the SHA-256 hash of the octets of the UTF-8 representation of a JWK constructed containing only the REQUIRED members to rep
-oidc-core-1_0#7.4#cea15804	SHOULD NOT	Use of the "sub_jwk" Claim is NOT RECOMMENDED when the OP is not Self-Issued.
-oidc-core-1_0#7.5#101e9074	MUST	The Client MUST validate that the value of the "iss" (issuer) Claim is "https://self-issued.me".
-oidc-core-1_0#7.5#1ed89df1	SHOULD	The "alg" value SHOULD be the default of "RS256".
-oidc-core-1_0#7.5#3393de96	MUST	The Client MUST validate that the "aud" (audience) Claim contains the value of the "redirect_uri" that the Client sent in the Authentication Request as an audie
-oidc-core-1_0#7.5#34e3abd3	MUST	The Client MUST validate the signature of the ID Token according to JWS [JWS] using the algorithm specified in the "alg" Header Parameter of the JOSE Header, us
-oidc-core-1_0#7.5#39e1b58a	MUST	If "iss" contains a different value, the ID Token is not Self-Issued, and instead it MUST be validated according to Section 3.1.3.7.
-oidc-core-1_0#7.5#416bc4d8	SHOULD	The Client SHOULD check the "nonce" value for replay attacks.
-oidc-core-1_0#7.5#9ab45033	MUST	To validate the ID Token received, the Client MUST do the following:
-oidc-core-1_0#7.5#a2164d1d	MUST	The current time MUST be before the time represented by the "exp" Claim (possibly allowing for some small leeway to account for clock skew).
-oidc-core-1_0#7.5#c2089247	MUST	To validate the ID Token received, the Client MUST do the following: 7. The "iat" Claim can be used to reject tokens that were issued too far away from the curr
-oidc-core-1_0#7.5#d9bed7d1	MUST	The Client MUST validate that the "sub" Claim value is the base64url-encoded representation of the thumbprint of the key in the "sub_jwk" Claim, as specified in
-oidc-core-1_0#7.5#dfb6eb47	MUST	8. A "nonce" Claim MUST be present and its value checked to verify that it is the same value as the one that was sent in the Authentication Request.
 oidc-core-1_0#8#ddb756f2	MUST	The OpenID Provider's Discovery document MUST list its supported Subject Identifier types in the "subject_types_supported" element.
-oidc-core-1_0#8.1#03a456e5	MUST NOT	o The Subject Identifier value MUST NOT be reversible by any party other than the OpenID Provider.
-oidc-core-1_0#8.1#23ad484a	MUST	The values of the registered "redirect_uris" MUST be included in the elements of the array.
-oidc-core-1_0#8.1#49ab2763	MUST	When pairwise Subject Identifiers are used, the OpenID Provider MUST calculate a unique "sub" (subject) value for each Sector Identifier.
-oidc-core-1_0#8.1#59c81e9b	MUST	o The algorithm MUST be deterministic.
-oidc-core-1_0#8.1#76195b60	MUST NOT	The Subject Identifier value MUST NOT be reversible by any party other than the OpenID Provider.
-oidc-core-1_0#8.1#839b1240	MUST	If there are multiple hostnames in the registered "redirect_uris", the Client MUST register a "sector_identifier_uri".
-oidc-core-1_0#8.1#a6c7b75f	MUST	The value of the "sector_identifier_uri" MUST be a URL.
-oidc-core-1_0#8.1#aa6df355	MUST	o Distinct Sector Identifier values MUST result in distinct Subject Identifier values.
-oidc-core-1_0#8.1#c091eafb	SHOULD	Providers that use pairwise "sub" values and support Dynamic Client Registration [OpenID.Registration] SHOULD use the "sector_identifier_uri" parameter.
 oidc-discovery-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oidc-discovery-1_0#2#03fc7f1b	MUST	The returned Issuer location MUST be a URI RFC 3986 [RFC3986] with a scheme component that MUST be "https", a host component, and optionally, port and path comp
 oidc-discovery-1_0#2#0f8200ba	MUST	All WebFinger communication MUST utilize TLS in the manner described in Section 7.1.
@@ -858,9 +768,6 @@ rfc6454#8.2#f06383b1	SHOULD NOT	One alternative is to use only the "registry-con
 rfc6749#10.1#40449585	MUST	Web application clients MUST ensure confidentiality of client passwords and other client credentials.
 rfc6749#10.1#a63cb469	MUST NOT	The authorization server MUST NOT issue client passwords or other client credentials to native application or user-agent-based application clients for the purpo
 rfc6749#10.1#d5d7c091	SHOULD	When client authentication is not possible, the authorization server SHOULD employ other means to validate the client's identity -- for example, by requiring th
-rfc6749#10.10#3c3fa3cd	MUST	The authorization server MUST utilize other means to protect credentials intended for end-user usage.
-rfc6749#10.10#4c15e600	MUST	The authorization server MUST prevent attackers from guessing access tokens, authorization codes, refresh tokens, resource owner passwords, and client credentia
-rfc6749#10.10#844041e4	MUST	The probability of an attacker guessing generated tokens (and other credentials not intended for handling by end-users) MUST be less than or equal to 2^(-128) a
 rfc6749#10.11#cfbd1819	MUST	To reduce the risk of phishing attacks, the authorization servers MUST require the use of TLS on every endpoint used for end-user interaction.
 rfc6749#10.12#31a0e260	SHOULD	The client SHOULD utilize the "state" request parameter to deliver this value to the authorization server when making an authorization request.
 rfc6749#10.12#47dba5aa	MUST	The client MUST implement CSRF protection for its redirection URI.
@@ -869,10 +776,6 @@ rfc6749#10.12#e3f6620f	MUST	The authorization server MUST implement CSRF protect
 rfc6749#10.13#988db0d8	SHOULD	To prevent this form of attack, native applications SHOULD use external browsers instead of embedding browsers within the application when requesting end-user a
 rfc6749#10.14#12d3ca77	MUST	The authorization server and client MUST sanitize (and validate when possible) any value received -- in particular, the value of the "state" and "redirect_uri" 
 rfc6749#10.16#d319304d	MUST NOT	Any specification that uses the authorization process as a form of delegated end-user authentication to the client (e.g., third-party sign-in service) MUST NOT 
-rfc6749#10.2#05869e62	MUST	The authorization server MUST authenticate the client whenever possible.
-rfc6749#10.2#51097961	MUST	If the authorization server cannot authenticate the client due to the client's nature, the authorization server MUST require the registration of any redirection
-rfc6749#10.2#5c1870b4	SHOULD	The authorization server SHOULD enforce explicit resource owner authentication and provide the resource owner with information about the client and the requeste
-rfc6749#10.2#95b31ad5	SHOULD NOT	The authorization server SHOULD NOT process repeated authorization requests automatically (without active resource owner interaction) without authenticating the
 rfc6749#10.3#172aa581	MUST	The authorization server MUST ensure that access tokens cannot be generated, modified, or guessed to produce valid access tokens by unauthorized parties.
 rfc6749#10.3#5ccb1182	SHOULD	The authorization server SHOULD take the client identity into account when choosing how to honor the requested scope and MAY issue an access token with less rig
 rfc6749#10.3#6196e415	MUST	Access token credentials MUST only be transmitted using TLS as described in Section 1.6 with server authentication as defined by [RFC2818].
@@ -894,31 +797,7 @@ rfc6749#11.1.1#f23e105e	MUST	New parameters MUST be separately registered in the
 rfc6749#11.4.1#8637ceb8	MUST NOT	Values for the error name MUST NOT include characters outside the set %x20-21 / %x23-5B / %x5D-7E.
 rfc6749#2.1#032a38cf	SHOULD NOT	The authorization server SHOULD NOT make assumptions about the client type.
 rfc6749#2.1#8262ae8b	SHOULD	If the authorization server does not provide support for such clients or does not provide guidance with regard to their registration, the client SHOULD register
-rfc6749#2.2#064c509f	MUST NOT	The client identifier is not a secret; it is exposed to the resource owner and MUST NOT be used alone for client authentication.
-rfc6749#2.2#da74fbb8	SHOULD	The authorization server SHOULD document the size of any identifier it issues.
 rfc6749#2.3.2#32ff2ae9	MUST	When using other authentication methods, the authorization server MUST define a mapping between the client identifier (registration record) and authentication s
-rfc6749#4.2.1#32138854	MUST	The authorization server MUST verify that the redirection URI to which it will redirect the access token matches a redirection URI registered by the client as d
-rfc6749#4.2.1#5235952a	MUST	Value MUST be set to "token".
-rfc6749#4.2.1#df00629b	SHOULD	The parameter SHOULD be used for preventing cross-site request forgery as described in Section 10.12.
-rfc6749#4.2.2#027d9f9f	SHOULD	If omitted, the authorization server SHOULD provide the expiration time via other means or document the default value.
-rfc6749#4.2.2#1f39ccd3	MUST	The client MUST ignore unrecognized response parameters.
-rfc6749#4.2.2#58044098	MUST NOT	Values for the "error" parameter MUST NOT include characters outside the set %x20-21 / %x23-5B / %x5D-7E.
-rfc6749#4.2.2#6ee579ff	MUST NOT	If the request fails due to a missing, invalid, or mismatching redirection URI, or if the client identifier is missing or invalid, the authorization server SHOU
-rfc6749#4.2.2#88b2d85a	MUST	scope OPTIONAL, if identical to the scope requested by the client; otherwise, REQUIRED.
-rfc6749#4.2.2#9c0301d3	MUST NOT	Values for the "error_description" parameter MUST NOT include characters outside the set %x20-21 / %x23-5B / %x5D-7E.
-rfc6749#4.2.2#ad1899b8	MUST	Values for the "error_uri" parameter MUST conform to the URI-reference syntax and thus MUST NOT include characters outside the set %x21 / %x23-5B / %x5D-7E.
-rfc6749#4.2.2#af0f183c	MUST NOT	The authorization server MUST NOT issue a refresh token.
-rfc6749#4.2.2#c10dbb75	MUST	state REQUIRED if a "state" parameter was present in the client authorization request.
-rfc6749#4.2.2#f1d70d7e	SHOULD	The authorization server SHOULD document the size of any value it issues.
-rfc6749#4.2.2#ff4d84b7	MUST	state REQUIRED if the "state" parameter was present in the client authorization request.
-rfc6749#4.3.1#291926c6	MUST	The client MUST discard the credentials once an access token has been obtained.
-rfc6749#4.3.2#379e060f	MUST	The authorization server MUST: o require client authentication for confidential clients or for any client that was issued client credentials (or with other auth
-rfc6749#4.3.2#3ff2985b	MUST	The authorization server MUST: o validate the resource owner password credentials using its existing password validation algorithm.
-rfc6749#4.3.2#5b825aba	MUST	The authorization server MUST:
-rfc6749#4.3.2#5cd197d7	MUST	If the client type is confidential or the client was issued client credentials (or assigned other authentication requirements), the client MUST authenticate wit
-rfc6749#4.3.2#6a88d3ab	MUST	Since this access token request utilizes the resource owner's password, the authorization server MUST protect the endpoint against brute force attacks (e.g., us
-rfc6749#4.3.2#b2eb5d45	MUST	Value MUST be set to "password".
-rfc6749#4.3.2#c44af34a	MUST	The authorization server MUST: o authenticate the client if client authentication is included, and
 rfc6749#6#019ee69c	MUST NOT	The requested scope MUST NOT include any scope not originally granted by the resource owner, and if omitted is treated as equal to the scope originally granted 
 rfc6749#6#17ca3994	MUST	Value MUST be set to "refresh_token".
 rfc6749#6#379e060f	MUST	The authorization server MUST: o require client authentication for confidential clients or for any client that was issued client credentials (or with other auth
@@ -1199,7 +1078,6 @@ rfc7644#3.1#d032bc2d	MUST NOT	As SCIM protocol messages are fixed and defined by
 rfc7644#3.13#456137c0	SHOULD	When omitted, service providers SHOULD perform the operation using the most recent SCIM protocol version supported by the service provider.
 rfc7644#3.13#c444c334	MUST	If specified, the version identifier MUST appear in the URL path immediately preceding the resource endpoint and conform to the following scheme: the character 
 rfc7644#3.13#dad06db6	MUST	When specified, service providers MUST perform the operation using the desired version or reject the request.
-rfc7644#3.14#2d2b0d12	MUST	When supported, SCIM ETags MUST be specified as an HTTP header and SHOULD be specified within the 'version' attribute contained in the resource's 'meta' attribu
 rfc7644#3.2#048987a7	SHOULD	Given that there are cases where resource pluralization is ambiguous, e.g., a resource named "Person" is legitimately "Persons" and "People", clients SHOULD dis
 rfc7644#3.2#138ea11e	SHOULD	Error status codes SHOULD be transmitted via the HTTP status code of the response (if possible) and SHOULD also be specified in the body of the response (see Se
 rfc7644#3.2#a437622a	SHOULD	Service providers that support extended resources SHOULD define resource endpoints using the convention of pluralizing the resource name defined in the extended
@@ -1211,30 +1089,6 @@ rfc7644#3.4.3#96ad7c0d	MUST	Attribute names MUST be in standard attribute notati
 rfc7644#3.4.3#d2b52a31	MUST	This parameter SHALL have no effect on attributes whose schema "returned" setting is "always" (see Sections 2.2 and 7 of [RFC7643]).
 rfc7644#3.4.3#f1c351b3	MUST	The inclusion of "/.search" on the end of a valid SCIM endpoint SHALL be used to indicate that the HTTP POST verb is intended to be a query operation.
 rfc7644#3.4.3#fad30ead	MUST	The filter string MUST be a valid filter (Section 3.4.2.2) expression.
-rfc7644#3.7#18ed8d0b	MUST	REQUIRED in a response, except in the event of a POST failure.
-rfc7644#3.7#60407dab	MUST	If "method" is "POST", the value must specify a resource type endpoint, e.g., /Users or /Groups, whereas all other "method" values must specify the path to a sp
-rfc7644#3.7#807eae83	MUST	REQUIRED in a request when "method" is "POST", "PUT", or "PATCH".
-rfc7644#3.7#9089441b	MUST	If a bulk job is processed successfully, HTTP response code 200 OK MUST be returned; otherwise, an appropriate HTTP error code MUST be returned.
-rfc7644#3.7#9314cda3	MUST	When doing so, the service provider MUST ensure that the client's intent is preserved and the same stateful result is achieved as for.
-rfc7644#3.7#934f4c14	MUST	When indicating an error, the "response" attribute MUST contain the detail error response as per Section 3.12.
-rfc7644#3.7#aef427ac	MUST	REQUIRED when "method" is "POST".
-rfc7644#3.7#bbe90c21	MUST	The service provider MUST return the same "bulkId" together with the newly created resource.
-rfc7644#3.7#bc1abd64	MUST	The service provider MUST continue performing as many changes as possible and disregard partial failures.
-rfc7644#3.7#ddb346a4	MUST	When indicating a response with an HTTP status other than a 200-series response, the response body MUST be included.
-rfc7644#3.7.1#36edad54	MUST	The service provider MUST replace the string "bulkId:qwerty" with the permanent resource id once created.
-rfc7644#3.7.1#75742ced	MUST	Extensions that include references to other resources MUST be handled in the same way by the service provider.
-rfc7644#3.7.1#8f17e7de	MUST	The service provider MUST try to resolve circular cross-references between resources in a single bulk job but MAY stop after a failed attempt and instead return
-rfc7644#3.7.3#5f52df01	MUST	If an error occurred, the status MUST also include the description attribute containing a human-readable explanation of the error.
-rfc7644#3.7.3#a303c904	MUST	A "location" attribute that includes the resource's endpoint MUST be returned for all operations except for failed POST operations (which have no location).
-rfc7644#3.7.3#d9c98228	MUST	The status attribute MUST include the code attribute that holds the HTTP response code that would have been returned if a single HTTP request would have been us
-rfc7644#3.7.3#e2652d22	MUST	The service provider response MUST include the result of all processed operations.
-rfc7644#3.7.4#21f6dd77	MUST	If either limit is exceeded, the service provider MUST return HTTP response code 413 (Payload Too Large).
-rfc7644#3.7.4#c02929a7	MUST	The returned response MUST specify the limit exceeded in the body of the error response.
-rfc7644#3.7.4#e6409703	MUST	The service provider MUST define the maximum number of operations and maximum payload size a client may send in a single request.
-rfc7644#3.8#12a49c5f	MUST	Service providers MUST support the "Accept" header "Accept: application/scim+json" and SHOULD support the header "Accept: application/json", both of which speci
-rfc7644#3.8#24ce00d1	MUST	Clients using other encodings MUST specify the format in which the data is submitted via an HTTP "Content-Type" header as specified in Section 3.1.1.5 of [RFC72
-rfc7644#3.8#6587ba90	MUST	UTF-8 SHALL be the default encoding format.
-rfc7644#3.8#c08a2fb0	MUST	Servers MUST accept requests and be able to return JSON-structured responses using UTF-8 encoding [RFC3629].
 rfc7644#3.9#b20d6ab9	MUST	attributes When specified, the default list of attributes SHALL be overridden, and each resource returned MUST contain the minimum set of resource attributes an
 rfc7644#3.9#ca2d0aab	MUST	excludedAttributes When specified, each resource returned MUST contain the minimum set of resource attributes.
 rfc7644#5#b8340a1f	MUST	Before comparing or evaluating the uniqueness of a "userName" or "password" attribute, service providers MUST use the preparation, enforcement, and comparison o
