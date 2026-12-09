@@ -687,6 +687,9 @@ async fn test_multiple_authorization_detail_entries() {
 async fn test_scope_and_authorization_details_coexist() {
     // RFC 9396 Section 3: scope and authorization_details can be
     // used independently and in combination.
+    //
+    // RFC 9396 §3.1: "The AS MUST process both sets of requirements in
+    // combination with each other for the given authorization request."
     let (app, state) = test_app().await;
     let user = create_test_user(&state.store, "ad-combo@example.com").await;
     let auth_id = create_test_authenticator(&state.store, &user.id).await;
@@ -825,6 +828,9 @@ async fn test_client_credentials_without_authorization_details_issues() {
 
 // RFC 9396 §5: "The AS MUST refuse to process any unknown authorization
 // details type". Pinned at a grant that otherwise accepts the parameter.
+// RFC 9396 §8 carries that rule to this endpoint: "The Token Error Response
+// MUST conform to the rules given in Section 5." — so the refusal is the
+// `invalid_authorization_details` error §5 names.
 #[tokio::test]
 async fn test_token_exchange_unknown_authorization_details_type_refused() {
     let (app, state) = test_app().await;

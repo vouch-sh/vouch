@@ -434,3 +434,136 @@ async fn test_oidc_nonce_echo_in_id_token() {
         "ID token nonce must echo the auth request nonce"
     );
 }
+
+// ========================================================================
+// OIDC Core 1.0 §15.1 — features every OP implements
+// ========================================================================
+
+// OIDC Core §15.1: "OPs MUST support the "display" parameter, as defined in
+// Section 3.1.2. (Note that the minimum level of support required for this
+// parameter is simply that its use must not result in an error.)" and "OPs
+// MUST support requests for preferred languages and scripts for the user
+// interface and for Claims via the "ui_locales" and "claims_locales" request
+// parameters, as defined in Section 3.1.2. (Note that the minimum level of
+// support required for these parameters is simply to have their use not
+// result in errors.)"
+#[tokio::test]
+async fn test_oidc_display_and_locale_parameters_do_not_cause_errors() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "display-locales@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let client = create_test_oauth_client(&state.store, &user.id).await;
+
+    let session_token = create_test_session_with(
+        &state,
+        TestSessionSpec {
+            user_id: &user.id,
+            email: &user.email,
+            auth_id: Some(&auth_id),
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let challenge = sha256_base64url("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
+
+    // Every `display` value Section 3.1.2.1 defines, then the two locale
+    // parameters with a multi-tag preference list.
+    for extra in [
+        "display=page",
+        "display=popup",
+        "display=touch",
+        "display=wap",
+        "ui_locales=fr-CA%20fr%20en",
+        "claims_locales=de%20en",
+        "display=page&ui_locales=fr-CA%20fr%20en&claims_locales=de%20en",
+    ] {
+        let response = http_get_full(
+            &app,
+            &format!(
+                "/oauth/authorize?response_type=code&client_id={}&redirect_uri={}&scope=openid\
+                 &code_challenge={}&code_challenge_method=S256&{extra}",
+                client.client_id,
+                urlencoding::encode("https://example.com/callback"),
+                challenge,
+            ),
+            &[("Cookie", &format!("__Host-vouch_session={session_token}"))],
+        )
+        .await;
+
+        assert!(
+            response.status == StatusCode::FOUND || response.status == StatusCode::SEE_OTHER,
+            "{extra} must not turn the request into an error, got: {}",
+            response.status
+        );
+        let location = response
+            .headers
+            .get("Location")
+            .expect("Must have Location header")
+            .to_str()
+            .expect("Valid UTF-8");
+        assert!(
+            location.contains("code=") && !location.contains("error="),
+            "{extra} must still yield an authorization code: {location}"
+        );
+    }
+}
+
+// OIDC Core §15.1: "OPs MUST support returning the time at which the End-User
+// authenticated via the "auth_time" Claim, when requested, as defined in
+// Section 2." Section 2 defines it as the "Time when the End-User
+// authentication occurred. Its value is a JSON number representing the number
+// of seconds from 1970-01-01T00:00:00Z as measured in UTC until the
+// date/time."
+#[tokio::test]
+async fn test_oidc_id_token_auth_time_is_the_authentication_instant() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "id-token-auth-time@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let client = create_test_oauth_client(&state.store, &user.id).await;
+
+    // An authentication that happened ten minutes before the code is redeemed,
+    // so the claim cannot be mistaken for the issuance time.
+    let authenticated_at = jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_secs(600))
+        .expect("in range");
+    let code = issue_code(
+        &state,
+        &user,
+        &auth_id,
+        &client.client_id,
+        TestCodeSpec {
+            scope: "openid",
+            auth_time: Some(authenticated_at),
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let auth_header = client.basic_auth_header();
+    let (status, body) = http_post_form(
+        &app,
+        "/oauth/token",
+        &format!(
+            "grant_type=authorization_code&code={code}&redirect_uri=https://example.com/callback"
+        ),
+        &[("Authorization", &auth_header)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let response: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
+    let id_claims = decode_jwt_payload(response["id_token"].as_str().expect("id_token present"));
+
+    assert_eq!(
+        id_claims["auth_time"].as_i64(),
+        Some(authenticated_at.as_second()),
+        "auth_time must be the authentication instant as a JSON number of seconds: {id_claims}"
+    );
+    assert!(
+        id_claims["iat"].as_i64().expect("iat") > authenticated_at.as_second(),
+        "the fixture must separate auth_time from iat"
+    );
+}

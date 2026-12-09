@@ -325,6 +325,9 @@ async fn test_rfc9470_max_age_zero_forces_reauth() {
     // RFC 9470 / OIDC Core Section 3.1.2.1: max_age=0 means the user must
     // re-authenticate regardless of how fresh the session is. The server
     // should store OAuth params and redirect to /login.
+    //
+    // OIDC Core §15.1: "OPs MUST support enforcing a maximum authentication
+    // age via the "max_age" parameter, as defined in Section 3.1.2."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "maxage-zero@example.com").await;
@@ -448,6 +451,9 @@ async fn test_rfc9470_max_age_large_value_allows_fresh_session() {
 async fn test_rfc9470_prompt_login_forces_reauth() {
     // OIDC Core Section 3.1.2.1: prompt=login forces the user to
     // re-authenticate even if they have a valid session.
+    // OIDC Core §15.1: "OPs MUST support the "prompt" parameter, as defined
+    // in Section 3.1.2, including the specified user interface behaviors such
+    // as "none" and "login"."
     // OIDC Core §3.1.2.3, on a request whose prompt is "login": "In this
     // case, the Authorization Server MUST reauthenticate the End-User even if
     // the End-User is already authenticated."
@@ -512,6 +518,10 @@ async fn test_rfc9470_prompt_login_forces_reauth() {
 async fn test_rfc9470_prompt_none_with_valid_session_succeeds() {
     // OIDC Core Section 3.1.2.1: prompt=none means "don't show UI".
     // With a valid session, authorization should proceed normally.
+    //
+    // OIDC Core §15.1: "OPs MUST support the "prompt" parameter, as defined
+    // in Section 3.1.2, including the specified user interface behaviors such
+    // as "none" and "login"."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "prompt-none-ok@example.com").await;

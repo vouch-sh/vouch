@@ -134,14 +134,6 @@ jarm#5#089e3fbf	MUST	• authorization_signed_response_alg JWS [RFC7515] alg alg
 jarm#5#17219c25	MUST	• authorization_encrypted_response_alg JWE [RFC7516] alg algorithm JWA [RFC7518] REQUIRED for encrypting authorization responses.
 jarm#5#8b76145f	MUST	When authorization_encrypted_response_enc is included, authorization_encrypted_response_alg MUST also be provided.
 jarm#5#f631fd37	MUST	• authorization_encrypted_response_enc JWE [RFC7516] enc algorithm JWA [RFC7518] REQUIRED for encrypting authorization responses.
-jarm#6#07a81d54	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#0ec73c09	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#1fbc8e58	SHOULD	Authorization servers SHOULD publish the supported response mode values utilizing the parameter response_modes_supported as defined in [RFC8414].
-jarm#6#3f9182e9	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#491dd087	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#5f2dc9e2	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#6b8d1758	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
-jarm#6#8095874c	SHOULD	Authorization servers SHOULD publish the supported algorithms for signing and encrypting the JWT of an authorization response by utilizing OAuth 2.0 Authorizati
 jarm#7.1#9f811c30	MUST	The client therefore MUST first check that the issuer of the JWT is well-known and expected for the particular authorization response before it uses this data t
 oauth-form-post-response-mode-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oauth-form-post-response-mode-1_0#2#289110df	MUST	The method of the form attribute MUST be "POST".
@@ -246,15 +238,6 @@ oidc-core-1_0#14#35645fe7	MUST	In all such cases, a single ASCII space character
 oidc-core-1_0#14#982f7d72	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below:
 oidc-core-1_0#14#ad4cb0a2	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON applied escaping to produce an ar
 oidc-core-1_0#14#b8a32e4c	MUST	Comparisons between the two strings MUST be performed as a Unicode code point to code point equality comparison.
-oidc-core-1_0#15.1#11b5ef0a	MUST	Authentication Context Class Reference OPs MUST support requests for specific Authentication Context Class Reference values via the "acr_values" parameter, as d
-oidc-core-1_0#15.1#4b0f2fcf	MUST	This list augments the set of features that are already listed elsewhere as being "REQUIRED" or are described with a "MUST", and so is not, by itself, a compreh
-oidc-core-1_0#15.1#5fbf5288	MUST	All OpenID Providers MUST implement the following features defined in this specification.
-oidc-core-1_0#15.1#6c33323f	MUST	Display Parameter OPs MUST support the "display" parameter, as defined in Section 3.1.2. (Note that the minimum level of support required for this parameter is 
-oidc-core-1_0#15.1#7cfdd529	MUST	Maximum Authentication Age OPs MUST support enforcing a maximum authentication age via the "max_age" parameter, as defined in Section 3.1.2.
-oidc-core-1_0#15.1#86270d1e	MUST	Authentication Time OPs MUST support returning the time at which the End-User authenticated via the "auth_time" Claim, when requested, as defined in Section 2.
-oidc-core-1_0#15.1#88e3cbba	MUST	Prompt Parameter OPs MUST support the "prompt" parameter, as defined in Section 3.1.2, including the specified user interface behaviors such as "none" and "logi
-oidc-core-1_0#15.1#8dd0b5f1	MUST	Preferred Locales OPs MUST support requests for preferred languages and scripts for the user interface and for Claims via the "ui_locales" and "claims_locales" 
-oidc-core-1_0#15.1#f1ae9ac9	MUST	Signing ID Tokens with RSA SHA-256 OPs MUST support signing ID Tokens with the RSA SHA-256 algorithm (an "alg" value of "RS256"), unless the OP only supports re
 oidc-core-1_0#15.2#2a6851c1	MUST	Response Types These OpenID Providers MUST support the "id_token" Response Type and all that are not Self-Issued OPs MUST also support the "code" and "id_token 
 oidc-core-1_0#15.2#384a0fda	MUST	In addition to the features listed above, OpenID Providers supporting dynamic establishment of relationships with RPs that they do not have a pre-configured rel
 oidc-core-1_0#15.2#5072a19f	MUST	UserInfo Endpoint All dynamic OPs that issue Access Tokens MUST support the UserInfo Endpoint, as defined in Section 5.3. (Self-Issued OPs do not issue Access T
@@ -300,7 +283,6 @@ oidc-core-1_0#3.1.2.2#7671b8c7	MUST	The Authorization Server MUST validate the r
 oidc-core-1_0#3.1.2.2#7af9ffcd	MUST	When an "id_token_hint" is present, the OP MUST validate that it was the issuer of the ID Token.
 oidc-core-1_0#3.1.2.2#a1ccb03f	MUST	If the Authorization Server encounters any error, it MUST return an error response, per Section 3.1.2.6.
 oidc-core-1_0#3.1.2.4#00332b62	MUST	Once the End-User is authenticated, the Authorization Server MUST obtain an authorization decision before releasing information to the Relying Party.
-oidc-core-1_0#3.1.2.5#6c2beaea	MUST	When using the Authorization Code Flow, the Authorization Response MUST return the parameters defined in Section 4.1.2 of OAuth 2.0 [RFC6749] by adding them as 
 oidc-core-1_0#3.1.2.7#601bd222	MUST	When using the Authorization Code Flow, the Client MUST validate the response according to RFC 6749, especially Sections 4.1.2 and 10.12.
 oidc-core-1_0#3.1.3.5#96684dd1	MUST	The Client MUST validate the Token Response as follows:
 oidc-core-1_0#3.1.3.5#bf6c56c7	MUST	The Client MUST validate the Token Response as follows: 3. Follow the Access Token validation rules in Section 3.1.3.8.
@@ -386,9 +368,6 @@ oidc-core-1_0#6.2.3#bd292060	SHOULD	Note that the RP SHOULD use a unique URI for
 oidc-core-1_0#6.3.1#62ccf90e	MUST	In the former case, signature validation MUST be performed as defined in Section 6.3.2.
 oidc-core-1_0#6.3.1#8ca20d9b	MUST	The Authorization Server MUST return an error if decryption fails.
 oidc-core-1_0#6.3.1#e09d24c9	MUST	The Authorization Server MUST decrypt the JWT in accordance with the JSON Web Encryption [JWE] specification.
-oidc-core-1_0#6.3.2#3b6e8e5f	MUST	To perform Signature Validation, the "alg" Header Parameter in the JOSE Header MUST match the value of the "request_object_signing_alg" set during Client Regist
-oidc-core-1_0#6.3.2#a67fa824	MUST	The Authorization Server MUST return an error if signature validation fails.
-oidc-core-1_0#6.3.2#fa1a1c87	MUST	The signature MUST be validated against the appropriate key for that "client_id" and algorithm.
 oidc-core-1_0#6.3.3#6a62748b	MUST	The Authorization Server MUST assemble the set of Authorization Request parameters to be used from the Request Object value and the OAuth 2.0 Authorization Requ
 oidc-core-1_0#7.2.1#3dfb5dbe	SHOULD NOT	The "registration" parameter SHOULD NOT be used when the OP is not a Self-Issued OP.
 oidc-core-1_0#7.2.1#9734c0a8	MUST	None of this information is REQUIRED by Self-Issued OPs, so the use of this parameter is OPTIONAL.
@@ -418,15 +397,6 @@ oidc-core-1_0#8.1#839b1240	MUST	If there are multiple hostnames in the registere
 oidc-core-1_0#8.1#a6c7b75f	MUST	The value of the "sector_identifier_uri" MUST be a URL.
 oidc-core-1_0#8.1#aa6df355	MUST	o Distinct Sector Identifier values MUST result in distinct Subject Identifier values.
 oidc-core-1_0#8.1#c091eafb	SHOULD	Providers that use pairwise "sub" values and support Dynamic Client Registration [OpenID.Registration] SHOULD use the "sector_identifier_uri" parameter.
-oidc-core-1_0#9#075fb853	MUST	The value of the [OAuth.Assertions] "client_assertion_type" parameter MUST be "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", per [OAuth.JWT].
-oidc-core-1_0#9#22c643ca	MUST	The JWT MUST contain the following REQUIRED Claim Values and MAY contain the following OPTIONAL Claim Values:
-oidc-core-1_0#9#388dfdfe	MUST	The authentication token MUST be sent as the value of the [OAuth.Assertions] "client_assertion" parameter.
-oidc-core-1_0#9#4ab75c6e	SHOULD	The Audience SHOULD be the URL of the Authorization Server's Token Endpoint.
-oidc-core-1_0#9#538fd92d	MUST	This MUST contain the "client_id" of the OAuth Client.
-oidc-core-1_0#9#641d2462	MUST	The Authorization Server MUST verify that it is an intended audience for the token.
-oidc-core-1_0#9#69147099	MUST	These tokens MUST only be used once, unless conditions for reuse were negotiated between the parties; any such negotiation is beyond the scope of this specifica
-oidc-core-1_0#9#85563785	MUST NOT	Expiration time on or after which the JWT MUST NOT be accepted for processing.
-oidc-core-1_0#9#ba3b1ef3	MUST	Any Claims used that are not understood MUST be ignored.
 oidc-discovery-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oidc-discovery-1_0#2#03fc7f1b	MUST	The returned Issuer location MUST be a URI RFC 3986 [RFC3986] with a scheme component that MUST be "https", a host component, and optionally, port and path comp
 oidc-discovery-1_0#2#0f8200ba	MUST	All WebFinger communication MUST utilize TLS in the manner described in Section 7.1.
@@ -852,11 +822,6 @@ rfc6265#2.1#9050c520	MUST	Requirements phrased in the imperative as part of algo
 rfc6265#2.2#31735902	SHOULD	OWS SHOULD either not be produced or be produced as a single SP character.
 rfc6265#3#4d0644ca	SHOULD NOT	Origin servers SHOULD NOT fold multiple Set-Cookie header fields into a single header field.
 rfc6265#3#8b6f3e8d	MUST	User agents MAY ignore Set-Cookie headers contained in responses with 100-level status codes but MUST process Set-Cookie headers contained in other responses (i
-rfc6265#4.1.1#80100bda	SHOULD	To avoid compatibility issues, servers SHOULD use the rfc1123-date format, which requires a four-digit year.
-rfc6265#4.1.1#a9f9bbd8	SHOULD NOT	To maximize compatibility with user agents, servers SHOULD NOT produce two attributes with the same name in the same set-cookie-string.
-rfc6265#4.1.1#abe73285	SHOULD NOT	Servers SHOULD NOT send Set-Cookie headers that fail to conform to the following grammar:
-rfc6265#4.1.1#b374d22f	SHOULD NOT	Servers SHOULD NOT include more than one Set-Cookie header field in the same response with the same cookie-name.
-rfc6265#4.1.1#bb52138c	SHOULD	To maximize compatibility with user agents, servers that wish to store arbitrary data in a cookie-value SHOULD encode that data, for example, using Base64 [RFC4
 rfc6265#4.2.2#7d3a288f	SHOULD NOT	Although cookies are serialized linearly in the Cookie header, servers SHOULD NOT rely upon the serialization order.
 rfc6265#4.2.2#7e8253bf	SHOULD NOT	In particular, if the Cookie header contains two cookies with the same name (e.g., that were set with different Path or Domain attributes), servers SHOULD NOT r
 rfc6265#6.1#32078a41	SHOULD	Practical user agent implementations have limits on the number and size of cookies that they can store. General-use user agents SHOULD provide each of the follo
@@ -1127,19 +1092,6 @@ rfc7521#4.1#1cce511a	MUST	The authorization server MUST limit the scope of the i
 rfc7521#4.1#f4d74685	SHOULD NOT	An assertion used in this context is generally a short-lived representation of the authorization grant, and authorization servers SHOULD NOT issue access tokens
 rfc7521#4.1#f53a4fe8	MUST	As such, the requested scope MUST be equal to or less than the scope originally granted to the authorized accessor.
 rfc7521#4.1.1#1e4ab447	MUST	The value of the "error" parameter MUST be the "invalid_grant" error code.
-rfc7521#5.1#19302b3a	MUST	Any entity that assigns an identifier MUST ensure that there is negligible probability for that entity or any other entity to accidentally assign the same ident
-rfc7521#5.1#a46f3c4b	MUST	In the absence of an application profile specifying otherwise, compliant applications MUST compare the Audience values using the Simple String Comparison method
-rfc7521#5.1#d3dfd9be	MUST	In the absence of an application profile specifying otherwise, compliant applications MUST compare Issuer values using the Simple String Comparison method defin
-rfc7521#5.1#efcdba9d	MUST	While the serialization may differ by assertion format, it is REQUIRED that the time be expressed in UTC with no time zone component.
-rfc7521#5.2#00fb6c53	MUST	o The assertion MUST contain an Audience that identifies the authorization server as the intended audience.
-rfc7521#5.2#1545322c	MUST	o The authorization server MUST reject assertions with an invalid signature or MAC.
-rfc7521#5.2#24f56db9	MUST	When the client is acting on behalf of itself, the Subject MUST be the value of the client's "client_id".
-rfc7521#5.2#36f9c745	MUST	o The assertion MUST contain a Subject.
-rfc7521#5.2#653307e6	MUST	The authorization server MUST reject any assertion that does not contain its own identity as the intended audience.
-rfc7521#5.2#8662d935	MUST	The authorization server MUST reject assertions that have expired (subject to allowable clock skew between systems).
-rfc7521#5.2#8f37fcca	MUST	o The assertion MUST contain an Issuer.
-rfc7521#5.2#c5998612	MUST	If an assertion is self-issued, the Issuer MUST be the value of the client's "client_id".
-rfc7521#5.2#f4c5190b	MUST	o The assertion MUST contain an Expires At entity that limits the time window during which the assertion can be used.
 rfc7591#2.3#3bc26542	MUST	When presented to the authorization server as part of a client registration request, the software statement MUST be digitally signed or MACed using JSON Web Sig
 rfc7591#2.3#c99e07e7	SHOULD	It is RECOMMENDED that software statements be digitally signed using the "RS256" signature algorithm, although particular applications MAY specify the use of di
 rfc7591#2.3#eb2faebc	SHOULD	It is RECOMMENDED that software statements contain the "software_id" claim to allow authorization servers to correlate different instances of software using the
@@ -1153,11 +1105,6 @@ rfc7617#4#2df23f2c	SHOULD NOT	Because Basic authentication involves the cleartex
 rfc7636#5#b306870f	SHOULD	As the OAuth 2.0 [RFC6749] server responses are unchanged by this specification, client implementations of this specification do not need to know if the server 
 rfc7636#6.2.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
 rfc7636#7.1#76cfa579	SHOULD	The client SHOULD create a "code_verifier" with a minimum of 256 bits of entropy.
-rfc7636#7.2#0751a4b9	SHOULD NOT	Because of this, "plain" SHOULD NOT be used and exists only for compatibility with deployed implementations where the request path is already protected.
-rfc7636#7.2#6e9b628a	SHOULD	The "S256" code challenge method or other cryptographically secure code challenge method extension SHOULD be used.
-rfc7636#7.2#b1c366a0	MUST NOT	Clients MUST NOT downgrade to "plain" after trying the "S256" method.
-rfc7636#7.2#b2044de6	MUST	If the code challenge method is "plain" and the code challenge is to be returned inside authorization "code" to achieve a stateless server, it MUST be encrypted
-rfc7636#7.2#ba7358c6	SHOULD NOT	The "plain" method SHOULD NOT be used in new implementations, unless they cannot support "S256" for some technical reason.
 rfc7636#7.4#f792a5b7	SHOULD	All the OAuth security analysis presented in [RFC6819] applies, so readers SHOULD carefully follow it.
 rfc7638#3.3#1af9566d	MUST	MUST be represented as "1024".
 rfc7638#3.3#601202c2	MUST	Characters in member names and member values MUST be represented without being escaped.
@@ -1387,26 +1334,13 @@ rfc8693#6#eb946a19	SHOULD	Deployments SHOULD determine the minimally necessary a
 rfc8705#4#895a63d1	SHOULD	When the authorization server issues a refresh token to such a client, it SHOULD also bind the refresh token to the respective certificate and check the binding
 rfc8705#7.4#f9ce43a1	SHOULD	To cope with that threat, the authorization server SHOULD only accept, as trust anchors, a limited number of CAs whose certificate issuance policy meets its sec
 rfc8705#7.5#48dcffa2	SHOULD	For these reasons, implementors SHOULD use an established and well- tested X.509 library (such as one used by an established TLS library) for validation of X.50
-rfc8725#2.8#9fd141eb	MUST	If the JWT could be used in an application context in which it could be confused with other kinds of JWTs, then mitigations MUST be employed to prevent these su
 rfc8725#3.10#d25b2fe1	SHOULD	Applications SHOULD protect against such attacks, e.g., by matching the URL to a whitelist of allowed locations and ensuring no cookies are sent in the GET requ
-rfc8725#3.12#2ad1a068	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
-rfc8725#3.12#4ce62ca5	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
-rfc8725#3.12#77eddf5c	MUST	If more than one kind of JWT can be issued by the same issuer, the validation rules for those JWTs MUST be written such that they are mutually exclusive, reject
-rfc8725#3.12#b42a740e	SHOULD	As discussed in Section 3.11, for new JWT applications, the use of explicit typing is RECOMMENDED.
-rfc8725#3.12#c28b558c	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
-rfc8725#3.12#cc168de7	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
-rfc8725#3.12#de6e8f6b	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
-rfc8725#3.12#fd82b888	MUST	Each application of JWTs defines a profile specifying the required and optional JWT claims and the validation rules associated with them. If more than one kind 
 rfc8725#3.3#30c6a609	MUST	All cryptographic operations used in the JWT MUST be validated and the entire JWT MUST be rejected if any of them fail to validate.
 rfc8725#3.3#322307e0	MUST	This is true not only of JWTs with a single set of Header Parameters but also for Nested JWTs in which both outer and inner operations MUST be validated using t
 rfc8725#3.5#079219ed	MUST	The Key Entropy and Random Values advice in Section 10.1 of [RFC7515] and the Password Considerations in Section 8.8 of [RFC7518] MUST be followed.
 rfc8725#3.5#428ab5b7	MUST NOT	In particular, human-memorizable passwords MUST NOT be directly used as the key to a keyed-MAC algorithm such as "HS256".
 rfc8725#3.6#22efc32e	SHOULD NOT	Compression of data SHOULD NOT be done before encryption, because such compressed data often reveals information about the plaintext.
 rfc8725#3.7#8d782299	MUST	Implementations and applications MUST do this and not use or admit the use of other Unicode encodings for these purposes.
-rfc8725#3.8#37e0a767	MUST	If they do not, the application MUST reject the JWT.
-rfc8725#3.8#7b4d61c0	MUST	Similarly, when the JWT contains a "sub" (subject) claim, the application MUST validate that the subject value corresponds to a valid subject and/or issuer-subj
-rfc8725#3.8#bb83f5ab	MUST	If the issuer, subject, or the pair are invalid, the application MUST reject the JWT.
-rfc8725#3.8#c398ec0f	MUST	When a JWT contains an "iss" (issuer) claim, the application MUST validate that the cryptographic keys used for the cryptographic operations in the JWT belong t
 rfc8941#1.2#6f66f78a	MUST	When parsing from HTTP fields, implementations MUST have behavior that is indistinguishable from following the algorithms.
 rfc8941#2#678d72a1	MUST	If | its value is not a valid URI-reference, the entire header field | MUST be ignored.
 rfc8941#2#6a1542eb	MUST	If its value is a relative reference | (Section 4.2 of [RFC3986]), it MUST be resolved (Section 5 of | [RFC3986]) before being used. | | For example: | | Foo-Ex
@@ -1421,10 +1355,6 @@ rfc9068#2.2.3.1#1f6a5735	SHOULD	Authorization servers SHOULD encode the correspo
 rfc9068#5#09f3f45a	MUST	To prevent cross-JWT confusion, authorization servers MUST use a distinct identifier as an "aud" claim value to uniquely identify access tokens issued by the sa
 rfc9068#6#83465a25	MUST NOT	The client MUST NOT inspect the content of the access token: the authorization server and the resource server might decide to change the token format at any tim
 rfc9101#10.3#d996357b	SHOULD	It is RECOMMENDED by this specification to use this practice for the following endpoints defined in [RFC6749], [RFC6750], and [RFC8414]:
-rfc9101#10.5#5a3ea057	MUST	When the value of it as server metadata is "true", then the server MUST reject the authorization request from any client that does not conform to this specifica
-rfc9101#10.5#7f4ccab7	MUST	It MUST also reject the request if the Request Object uses an "alg" value of "none".
-rfc9101#10.5#ccb2491b	MUST	When the value of it as client metadata is "true", then the server MUST reject the authorization request from the client that does not conform to this specifica
-rfc9101#10.5#f165979f	MUST	It MUST also reject the request if the Request Object uses an "alg" value of "none" when this server metadata value is "true".
 rfc9101#10.7#28bc2f37	MUST	That is the reason that the two client ID values MUST match, the reason that only the parameter values from the Request Object are to be used, and the reason th
 rfc9101#11.1#41a43dfa	MUST	Upon connecting, the authorization server MUST verify that the server identity represented in the TLS certificate is legitimate for the Request Object URI.
 rfc9101#11.1#78091e7b	MUST	The Consent screen MUST indicate the client and SHOULD indicate that the request has been vetted by the trusted third-party service for the adherence to the col
@@ -1910,10 +1840,6 @@ rfc9396#12#cd7d7fae	MUST	The AS MUST properly sanitize and handle the data passe
 rfc9396#12#d8be210f	MUST	If the integrity of the authorization_details is a concern, clients MUST protect authorization_details against tampering and swapping.
 rfc9396#2.1#4b61de0c	SHOULD	It is RECOMMENDED that API designers choose type values that are easily copied without ambiguity.
 rfc9396#2.1#f688de60	SHOULD	If an application or API is expected to be deployed across different servers, such as the case in an open standard, the API designer is RECOMMENDED to use a col
-rfc9396#3.1#48487b2c	SHOULD	It is RECOMMENDED that a given API use only one form of requirement specification.
-rfc9396#3.1#6e6e6410	MUST	When gathering user consent, the AS MUST present the merged set of requirements represented by the authorization request.
-rfc9396#3.1#dbbc6767	MUST	The AS MUST process both sets of requirements in combination with each other for the given authorization request.
-rfc9396#8#5b1fe622	MUST	The Token Error Response MUST conform to the rules given in Section 5.
 rfc9396#9.1#ff431747	SHOULD	If the access token is a JWT [RFC7519], the AS is RECOMMENDED to add the authorization details object, filtered to the specific audience, as a top-level claim.
 rfc9421#1.4#1b75ed93	MUST	HTTP message signatures are designed to be a general-purpose tool applicable in a wide variety of circumstances and applications. In order to properly and safel
 rfc9421#1.4#20cfc866	MUST	HTTP message signatures are designed to be a general-purpose tool applicable in a wide variety of circumstances and applications. In order to properly and safel
@@ -1939,10 +1865,6 @@ rfc9421#6.4.1#c1ab9b58	MUST	The name MUST be unique within the context of the re
 rfc9421#6.5.1#b52445d6	MUST	The name MUST be an ASCII string that conforms to the key ABNF rule defined in Section 3.1.2 of [STRUCTURED-FIELDS] and SHOULD NOT exceed 20 characters in lengt
 rfc9421#6.5.1#c1ab9b58	MUST	The name MUST be unique within the context of the registry.
 rfc9449#11.2#9b6c65b3	SHOULD NOT	Deployments that do not utilize the nonce mechanism SHOULD NOT issue long-lived DPoP constrained access tokens, preferring instead to use short-lived access tok
-rfc9449#11.3#39a4c7a6	MUST NOT	A server MUST NOT accept any DPoP proofs without the nonce claim when a DPoP nonce has been provided to the client.
-rfc9449#11.5#03c4af6f	MUST	Servers accepting signed DPoP proof JWTs MUST verify that the typ field is dpop+jwt in the headers of the JWTs to ensure that adversaries cannot use JWTs create
-rfc9449#11.6#0bae7a89	MUST	Implementers MUST ensure that only asymmetric digital signature algorithms (such as ES256) that are deemed secure can be used for signing DPoP proofs.
-rfc9449#11.6#618a3c8e	MUST NOT	In particular, the algorithm none MUST NOT be allowed.
 rfc9449#7.3#a896545e	SHOULD	It is RECOMMENDED that clients generate a unique DPoP proof, even when retrying idempotent requests in response to HTTP errors generally understood as transient
 rfc9449#8.2#f73bbc0c	MUST	The client MUST use the new nonce value supplied for the next token request and for all subsequent token requests until the authorization server supplies a new 
 rfc9470#9#3b831e14	MUST NOT	This document MUST NOT be used to position OAuth as an authentication protocol.
@@ -2016,8 +1938,6 @@ rfc9701#3#854af77a	MUST	In order to process the introspection requests in a secu
 rfc9701#3#bb67a8bb	MUST	The AS MUST restrict the use of client credentials by an RS to the calls it requires, e.g., the AS MAY restrict such a client to call the token introspection en
 rfc9701#8.1#218ae9b7	MUST	Resource servers MUST additionally apply the countermeasures against access token replay, as described in [RFC9700].
 rfc9701#8.1#b0e9bc42	MUST	Resource servers MUST therefore check the typ JWT header value of received JWT-encoded access tokens and ensure all minimally required claims for a valid access
-rfc9701#8.2#7b9a1cf4	MUST	The authorization server MUST use Transport Layer Security (TLS) 1.2 (or higher), per BCP 195 [RFC9325], in order to prevent token data leakage.
-rfc9701#8.2#ede16cae	MUST	To prevent introspection of tokens by parties that are not the intended consumer, the authorization server MUST require all requests to the token introspection 
 rfc9701#9#196f0b65	MUST	In any case, the AS MUST ensure that the scope of the legal basis is enforced throughout the whole process.
 rfc9701#9#8f5f07b1	MUST	The AS MUST conform to legal and jurisdictional constraints for the data transfer before any data is released to a particular RS.
 rfc9701#9#9a436ee3	MUST	If this implication is not acceptable, implementers MUST use other means to relay access token data, for example, by directly transferring the data needed by th
