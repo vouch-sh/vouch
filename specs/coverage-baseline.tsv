@@ -970,8 +970,6 @@ xmldsig-core1#6.2.2#d395d2fa	MUST	The content of the DigestValue element shall b
 xmldsig-core1#6.2.3#f0262c67	MUST	The content of the DigestValue element shall be the base64 encoding of this bit string viewed as a 32-octet octet stream.
 xmldsig-core1#6.2.4#90282658	MUST	The content of the DigestValue element shall be the base64 encoding of this bit string viewed as a 48-octet octet stream.
 xmldsig-core1#6.2.5#c8d914ec	MUST	The content of the DigestValue element shall be the base64 encoding of this bit string viewed as a 64-octet octet stream.
-xmldsig-core1#6.4.3#3c01ab1a	MUST	Integer to octet-stream conversion must be done according to the I2OSP operation defined in the RFC 3447 [PKCS1] specification with the l parameter equal to the
-xmldsig-core1#6.4.3#98d48442	SHOULD	It is further recommended that implementations also implement algorithms that lead to the same results as ECDSA over the P-384 and P-521 prime curves; these cur
 xmldsig-core1#6.5.1#f16a0deb	MUST	Identifier for required Canonical XML 1.0 (omits comments): http://www.w3.org/TR/2001/REC-xml-c14n-20010315 Identifier for Canonical XML 1.0 with Comments: http
 xmldsig-core1#6.5.2#5a3ee4f6	MUST	Identifier for required Canonical XML 1.1 (omits comments): http://www.w3.org/2006/12/xml-c14n11 Identifier for Canonical XML 1.1 with Comments: http://www.w3.o
 xmldsig-core1#7#3220095f	MUST	Third, there is the possibility of coded character set conversion, such as between UTF-8 and UTF-16, both of which all [XML10] compliant processors are required
