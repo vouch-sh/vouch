@@ -324,3 +324,25 @@ impl<'de> Deserialize<'de> for PrivateKeyMaterial {
         Ok(Self::Present)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Jwk;
+
+    // RFC 8037 §3.2, of the X25519 and X448 subtypes: "These subtypes MUST NOT be used for
+    // signing." The only use Vouch has for an OKP key is verifying a signature, so a key of
+    // either subtype is unrepresentable rather than checked for later.
+    #[test]
+    fn okp_key_agreement_subtypes_do_not_parse_as_verification_keys() {
+        let x = "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo";
+        for crv in ["X25519", "X448"] {
+            let jwk = serde_json::json!({ "kty": "OKP", "crv": crv, "x": x });
+            assert!(
+                serde_json::from_value::<Jwk>(jwk).is_err(),
+                "{crv} must not be accepted as a signature verification key"
+            );
+        }
+        let ed25519 = serde_json::json!({ "kty": "OKP", "crv": "Ed25519", "x": x });
+        assert!(serde_json::from_value::<Jwk>(ed25519).is_ok());
+    }
+}

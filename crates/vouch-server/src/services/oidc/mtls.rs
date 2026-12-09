@@ -1713,6 +1713,24 @@ mod tests {
     // always rejects because the two renderings differ by that one space.
     // The fix strips whitespace immediately following a comma before parsing.
 
+    // RFC 4514 §3: "Implementations MUST recognize AttributeType name strings (descriptors)
+    // listed in the following table, but MAY recognize other name strings." The table lists
+    // CN, L, ST, O, OU, C, STREET, DC and UID.
+    #[test]
+    fn test_canonicalize_dn_recognizes_every_required_attribute_type() {
+        for descriptor in ["CN", "L", "ST", "O", "OU", "C", "STREET", "DC", "UID"] {
+            // countryName is a two-letter PrintableString; the others take any text.
+            let value = if descriptor == "C" { "US" } else { "value" };
+            let dn = format!("{descriptor}={value}");
+            assert_eq!(
+                canonicalize_dn(&dn).as_deref(),
+                Some(dn.as_str()),
+                "{descriptor} must be recognized and kept"
+            );
+        }
+        assert!(canonicalize_dn("NOTANATTRIBUTE=value").is_none());
+    }
+
     /// A DN with whitespace after a comma must canonicalize to the same string
     /// as the bare-comma form. Multiple spaces and tabs after a comma are all
     /// stripped so the common operator-facing renderings reduce to one form.

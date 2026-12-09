@@ -735,6 +735,27 @@ mod tests {
         assert!(json["rp_id"].is_string(), "response must have rp_id");
         assert!(json["state"].is_string(), "response must have state");
         assert!(!json["user_id"].is_null(), "response must have user_id");
+
+        // WebAuthn Section 5.4.3: "The user handle MUST NOT contain personally identifying
+        // information about the user, such as a username or e-mail address" and "The user
+        // handle MUST NOT be empty, though it MAY be null."
+        let user_handle = json["user_id"].as_str().expect("user_id is a string");
+        assert_eq!(user_handle, user.id.to_string(), "the opaque account id");
+        assert!(
+            uuid::Uuid::parse_str(user_handle).is_ok(),
+            "the handle is a UUID: {user_handle}"
+        );
+        assert!(!user_handle.contains("start") && !user_handle.contains('@'));
+        // The e-mail travels separately, as the user name.
+        assert_eq!(json["user_name"], "start@example.com");
+
+        // The credential already registered is named for exclusion, so the same authenticator
+        // is not enrolled twice.
+        assert_eq!(
+            json["exclude_credential_ids"].as_array().map(Vec::len),
+            Some(1),
+            "{json}"
+        );
     }
 
     // ========================================================================

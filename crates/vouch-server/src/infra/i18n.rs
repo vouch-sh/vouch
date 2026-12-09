@@ -712,6 +712,38 @@ mod tests {
         assert_eq!(tags, vec!["en", "fr"]);
     }
 
+    // RFC 9110 Section 9.3.2: "The HEAD method is identical to GET except that the server MUST
+    // NOT send content in the response." and "The server SHOULD send the same header fields in
+    // response to a HEAD request as it would have sent if the request method had been GET."
+    // RFC 9110 Section 10.2.4: "An origin server SHOULD NOT generate a Server header field
+    // containing needlessly fine-grained detail and SHOULD limit the addition of subproducts
+    // by third parties."
+    #[tokio::test]
+    async fn head_returns_the_get_headers_without_content() {
+        use crate::test_utils::{http_request_full, test_app};
+
+        let (app, _state) = test_app().await;
+        let get = http_request_full(&app, "GET", "/i18n.js", None, &[]).await;
+        let head = http_request_full(&app, "HEAD", "/i18n.js", None, &[]).await;
+
+        assert_eq!(get.status, StatusCode::OK);
+        assert_eq!(head.status, StatusCode::OK);
+        assert!(!get.body.is_empty());
+        assert!(head.body.is_empty(), "HEAD carried content: {}", head.body);
+        for name in [
+            header::CONTENT_TYPE,
+            header::ETAG,
+            header::CACHE_CONTROL,
+            header::VARY,
+        ] {
+            assert!(get.headers.get(&name).is_some(), "GET lacks {name}");
+            assert_eq!(head.headers.get(&name), get.headers.get(&name), "{name}");
+        }
+        // The application names no server software or version in either response.
+        assert!(get.headers.get(header::SERVER).is_none());
+        assert!(head.headers.get(header::SERVER).is_none());
+    }
+
     #[test]
     fn empty_accept_language_resolves_to_en_us() {
         assert_eq!(negotiate(Some("")).lang(), "en-US");

@@ -107,6 +107,15 @@ async fn test_user_meta_last_modified_differs_after_patch() {
         patched_created, created_ts,
         "meta.created must be immutable across a PATCH"
     );
+    // RFC 7643 Section 2.3.5: "The attribute value MUST be encoded as a valid xsd:dateTime as
+    // specified in Section 3.3.7 of [XML-Schema] and MUST include both a date and a time."
+    for value in [patched_created, patched_last_modified] {
+        assert!(
+            value.parse::<jiff::Timestamp>().is_ok(),
+            "{value} is not a date-time"
+        );
+        assert!(value.contains('T'), "{value} carries no time part");
+    }
     assert_ne!(
         patched_last_modified, patched_created,
         "BUG: lastModified still equals created after PATCH — must reflect the modification time (RFC 7643 §3.1)"

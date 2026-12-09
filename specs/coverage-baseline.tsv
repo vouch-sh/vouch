@@ -153,8 +153,6 @@ rfc3339#5.6#4c0d9868	SHOULD	Applications that generate this format SHOULD use up
 rfc4514#1#b5e187ce	SHOULD	Section 2 details the RECOMMENDED algorithm for converting a DN from its ASN.1 structured representation to a string.
 rfc4514#1#f7d75506	MUST	While other documents may define other algorithms for converting a DN from its ASN.1 structured representation to a string, all algorithms MUST produce strings 
 rfc4514#2.3#eb364a2b	SHOULD	However, implementations SHOULD provide a mechanism to allow their knowledge of registered short names to be updated.
-rfc4514#3#10bc3561	MUST	Implementations MUST recognize AttributeType name strings (descriptors) listed in the following table, but MAY recognize other name strings.
-rfc4514#3#b8ea25a2	SHOULD	However, as there is no requirement that alternative DN string representations be recognized (and, if so, how), implementations SHOULD only generate DN strings 
 rfc4514#5.2#82e9888b	SHOULD	Instead, they SHOULD use the hexadecimal form prefixed by the number sign ('#' U+0023) as described in the first paragraph of Section 2.4.
 rfc4514#5.2#fe81fcbd	SHOULD NOT	Applications that require the reconstruction of the DER form of the value SHOULD NOT use the string representation of attribute syntaxes when converting a disti
 rfc5280#1#0bb4236c	MUST	Implementations are REQUIRED to derive the same results but are not required to use the specified procedures.
@@ -378,8 +376,6 @@ rfc7617#2.1#ac61c9b6	MUST	For the password, recipients MUST support all characte
 rfc7617#2.1#f5b6336e	MUST	For the user-id, recipients MUST support all characters defined in the "UsernameCasePreserved" profile defined in Section 3.3 of [RFC7613], with the exception o
 rfc7617#2.2#6aa53f19	SHOULD	A client SHOULD assume that resources identified by URIs with a prefix-match of the authentication scope are also within the protection space specified by the r
 rfc7617#4#2df23f2c	SHOULD NOT	Because Basic authentication involves the cleartext transmission of passwords, it SHOULD NOT be used (without enhancements such as HTTPS [RFC2818]) to protect s
-rfc7636#5#b306870f	SHOULD	As the OAuth 2.0 [RFC6749] server responses are unchanged by this specification, client implementations of this specification do not need to know if the server 
-rfc7636#7.1#76cfa579	SHOULD	The client SHOULD create a "code_verifier" with a minimum of 256 bits of entropy.
 rfc7636#7.4#f792a5b7	SHOULD	All the OAuth security analysis presented in [RFC6819] applies, so readers SHOULD carefully follow it.
 rfc7638#3.3#1af9566d	MUST	MUST be represented as "1024".
 rfc7638#3.3#601202c2	MUST	Characters in member names and member values MUST be represented without being escaped.
@@ -387,10 +383,7 @@ rfc7638#3.3#cc0ee765	MUST	If the JWK key type uses members whose values are them
 rfc7638#3.3#f4109903	MUST	If the JWK key type uses members whose values are JSON numbers, and if those numbers are integers, then they MUST be represented as a JSON number as defined in 
 rfc7643#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 rfc7643#1.2#f5405f12	MUST NOT	A simple attribute MUST NOT contain sub-attributes.
-rfc7643#2.3#601b7094	SHOULD NOT	SCIM extensions SHOULD NOT introduce new data types.
 rfc7643#2.3.4#ca7ec281	MUST NOT	The JSON format is defined in Section 6 of [RFC7159], with the additional constraint that the value MUST NOT contain fractional or exponent parts.
-rfc7643#2.3.5#8fd469d8	MUST	The attribute value MUST be encoded as a valid xsd:dateTime as specified in Section 3.3.7 of [XML-Schema] and MUST include both a date and a time.
-rfc7643#2.3.5#9edd41de	MUST	Values represented in JSON format MUST conform to the XML constraints above and are represented as a JSON string per Section 7 of [RFC7159].
 rfc7643#2.3.7#7f5bb1f7	MUST	An HTTP client performing a GET operation on a reference URI MUST receive the target resource or an appropriate HTTP response code.
 rfc7643#2.3.7#8bb9aaae	MUST	However, the base URI for relative URI resolution MUST include all URI components and path segments up to, but not including, the Endpoint URI (the SCIM service
 rfc7643#2.3.7#8d500e39	MUST	The value MUST be the absolute or relative URI of the target resource.
@@ -436,7 +429,6 @@ rfc8032#5.1#48ccd11e	SHOULD NOT	The context input SHOULD NOT be empty.
 rfc8032#5.1#77d8a5a4	MUST	The context (if present at all) MUST be empty.
 rfc8032#8.7#b1d4110e	MUST	In particular, unless the underlying protocol does not require it, the receiver MUST buffer the entire message (or enough information to reconstruct it, e.g., c
 rfc8037#3.1#a409ef41	MUST NOT	These subtypes MUST NOT be used for Elliptic Curve Diffie-Hellman Ephemeral Static (ECDH-ES).
-rfc8037#3.2#03bfecd0	MUST NOT	These subtypes MUST NOT be used for signing.
 rfc8037#4#44565ba9	MUST	If key generation or batch signature verification is performed, a well-seeded cryptographic random number generator is REQUIRED.
 rfc8037#4#a42ff868	SHOULD	Therefore, using 256-bit symmetric encryption (especially key wrapping and encryption) with X448 is RECOMMENDED.
 rfc8252#5#63691217	MUST	To conform to this best practice, native apps MUST use an external user-agent to perform OAuth authorization requests.
@@ -463,7 +455,6 @@ rfc8693#6#95614386	MUST	Tokens employed in the context of the functionality desc
 rfc8693#6#e59b1faa	MUST	In cases where it is desirable to prevent disclosure of certain information to the client, the token MUST be encrypted to its intended recipient.
 rfc8693#6#eb946a19	SHOULD	Deployments SHOULD determine the minimally necessary amount of data and only include such information in issued tokens.
 rfc8705#7.5#48dcffa2	SHOULD	For these reasons, implementors SHOULD use an established and well- tested X.509 library (such as one used by an established TLS library) for validation of X.50
-rfc8725#3.7#8d782299	MUST	Implementations and applications MUST do this and not use or admit the use of other Unicode encodings for these purposes.
 rfc8941#1.2#6f66f78a	MUST	When parsing from HTTP fields, implementations MUST have behavior that is indistinguishable from following the algorithms.
 rfc8941#3.3.5#f9ed9acf	MUST	Parsers MUST support Byte Sequences with at least 16384 octets after decoding.
 rfc9068#2.2.3.1#024093d5	SHOULD	An authorization server wanting to include such attributes in a JWT access token SHOULD use the "groups", "roles", and "entitlements" attributes of the "User" r
@@ -504,7 +495,6 @@ rfc9110#10.1.5#5e9013ec	SHOULD NOT	A sender SHOULD NOT generate information in p
 rfc9110#10.1.5#725ff0a7	SHOULD	A user agent SHOULD NOT generate a User-Agent header field containing needlessly fine-grained detail and SHOULD limit the addition of subproducts by third parti
 rfc9110#10.1.5#9c1dfeda	SHOULD	A user agent SHOULD send a User-Agent header field in each request unless specifically configured not to do so.
 rfc9110#10.2.2#6d759d81	MUST	If the Location value provided in a 3xx (Redirection) response does not have a fragment component, a user agent MUST process the redirection as if the value inh
-rfc9110#10.2.4#ff60bb74	SHOULD	An origin server SHOULD NOT generate a Server header field containing needlessly fine-grained detail and SHOULD limit the addition of subproducts by third parti
 rfc9110#12.5.1#605fbaf6	SHOULD	Recipients SHOULD process any parameter named "q" as weight, regardless of parameter ordering.
 rfc9110#12.5.1#b1f8d03c	SHOULD	Senders using weights SHOULD send "q" last (after all media-range parameters).
 rfc9110#13.1.1#363adf64	MUST	An origin server MUST use the strong comparison function when comparing entity tags for If-Match (Section 8.8.3.2), since the client intends this precondition t
@@ -630,10 +620,6 @@ rfc9110#9.2.2#692d182f	SHOULD NOT	A client SHOULD NOT automatically retry a fail
 rfc9110#9.2.2#975a3396	SHOULD NOT	A client SHOULD NOT automatically retry a request with a non- idempotent method unless it has some means to know that the request semantics are actually idempot
 rfc9110#9.3.1#7e54f5d0	SHOULD NOT	A client SHOULD NOT generate content in a GET request unless it is made directly to an origin server that has previously indicated, in or out of band, that such
 rfc9110#9.3.1#c0a32e29	SHOULD NOT	An origin server SHOULD NOT rely on private agreements to receive content, since participants in HTTP communication are often unaware of intermediaries along th
-rfc9110#9.3.2#66e8d06b	SHOULD NOT	A client SHOULD NOT generate content in a HEAD request unless it is made directly to an origin server that has previously indicated, in or out of band, that suc
-rfc9110#9.3.2#8fe94f69	SHOULD	The server SHOULD send the same header fields in response to a HEAD request as it would have sent if the request method had been GET.
-rfc9110#9.3.2#c0a32e29	SHOULD NOT	An origin server SHOULD NOT rely on private agreements to receive content, since participants in HTTP communication are often unaware of intermediaries along th
-rfc9110#9.3.2#d0338f2c	MUST NOT	The HEAD method is identical to GET except that the server MUST NOT send content in the response.
 rfc9110#9.3.3#bac890fa	SHOULD	If one or more resources has been created on the origin server as a result of successfully processing a POST request, the origin server SHOULD send a 201 (Creat
 rfc9110#9.3.7#5170c15d	MUST	A client that generates an OPTIONS request containing content MUST send a valid Content-Type header field describing the representation media type.
 rfc9110#9.3.7#97eb9d09	SHOULD	A server generating a successful response to OPTIONS SHOULD send any header that might indicate optional features implemented by the server and applicable to th
@@ -739,7 +725,6 @@ rfc9449#11.2#9b6c65b3	SHOULD NOT	Deployments that do not utilize the nonce mecha
 rfc9449#7.3#a896545e	SHOULD	It is RECOMMENDED that clients generate a unique DPoP proof, even when retrying idempotent requests in response to HTTP errors generally understood as transient
 rfc9449#8.2#f73bbc0c	MUST	The client MUST use the new nonce value supplied for the next token request and for all subsequent token requests until the authorization server supplies a new 
 rfc9470#9#3b831e14	MUST NOT	This document MUST NOT be used to position OAuth as an authentication protocol.
-rfc9562#4.1#11c4bd4b	MUST	Specifically for UUIDs in this document, bits 64 and 65 of the UUID (bits 0 and 1 of octet 8) MUST be set to 1 and 0 as specified in row 2 of Table 1.
 rfc9562#5.5#9d569636	MUST	These name-based UUIDs MUST NOT utilize UUIDv5 and MUST be within the UUIDv8 space defined by Section 5.8.
 rfc9562#5.6#21b4b37b	SHOULD	The clock sequence and node bits SHOULD be reset to a pseudorandom value for each new UUIDv6 generated; however, implementations MAY choose to retain the old cl
 rfc9562#5.6#8079ae45	SHOULD	Systems that do not involve legacy UUIDv1 SHOULD use UUIDv7 (Section 5.7) instead.
@@ -794,9 +779,6 @@ rfc9728#6#9eff3ad3	MUST	Comparisons between the two strings MUST be performed as
 saml-bindings-2.0-os#3.1.2.1#cd2352ea	MUST	Unless otherwise specified, in any SAML binding's use of SSL 3.0 [SSL3] or TLS 1.0 [RFC2246], servers MUST authenticate to clients using a X.509 v3 certificate.
 saml-bindings-2.0-os#3.1.2.1#fd3ddb43	MUST	The client MUST establish server identity based on contents of the certificate (typically through examination of the certificate’s subject DN field, subjectAltN
 saml-bindings-2.0-os#3.1.2.5#ecc44741	SHOULD	Before deployment, each combination of authentication, message integrity, and confidentiality mechanisms SHOULD be analyzed for vulnerability in the context of 
-saml-bindings-2.0-os#3.4.3#73053f47	MUST NOT	The value MUST NOT exceed 80 bytes in length and SHOULD be integrity protected by the entity creating the message independent of any other protections that may 
-saml-bindings-2.0-os#3.4.3#7de57ee4	SHOULD	Signing is not realistic given the space limitation, but because the value is exposed to third-party tampering, the entity SHOULD ensure that the value has not 
-saml-bindings-2.0-os#3.4.3#edc87044	MUST	If a SAML request message is accompanied by RelayState data, then the SAML responder MUST return its SAML protocol response using a binding that also supports a
 saml-bindings-2.0-os#3.4.5#ef093d57	SHOULD	Eventually the responder SHOULD return a SAML response to the user agent to be returned to the SAML requester.
 saml-bindings-2.0-os#3.4.5#f314ba06	MUST	Page 18 of 46 response's Location header, and the HTTP status MUST be either 303 or 302.
 saml-bindings-2.0-os#3.4.5.1#1578eefb	SHOULD	HTTP proxies and the user agent intermediary should not cache SAML protocol messages. To ensure this, the following rules SHOULD be followed. When returning SAM
@@ -811,9 +793,6 @@ saml-bindings-2.0-os#3.4.5.2#cc281fa3	SHOULD NOT	This binding SHOULD NOT be used
 saml-bindings-2.0-os#3.4.6#1a8b2fa5	MUST NOT	HTTP interactions during the message exchange MUST NOT use HTTP error status codes to indicate failures in SAML processing, since the user agent is not a full p
 saml-bindings-2.0-os#3.4.6#911aa2a3	SHOULD	A SAML responder that refuses to perform a message exchange with the SAML requester SHOULD return a SAML response message with a second-level <samlp:StatusCode>
 saml-bindings-2.0-os#3.4.7#4a400856	SHOULD	Support for the HTTP Redirect binding SHOULD be reflected by indicating URL endpoints at which requests and responses for a particular protocol or profile shoul
-saml-bindings-2.0-os#3.5.3#73053f47	MUST NOT	The value MUST NOT exceed 80 bytes in length and SHOULD be integrity protected by the entity creating the message independent of any other protections that may 
-saml-bindings-2.0-os#3.5.3#7de57ee4	SHOULD	Signing is not realistic given the space limitation, but because the value is exposed to third-party tampering, the entity SHOULD ensure that the value has not 
-saml-bindings-2.0-os#3.5.3#edc87044	MUST	If a SAML request message is accompanied by RelayState data, then the SAML responder MUST return its SAML protocol response using a binding that also supports a
 saml-bindings-2.0-os#3.5.5.1#1578eefb	SHOULD	HTTP proxies and the user agent intermediary should not cache SAML protocol messages. To ensure this, the following rules SHOULD be followed. When returning SAM
 saml-bindings-2.0-os#3.5.5.1#6fb7eb4e	SHOULD	HTTP proxies and the user agent intermediary should not cache SAML protocol messages. To ensure this, the following rules SHOULD be followed. When returning SAM
 saml-bindings-2.0-os#3.5.5.1#a04d4b54	SHOULD	To ensure this, the following rules SHOULD be followed.
@@ -918,14 +897,6 @@ webauthn-2#5.4.1#6703c921	SHOULD	◦ Clients SHOULD perform enforcement, as pres
 webauthn-2#5.4.1#872b85fa	SHOULD	◦ Relying Parties SHOULD perform enforcement, as prescribed in Section 2.3 of [RFC8266] for the Nickname Profile of the PRECIS FreeformClass [RFC8264], when set
 webauthn-2#5.4.1#92d4074f	SHOULD	The Relying Party SHOULD perform enforcement, as prescribed in Section 3.4.3 of [RFC8265] for the UsernameCasePreserved Profile of the PRECIS IdentifierClass [R
 webauthn-2#5.4.1#b142a3d7	SHOULD	Relying Parties SHOULD consider providing this information.
-webauthn-2#5.4.3#0c84f663	SHOULD	The Relying Party SHOULD let the user choose this, and SHOULD NOT restrict the choice more than necessary.
-webauthn-2#5.4.3#1c96940f	SHOULD	• Relying Parties SHOULD perform enforcement, as prescribed in Section 2.3 of [RFC8266] for the Nickname Profile of the PRECIS FreeformClass [RFC8264], when set
-webauthn-2#5.4.3#4c6e6586	SHOULD	• Clients SHOULD perform enforcement, as prescribed in Section 2.3 of [RFC8266] for the Nickname Profile of the PRECIS FreeformClass [RFC8264], on displayName's
-webauthn-2#5.4.3#8912aa5e	MUST	To ensure secure operation, authentication and authorization decisions MUST be made on the basis of this id member, not the displayName nor name members.
-webauthn-2#5.4.3#a5baaaec	MUST NOT	The user handle MUST NOT contain personally identifying information about the user, such as a username or e-mail address; see § 14.6.1 User Handle Contents for 
-webauthn-2#5.4.3#ac713f4b	MUST NOT	The user handle MUST NOT be empty, though it MAY be null.
-webauthn-2#5.4.3#b142a3d7	SHOULD	Relying Parties SHOULD consider providing this information.
-webauthn-2#5.4.3#decf872f	MUST	Authenticators MUST accept and store a 64-byte minimum length for a displayName member’s value.
 webauthn-2#5.4.4#4eb93a3e	MUST	The value SHOULD be a member of AuthenticatorAttachment but client platforms MUST ignore unknown values, treating an unknown value as if the member does not exi
 webauthn-2#5.4.4#635b9b01	MUST	The value SHOULD be a member of ResidentKeyRequirement but client platforms MUST ignore unknown values, treating an unknown value as if the member does not exis
 webauthn-2#5.4.4#c557b04e	SHOULD	Relying Parties SHOULD set it to true if, and only if, residentKey is set to required. userVerification, of type DOMString, defaulting to "preferred" This membe
