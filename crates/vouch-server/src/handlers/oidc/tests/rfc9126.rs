@@ -384,6 +384,12 @@ async fn test_rfc9126_par_returns_expires_in() {
 #[tokio::test]
 async fn test_rfc9126_par_generates_unique_request_uris() {
     // Each PAR request MUST generate a unique request_uri.
+    //
+    // RFC 9126 §7.1: "The authorization server MUST account for the
+    // considerations given in JAR [RFC9101], Section 10.2, clause (d) on
+    // request URI entropy." That clause reads "The entropy of the Request
+    // Object URI MUST be sufficiently large" without naming a size; this pins
+    // at least 128 bits of random data in each reference.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "par-unique@example.com").await;
@@ -428,6 +434,21 @@ async fn test_rfc9126_par_generates_unique_request_uris() {
         json1["request_uri"], json2["request_uri"],
         "Each PAR request should produce a unique request_uri"
     );
+
+    for json in [&json1, &json2] {
+        let reference = json["request_uri"]
+            .as_str()
+            .and_then(|uri| uri.strip_prefix("urn:ietf:params:oauth:request_uri:"))
+            .expect("request_uri carries the RFC 9126 URN prefix");
+        let random = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(reference)
+            .expect("the reference is base64url");
+        assert!(
+            random.len() >= 16,
+            "request_uri reference must carry at least 128 bits, got {} bytes",
+            random.len()
+        );
+    }
 }
 
 // ========================================================================

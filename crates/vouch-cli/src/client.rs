@@ -1120,6 +1120,11 @@ mod tests {
         );
     }
 
+    // RFC 9421 §3.1: "Signers of a request SHOULD include some or all of the
+    // message control data in the covered components, such as the @method,
+    // @authority, @target-uri, or some combination thereof." and "Signers
+    // SHOULD include the created signature metadata parameter to indicate when
+    // the signature was created."
     #[test]
     fn test_sign_request_headers_covers_required_components() {
         let key = ClientKey::generate().unwrap();
@@ -1149,6 +1154,10 @@ mod tests {
         assert!(
             sig_input.contains("\"authorization\""),
             "should cover authorization"
+        );
+        assert!(
+            sig_input.contains(";created="),
+            "should carry created: {sig_input}"
         );
         assert!(
             sig_input.contains("alg=\"ecdsa-p256-sha256\""),
