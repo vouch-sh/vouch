@@ -851,6 +851,23 @@ mod tests {
             user_code.len() >= 8,
             "User code should be at least 8 characters for security"
         );
+
+        // RFC 8628 §5.1: "The user code SHOULD have enough entropy that, when
+        // combined with rate-limiting and other mitigations, a brute-force
+        // attack becomes infeasible." The same section sizes its example as "an
+        // 8-character base 20 user code (with roughly 34.5 bits of entropy)";
+        // hold the code to at least that.
+        let significant: Vec<char> = user_code.chars().filter(|c| *c != '-').collect();
+        assert!(
+            significant.len() >= 8,
+            "user code needs at least 8 significant characters, got {user_code}"
+        );
+        assert!(
+            significant
+                .iter()
+                .all(|c| "BCDFGHJKLMNPQRSTVWXZ".contains(*c)),
+            "user code must draw every character from the base-20 set: {user_code}"
+        );
     }
 
     #[tokio::test]

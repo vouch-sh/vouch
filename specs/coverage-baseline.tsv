@@ -761,10 +761,6 @@ rfc7519#8#5eb10a6a	SHOULD	It is RECOMMENDED that implementations also support us
 rfc7519#8#6563008d	SHOULD	It is RECOMMENDED that implementations also support RSASSA-PKCS1-v1_5 with the SHA-256 hash algorithm ("RS256") and ECDSA using the P-256 curve and the SHA-256 
 rfc7519#8#ccd1842e	MUST	If an implementation provides encryption capabilities, of the encryption algorithms specified in [JWA], only RSAES-PKCS1-v1_5 with 2048-bit keys ("RSA1_5"), AES
 rfc7521#3#554b8724	MUST	Assertions used in the protocol exchanges defined by this specification MUST always be integrity protected using a digital signature or Message Authentication C
-rfc7521#4.1#1cce511a	MUST	The authorization server MUST limit the scope of the issued access token to be equal to or less than the scope originally granted to the authorized accessor.
-rfc7521#4.1#f4d74685	SHOULD NOT	An assertion used in this context is generally a short-lived representation of the authorization grant, and authorization servers SHOULD NOT issue access tokens
-rfc7521#4.1#f53a4fe8	MUST	As such, the requested scope MUST be equal to or less than the scope originally granted to the authorized accessor.
-rfc7521#4.1.1#1e4ab447	MUST	The value of the "error" parameter MUST be the "invalid_grant" error code.
 rfc7591#4.1.1#fa462cba	SHOULD NOT	Names that match other registered names in a case- insensitive manner SHOULD NOT be accepted.
 rfc7591#4.2.1#fa462cba	SHOULD NOT	Names that match other registered names in a case- insensitive manner SHOULD NOT be accepted.
 rfc7617#2.1#ac61c9b6	MUST	For the password, recipients MUST support all characters defined in the "OpaqueString" profile defined in Section 4.2 of [RFC7613].
@@ -949,7 +945,6 @@ rfc8414#6.1#4ebfe640	MUST	Implementations MUST support TLS.
 rfc8414#6.1#54b4ffde	MUST	The authorization server MUST support TLS version 1.2 [RFC5246] and MAY support additional TLS mechanisms meeting its security requirements.
 rfc8414#6.1#a340e56d	MUST	When using TLS, the client MUST perform a TLS/SSL server certificate check, per RFC 6125 [RFC6125].
 rfc8414#6.1#cebb45a2	MUST	To protect against information disclosure and tampering, confidentiality protection MUST be applied using TLS with a ciphersuite that provides confidentiality a
-rfc8628#5.1#047c935e	SHOULD	The user code SHOULD have enough entropy that, when combined with rate-limiting and other mitigations, a brute-force attack becomes infeasible.
 rfc8628#5.4#978bf787	SHOULD	To mitigate such an attack, it is RECOMMENDED to inform the user that they are authorizing a device during the user- interaction step (see Section 3.3) and to c
 rfc8628#5.4#def2895d	SHOULD	The authorization server SHOULD display information about the device so that the user could notice if a software client was attempting to impersonate a hardware
 rfc8628#5.5#fc8dab50	SHOULD	Devices SHOULD take into account the operating environment when considering how to communicate the code to the user to reduce the chances it will be observed by
