@@ -22,13 +22,13 @@ fapi-2_0-security-profile	implements	authorization-server	Certified profile. The
 jarm	implements	authorization-server	JWT-secured authorization response mode.
 oauth-form-post-response-mode-1_0	implements	authorization-server	response_mode=form_post at the authorization endpoint.
 oauth-multiple-response-types-1_0	implements	authorization-server	Multiple response_type encodings at the authorization endpoint.
-oidc-backchannel-1_0	implements	openid-provider	Back-channel logout token issuance.
+oidc-backchannel-1_0	reference	-	Not implemented: the server issues no logout_token, registration has no backchannel_logout_uri, and discovery publishes no backchannel_logout_supported. Logout is RP-initiated only (handlers/oidc/logout.rs), which cites this document.
 oidc-core-1_0	implements	openid-provider,relying-party	Server is an OP; the SAML/OIDC upstream IdP client is an RP.
 oidc-discovery-1_0	implements	openid-provider	/.well-known/openid-configuration.
-oidc-frontchannel-1_0	implements	openid-provider	Front-channel logout.
+oidc-frontchannel-1_0	reference	-	Not implemented: the logout page renders no RP iframes, registration has no frontchannel_logout_uri, and discovery publishes no frontchannel_logout_supported. Logout is RP-initiated only (handlers/oidc/logout.rs).
 oidc-registration-1_0	implements	openid-provider	Dynamic client registration.
 oidc-rpinitiated-1_0	implements	openid-provider	RP-initiated logout endpoint.
-oidc-session-1_0	implements	openid-provider	Session management.
+oidc-session-1_0	reference	-	Not implemented: authorization responses carry no session_state, and discovery publishes no check_session_iframe. Logout is RP-initiated only (handlers/oidc/logout.rs).
 rfc1035	reference	-	Only the 253/63-character name limits are used, in hostname validation.
 rfc1866	reference	-	Cited once in vouch-httpsig as a contrast to RFC 3986 percent-encoding.
 rfc1918	reference	-	Private-address ranges used as SSRF-guard constants.

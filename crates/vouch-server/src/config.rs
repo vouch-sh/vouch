@@ -1639,6 +1639,8 @@ mod tests {
     // 256 bits for "HS256") or larger MUST be used with this algorithm."
     // State tokens are signed HS256 with this secret, so the 32-character
     // floor is that 256-bit minimum.
+    // RFC 8725 Section 3.5: "In particular, human-memorizable passwords MUST NOT be directly
+    // used as the key to a keyed-MAC algorithm such as "HS256"."
     #[test]
     fn test_validate_short_secret_without_kms_fails() {
         let mut config = test_config();
@@ -1652,6 +1654,8 @@ mod tests {
         );
     }
 
+    // RFC 8725 Section 3.5: "In particular, human-memorizable passwords MUST NOT be directly
+    // used as the key to a keyed-MAC algorithm such as "HS256"."
     #[test]
     fn test_validate_degenerate_secret_rejected() {
         let mut config = test_config();

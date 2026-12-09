@@ -1506,6 +1506,9 @@ mod tests {
     // RFC 9101 §6.3 Client ID check, and OIDC Core §6.1: "The values for
     // these parameters MUST match those in the Request Object, if present."
     // Both failures take RFC 6749 §5.2 `invalid_request`.
+    // RFC 9101 Section 10.7: "That is the reason that the two client ID values MUST match, the
+    // reason that only the parameter values from the Request Object are to be used, and the
+    // reason that neither "request" nor "request_uri" can appear in a Request Object."
     #[tokio::test]
     async fn test_request_object_query_mismatch_is_invalid_request() {
         let (state, client, sign) = jar_fixture("jar-mismatch@example.com").await;
@@ -1533,6 +1536,9 @@ mod tests {
     // Object, even if the same parameter is provided in the query parameter".
     // No specification requires the query `scope` to match, so a Request
     // Object scope wider than the query's is used as sent.
+    // OIDC Core Section 6.3.3: "The Authorization Server MUST assemble the set of Authorization
+    // Request parameters to be used from the Request Object value and the OAuth 2.0
+    // Authorization Request parameters"
     #[tokio::test]
     async fn test_request_object_scope_is_taken_from_request_object() {
         let (state, client, sign) = jar_fixture("jar-scope@example.com").await;

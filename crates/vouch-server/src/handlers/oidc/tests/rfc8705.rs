@@ -1513,6 +1513,9 @@ async fn create_tls_client_auth_service(state: &crate::AppState, cn: &str) -> St
 // a single subject distinguished name (DN) or a single subject alternative
 // name (SAN) to authenticate the client." A certificate the caller minted
 // and signed itself, carrying the client's DN, chains to no configured CA.
+// RFC 8705 Section 7.4: "To cope with that threat, the authorization server SHOULD only accept,
+// as trust anchors, a limited number of CAs whose certificate issuance policy meets its
+// security requirements."
 #[tokio::test]
 async fn test_rfc8705_tls_client_auth_rejects_self_signed_cert_with_matching_dn() {
     let (app, state) = test_app().await;

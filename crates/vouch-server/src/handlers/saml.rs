@@ -259,9 +259,12 @@ mod tests {
             .get("content-type")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        assert!(
-            content_type.contains("samlmetadata+xml") || content_type.contains("xml"),
-            "Expected XML content type, got: {content_type}"
+        // SAML Metadata Section 4.1.1: "[...] If the publishing protocol permits MIME-based
+        // identification of content types, the content type of the metadata instance MUST be
+        // application/samlmetadata+xml. [...]"
+        assert_eq!(
+            content_type.split(';').next().map(str::trim),
+            Some("application/samlmetadata+xml")
         );
     }
 
@@ -282,6 +285,8 @@ mod tests {
         );
     }
 
+    // SAML Bindings Section 3.5.6: "[...] HTTP interactions during the message exchange MUST
+    // NOT use HTTP error status codes to indicate [...]"
     #[tokio::test]
     async fn acs_missing_relay_state_returns_error() {
         let (app, _state) = test_app().await;
@@ -364,6 +369,8 @@ mod tests {
         assert!(upstream.durable_subject.is_none());
     }
 
+    // SAML Core Section 8.3.8: "[...] Indicates that the content of the element is an
+    // identifier with transient semantics and SHOULD be treated [...]"
     #[test]
     fn saml_upstream_login_skips_transient_format() {
         let upstream = super::saml_upstream_login(

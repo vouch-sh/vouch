@@ -225,11 +225,18 @@ mod tests {
         );
     }
 
+    // FAPI 2.0 Section 5.3.3.1: "if using private_key_jwt, shall use the authorization server's
+    // issuer identifier value (as defined in [RFC8414]) in the aud claim in client
+    // authentication assertions."
     #[test]
     fn test_client_assertion_audience_is_issuer_url() {
-        // FAPI 2.0 Section 5.3.2.1-8: audience MUST be the issuer URL,
-        // not a specific endpoint URL. This prevents regression where the
-        // CLI was sending aud=token_endpoint_url which FAPI servers reject.
+        // FAPI 2.0 Security Profile §5.3.3.1 item 5, on clients: "if using
+        // private_key_jwt, shall use the authorization server's issuer
+        // identifier value (as defined in [RFC8414]) in the aud claim in
+        // client authentication assertions. The issuer identifier value shall
+        // be sent as a string not as an item in an array." This prevents
+        // regression where the CLI was sending aud=token_endpoint_url, which
+        // FAPI servers reject.
         let key = ClientKey::generate().unwrap();
         let issuer = "https://auth.example.com";
         let assertion = ClientAssertionBuilder::new("client-1", issuer)
@@ -237,6 +244,11 @@ mod tests {
             .unwrap();
 
         let claims = decode_jwt_payload(assertion.assertion.expose_secret());
+        assert!(
+            claims["aud"].is_string(),
+            "audience must be a single string, not an array: {}",
+            claims["aud"]
+        );
         assert_eq!(
             claims["aud"].as_str().unwrap(),
             issuer,

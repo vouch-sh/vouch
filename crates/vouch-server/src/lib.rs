@@ -344,6 +344,16 @@ mod redirect_tests {
         }
     }
 
+    // RFC 9110 Section 15.4: "The server SHOULD generate a Location header field in the
+    // response containing a preferred URI reference for the new permanent URI."
+    // RFC 6749 Section 10.9: "In order to prevent man-in-the-middle attacks, the authorization
+    // server MUST require the use of TLS with server authentication as defined by [RFC2818] for
+    // any request sent to the authorization and token endpoints."
+    // RFC 6749 Section 10.11: "To reduce the risk of phishing attacks, the authorization
+    // servers MUST require the use of TLS on every endpoint used for end-user interaction."
+    // OIDC Registration Section 9: "Since requests to the Client Registration Endpoint result
+    // in the transmission of clear-text credentials (in the HTTP request and response), all
+    // communication with the Registration Endpoint MUST utilize TLS."
     #[tokio::test]
     async fn test_redirect_valid_host() {
         let state = Arc::new(test_app_state_with_rp_id("vouch.sh"));

@@ -751,6 +751,8 @@ mod tests {
     }
 
     // XML Signature §3.2.2: an unsigned message has nothing to validate.
+    // SAML Profiles Section 4.1.4.5: "[...] If the HTTP POST binding is used to deliver the
+    // <Response>, the enclosed assertion(s) MUST be [...]"
     #[test]
     fn no_signature_element_returns_error() {
         let xml = r##"<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
@@ -846,6 +848,8 @@ mod tests {
     // =========================================================================
 
     // XML Signature §4.4.3.4: the transform carries its InclusiveNamespaces prefix list.
+    // Exclusive C14N Section 4: "The list is in NMTOKENS format (a white space separated
+    // list)."
     #[test]
     fn extract_inclusive_prefixes_from_transform() {
         let xml = r##"<ds:Transform xmlns:ds="http://www.w3.org/2000/09/xmldsig#"
@@ -1120,6 +1124,8 @@ mod tests {
     // bytes are SHA-256-hashed and compared to <ds:DigestValue> in `verify_xml_signature`. A byte
     // deviation here would yield `SignatureError::DigestMismatch` and reject a valid response.
     // Reference form verified against `xmllint --exc-c14n` (libxml2, the engine xmlsec1 uses).
+    // XML Signature Section 6.6.4: "However, this transform must produce output in exactly the
+    // same manner as the XPath transform parameterized by the XPath expression above."
     #[test]
     fn c14n_excluding_signature_xmlns_undeclaration_on_prefixed_element() {
         let xml = r##"<signed xmlns="urn:a" ID="s1">

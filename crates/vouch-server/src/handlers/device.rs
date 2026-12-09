@@ -685,6 +685,34 @@ mod tests {
     };
     use crate::test_utils::{self, *};
 
+    // RFC 6749 §10.10: "The probability of an attacker guessing generated
+    // tokens (and other credentials not intended for handling by end-users)
+    // MUST be less than or equal to 2^(-128) and SHOULD be less than or equal
+    // to 2^(-160)." The device code is such a credential: the device polls
+    // with it and the user never sees it.
+    #[test]
+    fn test_rfc6749_device_code_has_at_least_160_bits_of_random_data() {
+        use base64::Engine as _;
+        use secrecy::ExposeSecret as _;
+
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..8 {
+            let code = generate_device_code().unwrap();
+            let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(code.expose_secret())
+                .expect("the device code is base64url");
+            assert!(
+                decoded.len() >= 20,
+                "device code holds {} random bits",
+                decoded.len().saturating_mul(8)
+            );
+            assert!(
+                seen.insert(code.expose_secret().to_owned()),
+                "two device codes were equal"
+            );
+        }
+    }
+
     /// A public client (RFC 6749 §2.1) that identifies itself with
     /// `client_id` alone at both device-flow endpoints. It holds the shared
     /// test signing key so tokens it obtains pass `/v1/*` signature
@@ -822,6 +850,23 @@ mod tests {
         assert!(
             user_code.len() >= 8,
             "User code should be at least 8 characters for security"
+        );
+
+        // RFC 8628 §5.1: "The user code SHOULD have enough entropy that, when
+        // combined with rate-limiting and other mitigations, a brute-force
+        // attack becomes infeasible." The same section sizes its example as "an
+        // 8-character base 20 user code (with roughly 34.5 bits of entropy)";
+        // hold the code to at least that.
+        let significant: Vec<char> = user_code.chars().filter(|c| *c != '-').collect();
+        assert!(
+            significant.len() >= 8,
+            "user code needs at least 8 significant characters, got {user_code}"
+        );
+        assert!(
+            significant
+                .iter()
+                .all(|c| "BCDFGHJKLMNPQRSTVWXZ".contains(*c)),
+            "user code must draw every character from the base-20 set: {user_code}"
         );
     }
 

@@ -475,3 +475,25 @@ async fn test_rfc8414_scopes_supported_includes_openid() {
         "scopes_supported must include 'openid', got: {scopes:?}"
     );
 }
+
+// RFC 8414 §3.1: "An authorization server metadata document MUST be queried using an HTTP "GET"
+// request at the previously specified path."
+#[tokio::test]
+async fn test_rfc8414_metadata_is_served_to_get_only() {
+    let (app, _state) = test_app().await;
+    for method in ["POST", "PUT", "DELETE"] {
+        let response = http_request_full(
+            &app,
+            method,
+            "/.well-known/oauth-authorization-server",
+            None,
+            &[],
+        )
+        .await;
+        assert_eq!(
+            response.status,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "{method} must not return the metadata document"
+        );
+    }
+}

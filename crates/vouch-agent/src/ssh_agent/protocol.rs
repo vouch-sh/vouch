@@ -156,6 +156,9 @@ mod tests {
         assert!(sign_data(&private_key, b"data").is_err());
     }
 
+    // RFC 4253 Section 6.6: "Public key/certificate formats that do not explicitly specify a
+    // signature format identifier MUST use the public key/certificate format identifier as the
+    // signature identifier."
     #[test]
     fn test_sign_data_ed25519_verifies_under_stored_public_key() {
         use ssh_key::private::{Ed25519Keypair, KeypairData};

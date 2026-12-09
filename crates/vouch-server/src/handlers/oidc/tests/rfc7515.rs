@@ -442,6 +442,9 @@ async fn test_rfc7515_crit_header_rejected_on_request_object() {
 /// The requirements of §4.1 that apply to a recipient dereferencing those URLs
 /// — that the retrieval use TLS and validate the server identity — are
 /// therefore not obligations Vouch has; it never retrieves.
+// RFC 8725 Section 3.10: "Applications SHOULD protect against such attacks, e.g., by matching
+// the URL to a whitelist of allowed locations and ensuring no cookies are sent in the GET
+// request."
 #[tokio::test]
 async fn test_rfc7515_header_supplied_key_material_is_not_a_key_source() {
     let (app, state) = test_app().await;

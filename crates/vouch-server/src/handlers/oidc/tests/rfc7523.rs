@@ -600,6 +600,10 @@ async fn test_rfc7523_private_key_jwt_wrong_audience() {
     );
 }
 
+// RFC 7521 Section 3: "Assertions used in the protocol exchanges defined by this specification
+// MUST always be integrity protected using a digital signature or Message Authentication Code
+// (MAC) applied by the issuer, which authenticates the issuer and ensures integrity of the
+// assertion content."
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_wrong_key() {
     // RFC 7523 Section 3: JWT assertion signed with wrong key must be rejected.

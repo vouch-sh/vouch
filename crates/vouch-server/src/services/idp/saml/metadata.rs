@@ -669,6 +669,8 @@ mod tests {
 
     // SAML Metadata §2.4.4: a service provider descriptor advertises its assertion consumer
     // service.
+    // SAML Bindings Section 3.5.7: "[...] Support for the HTTP POST binding SHOULD be reflected
+    // by indicating URL endpoints at which requests [...]"
     #[test]
     fn sp_metadata_generation_basic() {
         let xml = generate_sp_metadata(

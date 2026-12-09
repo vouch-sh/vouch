@@ -381,6 +381,10 @@ async fn test_rfc9126_par_returns_expires_in() {
     );
 }
 
+// RFC 9101 Section 5.2.1: "As such, the "request_uri" MUST have appropriate entropy for its
+// lifetime so that the URI is not guessable if publicly retrievable."
+// OIDC Core Section 6.2.1: "As such, the "request_uri" MUST have appropriate entropy for its
+// lifetime."
 #[tokio::test]
 async fn test_rfc9126_par_generates_unique_request_uris() {
     // Each PAR request MUST generate a unique request_uri.
@@ -1158,6 +1162,8 @@ async fn test_rfc9126_client_binding_failure_does_not_consume() {
 // RFC 9126 Section 2.3 — Expired PAR
 // ========================================================================
 
+// RFC 9101 Section 5.2.1: "It is RECOMMENDED that the "request_uri" be removed after a
+// reasonable timeout unless access control measures are taken."
 #[tokio::test]
 async fn test_rfc9126_authorize_rejects_expired_request_uri() {
     // An expired PAR must not be usable at the authorization endpoint.
@@ -3164,6 +3170,14 @@ async fn test_rfc9126_par_rejects_private_key_jwt_with_nbf_too_far_future() {
     assert_eq!(json["error"], "invalid_client");
 }
 
+// RFC 9110 Section 9.1: "An origin server that receives a request method that is recognized and
+// implemented, but not allowed for the target resource, SHOULD respond with the 405 (Method Not
+// Allowed) status code."
+// RFC 9110 Section 9.2.1: "If the purpose of such a resource is to perform an unsafe action,
+// then the resource owner MUST disable or disallow that action when it is accessed using a safe
+// request method."
+// RFC 9110 Section 10.2.1: "An origin server MUST generate an Allow header field in a 405
+// (Method Not Allowed) response and MAY do so in any other response."
 #[tokio::test]
 async fn test_rfc9126_par_get_returns_method_not_allowed() {
     // The PAR endpoint is POST-only. GET MUST return 405 Method Not Allowed.
@@ -3174,12 +3188,18 @@ async fn test_rfc9126_par_get_returns_method_not_allowed() {
     //   - private_key_jwt | has_pkce | 405
     //   - private_key_jwt | has_request_jwt | 405
     let (app, _state) = test_app().await;
-    let (status, _body) = http_get(&app, "/oauth/par", &[]).await;
+    let response = http_request_full(&app, "GET", "/oauth/par", None, &[]).await;
     assert_eq!(
-        status,
+        response.status,
         StatusCode::METHOD_NOT_ALLOWED,
         "GET /oauth/par must return 405"
     );
+    let allow = response
+        .headers
+        .get("allow")
+        .and_then(|v| v.to_str().ok())
+        .expect("a 405 carries an Allow header");
+    assert!(allow.contains("POST"), "Allow lists POST: {allow}");
 }
 
 // ------------------------------------------------------------------------

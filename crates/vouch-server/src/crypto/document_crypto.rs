@@ -578,6 +578,7 @@ mod tests {
         assert_eq!(priv_key.secret_bytes().len(), 48); // P-384 scalar
     }
 
+    // RFC 5915 Section 3: "EC private key information SHALL have ASN.1 type ECPrivateKey:"
     #[test]
     fn p384_der_roundtrip() {
         // Generate a P-384 key pair via agreement API, export as DER,
@@ -663,6 +664,8 @@ mod tests {
         );
     }
 
+    // RFC 9180 Section 9.3: "The KDF SHOULD at least have the security level of the KEM and
+    // SHOULD at least have the security level provided by the PSK."
     #[test]
     fn seal_emits_suite_tagged_encapped_key() {
         let crypto = make_test_crypto();

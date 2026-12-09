@@ -611,6 +611,8 @@ mod tests {
     }
 
     /// Generating a fresh CA still yields a usable Ed25519 key.
+    // RFC 8032 Section 8.5: "In summary, if a high 128-bit security level is enough, use of
+    // Ed25519 is RECOMMENDED; otherwise, Ed448 is RECOMMENDED."
     #[test]
     fn test_load_or_create_generates_ed25519() {
         let dir = tempfile::tempdir().unwrap();

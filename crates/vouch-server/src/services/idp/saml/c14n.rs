@@ -1207,6 +1207,8 @@ mod tests {
     /// See `w3c_section_2_2_context_independent_output` above for the full
     /// spec-conformant version with both contexts.
     // XML Signature §4.4.1: exclusive canonicalization matches the published example.
+    // XML Signature Section 6.5.3: "Identifier for required Exclusive XML Canonicalization 1.0
+    // (omits comments):"
     #[test]
     fn w3c_example_section_2_2_partial() {
         let xml = r#"<n0:local xmlns:n0="foo:bar" xmlns:n3="ftp://example.org">

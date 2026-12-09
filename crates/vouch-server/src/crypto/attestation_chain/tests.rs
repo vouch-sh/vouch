@@ -95,6 +95,8 @@ fn test_x5c_is_read_leaf_first() {
 /// WebAuthn L2 §8.2.1: "The attestation certificate MUST have the following
 /// fields/extensions: • Version MUST be set to 3 (which is indicated by an
 /// ASN.1 INTEGER with value 2)."
+// RFC 5280 Section 4.1.2.1: "At a minimum, conforming implementations MUST recognize version 3
+// certificates."
 #[test]
 fn test_attestation_cert_version_must_be_v3() {
     let key = new_key();
