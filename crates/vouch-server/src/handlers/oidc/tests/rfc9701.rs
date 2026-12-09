@@ -463,3 +463,43 @@ async fn test_rfc9701_introspect_jwt_cross_client_returns_inactive() {
         "Cross-client introspection must not leak scope"
     );
 }
+
+// RFC 9701 §8.2: "To prevent introspection of tokens by parties that are not
+// the intended consumer, the authorization server MUST require all requests
+// to the token introspection endpoint to be authenticated."
+#[tokio::test]
+async fn test_rfc9701_unauthenticated_introspection_reveals_nothing() {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, "rfc9701-unauth@example.com").await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let client = create_test_client_with_introspection_jwt(&state, &user.id).await;
+
+    // A live token, so an unauthenticated caller has something real to learn.
+    let (token, _id_token) = issue_oauth_access_token(&app, &state, &user, &auth_id, &client).await;
+
+    for headers in [
+        &[][..],
+        &[("Accept", "application/token-introspection+jwt")][..],
+    ] {
+        let response = http_post_form_full(
+            &app,
+            "/oauth/introspect",
+            &format!("token={token}"),
+            headers,
+        )
+        .await;
+
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "an unauthenticated introspection request must be refused: {}",
+            response.body
+        );
+        assert!(
+            !response.body.contains("\"active\":true") && !response.body.contains(&user.id),
+            "the refusal must not describe the token: {}",
+            response.body
+        );
+    }
+}

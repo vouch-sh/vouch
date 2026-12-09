@@ -598,6 +598,10 @@ async fn test_rfc9449_jti_replay_prevention() {
 #[tokio::test]
 async fn test_rfc9449_wrong_typ_header() {
     // RFC 9449 Section 4.1: DPoP proof with wrong typ (JWT instead of dpop+jwt) must be rejected.
+    //
+    // RFC 9449 §11.5: "Servers accepting signed DPoP proof JWTs MUST verify
+    // that the typ field is dpop+jwt in the headers of the JWTs to ensure
+    // that adversaries cannot use JWTs created for other purposes."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "dpop-typ@example.com").await;
@@ -875,6 +879,10 @@ async fn test_rfc9449_ath_mismatch() {
 async fn test_rfc9449_dpop_symmetric_algorithm_rejected() {
     // RFC 9449 Section 4.1: DPoP proof signed with symmetric algorithm (HS256)
     // must be rejected.
+    //
+    // RFC 9449 §11.6: "Implementers MUST ensure that only asymmetric digital
+    // signature algorithms (such as ES256) that are deemed secure can be used
+    // for signing DPoP proofs."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "dpop-symm@example.com").await;
@@ -1217,6 +1225,11 @@ async fn test_rfc9449_dpop_nonce_required_token_endpoint_returns_nonce_header() 
     // RFC 9449 Section 4.3: The token endpoint MUST return error=use_dpop_nonce
     // AND a DPoP-Nonce response header when a DPoP proof without a nonce is submitted.
     // Nonces are always required per RFC 9449 Section 8.
+    //
+    // RFC 9449 §11.3: "A server MUST NOT accept any DPoP proofs without the
+    // nonce claim when a DPoP nonce has been provided to the client." Vouch
+    // refuses a nonce-less proof at the token endpoint from the first
+    // request, so there is no earlier state to downgrade to.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "dpop-nonce-req@example.com").await;
