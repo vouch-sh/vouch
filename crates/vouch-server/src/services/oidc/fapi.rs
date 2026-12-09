@@ -535,6 +535,8 @@ mod tests {
         assert_eq!(auth_code_lifetime_seconds(&client), 60);
     }
 
+    // OIDC Core Section 16.9: "To mitigate this threat, the token SHOULD include a timestamp
+    // and a short validity lifetime."
     #[test]
     fn test_auth_code_lifetime_seconds_standard_client() {
         let client = standard_client();

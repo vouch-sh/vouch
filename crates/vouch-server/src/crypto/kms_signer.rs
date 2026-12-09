@@ -704,12 +704,44 @@ mod tests {
         assert!(msg.contains("Ed25519 OID"), "got: {msg}");
     }
 
+    // RFC 5480 Section 2.1: "id-ecPublicKey MUST be supported."
+    // RFC 5480 Section 2.2: "Implementations of Elliptic Curve Cryptography according to this
+    // document MUST support the uncompressed form and MAY support the compressed form of the
+    // ECC public key."
     #[test]
     fn test_parse_spki_p256() {
         let key = parse_spki_p256(&P256_SPKI_DER).unwrap();
         assert_eq!(key.len(), 65);
         assert_eq!(key[0], 0x04); // uncompressed
         assert_eq!(key[1], 0x6b); // first byte of x
+    }
+
+    // RFC 5480 Section 2.2: "The public key MUST be rejected if any other value is included in
+    // the first octet." (other than 0x04, or 0x02 / 0x03 for the compressed form); and "The
+    // hybrid form of the ECC public key from [X9.62] MUST NOT be used."
+    #[test]
+    fn test_parse_spki_p256_rejects_other_point_forms() {
+        // The point's first octet follows the 23-octet AlgorithmIdentifier prefix and the
+        // 3-octet BIT STRING header. 0x06 and 0x07 are the X9.62 hybrid forms.
+        for first_octet in [0x00, 0x01, 0x05, 0x06, 0x07] {
+            let mut der = P256_SPKI_DER;
+            *der.get_mut(26).expect("point octet") = first_octet;
+            assert!(
+                parse_spki_p256(&der).is_err(),
+                "a point starting {first_octet:#04x} must be rejected"
+            );
+        }
+    }
+
+    // RFC 5480 Section 2.1: "If the elliptic curve domain parameters are not present, then
+    // clients MUST reject the certificate."
+    #[test]
+    fn test_parse_spki_p256_rejects_absent_curve_parameters() {
+        // SEQUENCE { SEQUENCE { id-ecPublicKey }, BIT STRING <the same point> }
+        let mut der = vec![0x30, 0x4f, 0x30, 0x09];
+        der.extend_from_slice(P256_SPKI_DER.get(4..13).expect("id-ecPublicKey OID"));
+        der.extend_from_slice(P256_SPKI_DER.get(23..).expect("subjectPublicKey"));
+        assert!(parse_spki_p256(&der).is_err());
     }
 
     #[test]
@@ -750,6 +782,8 @@ mod tests {
     // or larger MUST be used with these algorithms." Vouch generates RSA-3072,
     // and the modulus length asserted below is what makes that checkable:
     // 383-385 octets is 3064-3080 bits, comfortably above the floor.
+    // RFC 3279 Section 2.3.1: "The RSA public key MUST be encoded using the ASN.1 type
+    // RSAPublicKey:"
     #[test]
     fn test_parse_spki_rsa_generated() {
         use aws_lc_rs::encoding::AsDer;

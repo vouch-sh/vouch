@@ -461,6 +461,10 @@ mod tests {
     // This is also how Vouch meets FAPI 2.0 §5.2.3: "Servers shall use methods
     // to ensure that connections cannot be downgraded using TLS stripping
     // attacks."
+    // RFC 9325 Section 3.2: "Web servers SHOULD use HSTS to indicate that they are willing to
+    // accept TLS-only clients, unless they are deployed in such a way that using HSTS would in
+    // fact weaken overall security (e.g., it can be problematic to use HSTS with self-signed
+    // certificates, as described in Section 11.3 of [RFC6797])."
     #[tokio::test]
     async fn test_hsts_header_sent_once_when_tls_is_configured() {
         let state = test_app_state().await;

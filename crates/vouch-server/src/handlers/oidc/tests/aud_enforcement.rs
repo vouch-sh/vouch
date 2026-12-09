@@ -58,6 +58,8 @@ async fn test_narrowed_token_accepted_at_named_resource() {
 /// the access token sent with that request was meant to be used for that
 /// particular resource server. If it was not, the resource server MUST refuse
 /// to serve the respective request."
+// RFC 9728 Section 7.4: "the authorization server SHOULD support audience- restricted access
+// tokens."
 #[tokio::test]
 async fn test_narrowed_token_rejected_at_other_resource() {
     let (app, state) = test_app().await;

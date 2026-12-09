@@ -483,6 +483,10 @@ fn validate_discovered_issuer_exact_match() {
 }
 
 // OIDC Discovery §4.3: a document claiming another issuer is rejected.
+// RFC 8414 §6.2: "the client MUST ensure that the issuer identifier URL it is
+// using as the prefix for the metadata request exactly matches the value of
+// the "issuer" metadata value in the authorization server metadata document
+// received by the client."
 #[test]
 fn validate_discovered_issuer_mismatch_rejected() {
     assert!(
@@ -1000,6 +1004,7 @@ async fn verify_id_token_missing_aud_rejected() {
 
 // OIDC Core §3.1.3.7 step 3: "The Client MUST validate that the "aud"
 // (audience) Claim contains its "client_id" value".
+// OIDC Core Section 3.1.3.5: "Follow the ID Token validation rules in Section 3.1.3.7."
 #[tokio::test]
 async fn verify_id_token_wrong_audience_rejected() {
     use wiremock::MockServer;
@@ -1097,6 +1102,9 @@ async fn verify_id_token_array_audience_of_client_only_accepted() {
 /// Nonce mismatch: JWT has a nonce that differs from expected → error
 /// message must contain "nonce mismatch".
 // OIDC Core §3.1.3.7: the nonce must be the value sent in the request.
+// RFC 9700 Section 4.5.3.2: "MUST validate the nonce in the ID Token obtained from the token
+// endpoint, even if another ID Token was obtained from the authorization response (e.g.,
+// response_type=code+id_token), and"
 #[tokio::test]
 async fn verify_id_token_nonce_mismatch() {
     use wiremock::MockServer;

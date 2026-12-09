@@ -383,6 +383,8 @@ mod tests {
         );
     }
 
+    // RFC 9562 Section 6.5: "UUIDs generated at different times from the same name (using the
+    // same canonical format) in the same namespace MUST be equal."
     #[test]
     fn deterministic_user_id_collides_on_equal_emails() {
         // Two callers passing the same email string must produce the same
@@ -403,6 +405,8 @@ mod tests {
         );
     }
 
+    // RFC 9562 Section 5.8: "The only requirement is that the variant and version bits MUST be
+    // set as defined in Sections 4.1 and 4.2."
     #[test]
     fn deterministic_user_id_is_a_valid_uuid() {
         // SCIM resource IDs must parse as `uuid::Uuid` (see

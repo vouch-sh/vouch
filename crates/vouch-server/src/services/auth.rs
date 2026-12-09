@@ -1603,6 +1603,9 @@ mod tests {
         }
     }
 
+    // RFC 9701 Section 8.1: "Resource servers MUST therefore check the typ JWT header value of
+    // received JWT-encoded access tokens and ensure all minimally required claims for a valid
+    // access token are present."
     #[tokio::test]
     async fn test_decode_token_rejects_id_token_without_at_jwt_typ() {
         // An ES256 JWT signed with the OIDC key but with typ: "JWT" (ID token)
@@ -1644,6 +1647,8 @@ mod tests {
         assert!(decode_token("abc123", &key, TEST_ISSUER, test_arrival()).is_none());
     }
 
+    // RFC 6749 Section 7: "The resource server MUST validate the access token and ensure that
+    // it has not expired and that its scope covers the requested resource."
     #[tokio::test]
     async fn test_decode_token_rejects_expired_access_token() {
         let key = make_test_oidc_key();

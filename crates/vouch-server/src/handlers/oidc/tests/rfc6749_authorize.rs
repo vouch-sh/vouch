@@ -701,6 +701,9 @@ async fn test_rfc6749_authorize_state_preserved_across_redirect() {
     );
 }
 
+// RFC 6749 Section 10.14: "The authorization server and client MUST sanitize (and validate when
+// possible) any value received -- in particular, the value of the "state" and "redirect_uri"
+// parameters."
 #[tokio::test]
 async fn test_rfc6749_authorize_param_length_validation() {
     // The authorization endpoint must reject parameters that exceed

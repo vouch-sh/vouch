@@ -270,6 +270,8 @@ mod tests {
         assert_eq!(claims["htu"], "https://example.com/page");
     }
 
+    // FAPI 2.0 Section 5.3.3.1: "if using DPoP, shall support the server provided nonce
+    // mechanism (as defined in Section 8 of [RFC9449]);"
     #[test]
     fn test_dpop_with_nonce() {
         let key = ClientKey::generate().unwrap();

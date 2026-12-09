@@ -496,6 +496,8 @@ async fn test_rfc9101_authorize_request_object_with_pkce() {
 // RFC 9101 — Authorize Error Cases
 // ========================================================================
 
+// OIDC Core Section 16.7: "The Server SHOULD validate the digital signature to verify that it
+// was issued by a legitimate Client and its integrity is intact."
 #[tokio::test]
 async fn test_rfc9101_authorize_request_parameter_invalid_signature() {
     // A Request Object signed with a different key should be rejected.
@@ -3128,6 +3130,9 @@ async fn test_rfc9101_request_uri_rejects_client_not_registered_for_code() {
 /// unsupported), producing an `error=invalid_request` redirect that echoes
 /// the Request Object's `state`. A pre-fix run falls through to the denied
 /// template (`200 OK`, no `Location`) instead.
+// OIDC Core Section 6.2.3: "Upon receipt of the Request, the Authorization Server MUST send an
+// HTTP "GET" request to the "request_uri" to retrieve the referenced Request Object, unless it
+// is already cached, and parse it to recreate the Authorization Request parameters."
 #[tokio::test]
 async fn test_rfc9101_uppercase_scheme_request_uri_dispatches_to_fetch() {
     let http_client = https_client_trusting_any_cert();

@@ -1560,6 +1560,8 @@ mod tests {
     // RFC 4343 (and RFC 6125 §6.4.1 for certificate identity matching): DNS
     // names compare case-insensitively, so a SAN of `Client.Example.COM`
     // must match a registered `client.example.com` and vice versa.
+    // RFC 5280 Section 7.2: "When comparing DNS names for equality, conforming implementations
+    // MUST perform a case-insensitive exact match on the entire DNS name."
     #[test]
     fn test_verify_tls_client_auth_san_dns_case_insensitive() {
         let cert_der = make_self_signed_cert_with_san(
@@ -1598,6 +1600,8 @@ mod tests {
     }
 
     // RFC 6125 §6.4.1: case folding must not make distinct names match.
+    // RFC 5280 Section 7.2: "When comparing DNS names for equality, conforming implementations
+    // MUST perform a case-insensitive exact match on the entire DNS name."
     #[test]
     fn test_verify_tls_client_auth_san_dns_case_fold_rejects_different_name() {
         let cert_der = make_self_signed_cert_with_san(

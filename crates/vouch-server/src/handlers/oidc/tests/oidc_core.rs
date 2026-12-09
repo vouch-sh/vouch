@@ -353,6 +353,7 @@ async fn test_oidc_userinfo_sub_consistent_with_id_token() {
     assert_eq!(userinfo_sub, id_sub, "UserInfo sub must match ID token sub");
 }
 
+// OIDC Core Section 5.6: "Normal Claims MUST be supported."
 #[tokio::test]
 async fn test_oidc_scope_based_claims_email() {
     // OIDC Core 1.0 Section 5.4: email scope adds email claims.
@@ -447,6 +448,8 @@ async fn test_oidc_nonce_echo_in_id_token() {
 // parameters, as defined in Section 3.1.2. (Note that the minimum level of
 // support required for these parameters is simply to have their use not
 // result in errors.)"
+// OIDC Core Section 3.1.2.2: "As specified in OAuth 2.0 [RFC6749], Authorization Servers SHOULD
+// ignore unrecognized request parameters."
 #[tokio::test]
 async fn test_oidc_display_and_locale_parameters_do_not_cause_errors() {
     let (app, state) = test_app().await;

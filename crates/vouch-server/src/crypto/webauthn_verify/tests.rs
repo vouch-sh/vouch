@@ -1823,6 +1823,8 @@ fn make_ec2_cose_key_with(alg: i64, crv: i64, x: &[u8], y: &[u8]) -> Vec<u8> {
 /// RFC 9053 Section 2.1: "Implementations need to check that the key type and
 /// curve are correct when creating and verifying a signature."
 // WebAuthn L2 §6.5.1: the crv of an EC2 key must match the algorithm it declares.
+// WebAuthn L2 §5.8.5: "Keys with algorithm ES256 (-7) MUST specify P-256 (1)
+// as the crv parameter and MUST NOT use the compressed point form."
 #[test]
 fn test_es256_with_p384_curve_is_rejected() {
     let message = b"webauthn assertion signing input";
@@ -1926,6 +1928,81 @@ fn test_ec2_key_without_curve_is_rejected() {
     assert!(
         matches!(err, VerifyError::InvalidCoseKey(ref m) if m.contains("crv")),
         "a curveless EC2 key must be rejected for the missing crv, got: {err:?}"
+    );
+}
+
+// WebAuthn L2 §5.8.5: "Keys with algorithm ES256 (-7) MUST specify P-256 (1)
+// as the crv parameter and MUST NOT use the compressed point form." RFC 9053
+// Section 7.1.1 defines that form for an EC2 key's y member: "Compressed
+// point encoding is also supported. ... If the sign bit is zero, then encode
+// y as a CBOR false value; otherwise, encode y as a CBOR true value."
+// <https://www.rfc-editor.org/rfc/rfc9053.txt>
+#[test]
+fn test_es256_key_in_compressed_point_form_is_rejected() {
+    for sign in [false, true] {
+        let mut buf = Vec::new();
+        let key = ciborium::Value::Map(vec![
+            (
+                ciborium::Value::Integer(1.into()), // kty = EC2
+                ciborium::Value::Integer(2.into()),
+            ),
+            (
+                ciborium::Value::Integer(3.into()), // alg = ES256
+                ciborium::Value::Integer((-7).into()),
+            ),
+            (
+                ciborium::Value::Integer((-1).into()), // crv = P-256
+                ciborium::Value::Integer(1.into()),
+            ),
+            (
+                ciborium::Value::Integer((-2).into()),
+                ciborium::Value::Bytes(vec![1u8; 32]),
+            ),
+            (
+                ciborium::Value::Integer((-3).into()), // y as a sign bit
+                ciborium::Value::Bool(sign),
+            ),
+        ]);
+        ciborium::into_writer(&key, &mut buf).unwrap();
+
+        let result = verify_cose_signature(&buf, b"message", &[0u8; 70]);
+        assert!(
+            matches!(result, Err(VerifyError::InvalidCoseKey(_))),
+            "a compressed-form ES256 key (y sign = {sign}) must be rejected as a key, \
+             got: {result:?}"
+        );
+    }
+}
+
+// WebAuthn L2 §5.8.5: "Keys with algorithm EdDSA (-8) MUST specify Ed25519
+// (6) as the crv parameter."
+#[test]
+fn test_eddsa_key_with_ed448_curve_is_rejected() {
+    let mut buf = Vec::new();
+    let key = ciborium::Value::Map(vec![
+        (
+            ciborium::Value::Integer(1.into()), // kty = OKP
+            ciborium::Value::Integer(1.into()),
+        ),
+        (
+            ciborium::Value::Integer(3.into()), // alg = EdDSA
+            ciborium::Value::Integer((-8).into()),
+        ),
+        (
+            ciborium::Value::Integer((-1).into()), // crv = Ed448
+            ciborium::Value::Integer(7.into()),
+        ),
+        (
+            ciborium::Value::Integer((-2).into()),
+            ciborium::Value::Bytes(vec![1u8; 32]),
+        ),
+    ]);
+    ciborium::into_writer(&key, &mut buf).unwrap();
+
+    let err = verify_cose_signature(&buf, b"message", &[0u8; 64]).unwrap_err();
+    assert!(
+        matches!(err, VerifyError::InvalidCoseKey(ref m) if m.contains("crv")),
+        "an EdDSA key on a curve other than Ed25519 must be rejected for its crv, got: {err:?}"
     );
 }
 

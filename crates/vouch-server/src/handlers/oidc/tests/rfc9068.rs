@@ -330,6 +330,8 @@ async fn test_rfc9068_access_token_recommended_claims() {
     );
 }
 
+// RFC 6750 Section 5.2: "First, the lifetime of the token MUST be limited; one means of
+// achieving this is by putting a validity time field inside the protected part of the token."
 #[tokio::test]
 async fn test_access_token_exp_greater_than_iat() {
     // RFC 9068 Section 2.2: exp and iat are both REQUIRED; exp must be after iat.

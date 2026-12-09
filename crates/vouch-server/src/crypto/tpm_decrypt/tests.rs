@@ -42,6 +42,8 @@ fn test_aes_256_cbc_round_trip() {
 }
 
 /// Test RSA-OAEP encrypt/decrypt round-trip (simulates CMS key transport).
+// RFC 8017 Section 7: "RSAES-OAEP is REQUIRED to be supported for new applications;
+// RSAES-PKCS1-v1_5 is included only for compatibility with existing applications."
 #[test]
 fn test_rsa_oaep_round_trip() {
     use aws_lc_rs::rsa::{
@@ -516,6 +518,7 @@ fn test_parse_cms_rejects_wrong_content_tag() {
     assert!(parse_cms_enveloped_data(&der).is_err());
 }
 
+// RFC 5652 Section 3: "The syntax MUST have ASN.1 type ContentInfo:"
 #[test]
 fn test_parse_cms_rejects_wrong_outer_tag() {
     let content = Content::Primitive(vec![0x33; 4]);

@@ -9,6 +9,9 @@ use crate::db::{OAuthClientType, ResponseMode, TokenEndpointAuthMethod};
 // RFC 9700 — PKCE Enforcement
 // ============================================================================
 
+// RFC 8252 Section 6: "Public native app clients MUST implement the Proof Key for Code Exchange
+// (PKCE [RFC7636]) extension to OAuth, and authorization servers MUST support PKCE for such
+// clients, for the reasons detailed in Section 8.1."
 #[tokio::test]
 async fn test_rfc9700_pkce_required_for_public_clients() {
     // RFC 9700: Public clients (token_endpoint_auth_method=none) MUST provide PKCE.
@@ -491,6 +494,11 @@ async fn test_rfc9700_sender_constraining_mechanisms_are_advertised() {
 /// case" and "access tokens SHOULD be audience-restricted to a specific
 /// resource server". An issued token carries exactly the granted scope and an
 /// `aud` naming the party it was issued for — never a wildcard.
+// RFC 6750 Section 5.3: "Issue scoped bearer tokens: Token servers SHOULD issue bearer tokens
+// that contain an audience restriction, scoping their use to the intended relying party or set
+// of relying parties."
+// OIDC Core Section 16.8: "To mitigate this threat, the Access Token SHOULD be audience and
+// scope restricted."
 #[tokio::test]
 async fn test_rfc9700_access_token_carries_restricted_scope_and_audience() {
     let (app, state) = test_app().await;
@@ -776,6 +784,9 @@ async fn test_authorization_endpoint_responses_are_not_cacheable() {
 ///
 /// Registration ignores a client-supplied `client_id`; the server mints its
 /// own, so a client cannot claim a user's identifier.
+// FAPI 2.0 Section 6.7: "For this reason, authorization servers should not allow clients to
+// influence their client_id in a way that it can be mistaken for an end-user subject
+// identifier."
 #[tokio::test]
 async fn test_rfc9700_client_cannot_choose_its_own_client_id() {
     let (app, state) = test_app().await;
@@ -874,6 +885,8 @@ async fn test_rfc9700_authorization_response_is_never_delivered_in_browser() {
 ///
 /// Every near-miss of a registered URI is refused, and refused on the error
 /// page rather than by redirecting to the near-miss.
+// OIDC Registration Section 6: "Comparisons between the two strings MUST be performed as a
+// Unicode code point to code point equality comparison."
 #[tokio::test]
 async fn test_rfc9700_redirect_uri_uses_simple_string_comparison() {
     let (app, state) = test_app().await;
@@ -1348,6 +1361,8 @@ async fn test_rfc9700_invalid_client_and_redirect_uri_never_redirect() {
 /// other status codes, including the popular 302, user agents can opt not to
 /// rewrite POST to GET requests, thereby causing the user's credentials to be
 /// revealed to the client."
+// OIDC Core Section 16.22: "Therefore, HTTP 307 redirects MUST NOT be used when redirecting to
+// the Redirection URI."
 #[tokio::test]
 async fn test_rfc9700_authorization_redirects_use_303_see_other() {
     let (app, state) = test_app().await;

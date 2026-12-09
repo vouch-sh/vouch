@@ -5499,3 +5499,107 @@ async fn test_registration_lifecycle_audit_rows_record_transport() {
         assert_audit_rows_record_transport(&state, event_type, ua).await;
     }
 }
+
+// OIDC Registration §4.1: the Client Configuration Endpoint URL lets the server
+// "determine the Client to which the request pertains, which MUST be matched
+// against the Client to which the Registration Access Token was issued."
+// OIDC Registration §4.4: "If the Client does not exist on this server, the
+// Client is invalid, or the Registration Access Token used is invalid, the
+// server MUST respond with the HTTP 401 Unauthorized status code." and "for
+// security reasons, to inhibit brute force attacks, endpoints MUST NOT return
+// the HTTP 404 Not Found".
+#[tokio::test]
+async fn test_oidc_registration_token_only_reads_the_client_it_was_issued_to() {
+    let (app, _state) = test_app().await;
+    let (client_a, token_a) = register_dynamic_client(&app).await;
+    let (client_b, token_b) = register_dynamic_client(&app).await;
+    assert_ne!(client_a, client_b);
+
+    // Each token reads its own record.
+    assert_eq!(
+        get_client_config(&app, &client_a, &token_a).await["client_id"],
+        client_a.as_str()
+    );
+
+    // A valid token for one client, presented at the other client's URL.
+    let response = http_get_full(
+        &app,
+        &format!("/oauth/register/{client_a}"),
+        &[("Authorization", &format!("Bearer {token_b}"))],
+    )
+    .await;
+    assert_eq!(
+        response.status,
+        StatusCode::UNAUTHORIZED,
+        "another client's token must be refused with 401: {}",
+        response.body
+    );
+    assert!(
+        !response.body.contains(&client_a),
+        "the refusal must not disclose the record: {}",
+        response.body
+    );
+    assert_invalid_token_challenge(&response);
+}
+
+// OIDC Registration §4.2: "This operation SHOULD be idempotent -- not causing
+// changes to the Client configuration."
+// OIDC Registration §4.3: "Upon a successful read operation, the Authorization
+// Server SHOULD return all registered Metadata about this Client, including any
+// fields provisioned by the Authorization Server itself." and "A successful
+// response SHOULD use the HTTP 200 OK status code and return a JSON document
+// [RFC8259] using the "application/json" content type with the Client Metadata
+// values as top-level members of the root JSON object."
+#[tokio::test]
+async fn test_oidc_registration_read_is_idempotent_and_returns_registered_metadata() {
+    let (app, _state) = test_app().await;
+    let (client_id, token) = register_dynamic_client(&app).await;
+
+    let mut reads = Vec::new();
+    for _ in 0..2 {
+        let response = http_get_full(
+            &app,
+            &format!("/oauth/register/{client_id}"),
+            &[("Authorization", &format!("Bearer {token}"))],
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+        let content_type = response
+            .headers
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        assert!(
+            content_type.starts_with("application/json"),
+            "read response must be application/json, got {content_type}"
+        );
+        let json: serde_json::Value = serde_json::from_str(&response.body).expect("Valid JSON");
+        reads.push(json);
+    }
+
+    let first = reads.first().expect("first read");
+    assert_eq!(
+        Some(first),
+        reads.get(1),
+        "two reads in a row must return the same configuration"
+    );
+
+    // What the client registered, as top-level members.
+    assert_eq!(first["client_name"], "RFC7592 Test Client");
+    assert_eq!(
+        first["redirect_uris"],
+        serde_json::json!(["https://example.com/callback"])
+    );
+    // What the server provisioned.
+    assert_eq!(first["client_id"], client_id.as_str());
+    for member in [
+        "grant_types",
+        "response_types",
+        "token_endpoint_auth_method",
+    ] {
+        assert!(
+            first.get(member).is_some_and(|v| !v.is_null()),
+            "server-provisioned `{member}` must be returned: {first}"
+        );
+    }
+}

@@ -26,7 +26,13 @@ use std::collections::BTreeSet;
 // `error`, `resource_metadata`, etc. by exact equality rather than
 // fragile substring checks.
 fn parse_www_authenticate_params(header: &str) -> std::collections::HashMap<String, String> {
-    let mut out = std::collections::HashMap::new();
+    parse_www_authenticate_pairs(header).into_iter().collect()
+}
+
+/// The parameters of a single-challenge `WWW-Authenticate` value in the order
+/// they appear, repeats included.
+fn parse_www_authenticate_pairs(header: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
 
     // Skip the auth-scheme ("Bearer", "DPoP", …) then iterate parameters.
     let (_scheme, rest) = header
@@ -67,7 +73,7 @@ fn parse_www_authenticate_params(header: &str) -> std::collections::HashMap<Stri
             v
         };
 
-        out.insert(name, value);
+        out.push((name, value));
     }
     out
 }
@@ -476,6 +482,10 @@ async fn test_rfc9728_resource_identity_root() {
     );
 }
 
+// RFC 9728 Section 3.1: "If the resource identifier value contains a path or query component,
+// any terminating slash (/) following the host component MUST be removed before inserting
+// /.well-known/ and the well-known URI path suffix between the host component and the path
+// and/or query components."
 #[tokio::test]
 async fn test_rfc9728_resource_identity_path_variants() {
     // For every known protected resource prefix, the path variant
@@ -1114,4 +1124,97 @@ async fn test_rfc9728_dpop_required_metadata_consistent_with_runtime() {
     );
     let userinfo: serde_json::Value = serde_json::from_str(&body).expect("valid JSON");
     assert!(userinfo.get("sub").is_some(), "userinfo must return sub");
+}
+
+// RFC 7235 Section 3: "The server generating a 401 response MUST send a
+// WWW-Authenticate header field (Section 4.1) containing at least one
+// challenge applicable to the target resource."
+// RFC 7235 Section 2.1: "each parameter name MUST only occur once per challenge."
+// RFC 9110 Section 11.6.1 restates the first: "A server generating a 401
+// (Unauthorized) response MUST send a WWW-Authenticate header field containing
+// at least one challenge."
+// RFC 9110 Section 11.2 restates the second.
+// RFC 9110 Section 11.4: "an origin server SHOULD send a 401 (Unauthorized)
+// response that contains a WWW-Authenticate header field with at least one
+// (possibly new) challenge applicable to the requested resource."
+//
+// Not listed: GET /v1/credentials/github/status and POST
+// /v1/keys/register/start. Both answer 401 with no WWW-Authenticate header,
+// because their routers are mounted outside `resource_metadata::layer`.
+// RFC 9110 Section 15.5: "The server generating a 401 response MUST send a WWW-Authenticate
+// header field (Section 11.6.1) containing at least one challenge applicable to the target
+// resource."
+#[tokio::test]
+async fn test_rfc7235_every_401_carries_a_well_formed_challenge() {
+    let (app, _state) = test_app().await;
+
+    let requests: &[(&str, &str)] = &[
+        ("GET", "/oauth/userinfo"),
+        ("POST", "/oauth/userinfo"),
+        ("GET", "/oauth/register/no-such-client"),
+        ("GET", "/v1/keys"),
+        ("POST", "/v1/credentials/github/token"),
+        ("POST", "/v1/credentials/aws/token"),
+        ("POST", "/v1/credentials/ssh"),
+        ("DELETE", "/v1/keys/some-key"),
+        ("POST", "/api/v1/org/policies/validate"),
+        ("GET", "/api/v1/applications"),
+        ("GET", "/api/v1/org/scim-tokens"),
+        ("GET", "/api/v1/org/audit-events"),
+        ("GET", "/scim/v2/Users"),
+        ("GET", "/scim/v2/Groups"),
+    ];
+    let credentials: &[Option<&str>] = &[None, Some("Bearer not-a-real-token")];
+
+    let mut challenged = BTreeSet::new();
+    let mut unchallenged = Vec::new();
+    for (method, path) in requests {
+        for credential in credentials {
+            let headers: Vec<(&str, &str)> = credential
+                .iter()
+                .map(|value| ("Authorization", *value))
+                .collect();
+            let response = http_request_full(&app, method, path, None, &headers).await;
+            if response.status != StatusCode::UNAUTHORIZED {
+                continue;
+            }
+
+            let values: Vec<&str> = response
+                .headers
+                .get_all("www-authenticate")
+                .iter()
+                .map(|v| v.to_str().expect("valid UTF-8"))
+                .collect();
+            if values.is_empty() {
+                unchallenged.push(format!("{method} {path} ({credential:?})"));
+            }
+            for value in values {
+                let scheme = value.split_whitespace().next().unwrap_or_default();
+                assert!(
+                    scheme.eq_ignore_ascii_case("Bearer") || scheme.eq_ignore_ascii_case("DPoP"),
+                    "{method} {path}: unexpected challenge scheme in `{value}`"
+                );
+                let mut names = BTreeSet::new();
+                for (name, _) in parse_www_authenticate_pairs(value) {
+                    assert!(
+                        names.insert(name.clone()),
+                        "{method} {path}: parameter `{name}` repeats in `{value}`"
+                    );
+                }
+            }
+            challenged.insert((*method, *path));
+        }
+    }
+
+    assert!(
+        unchallenged.is_empty(),
+        "401 responses without WWW-Authenticate: {unchallenged:#?}"
+    );
+
+    // The loop skips anything that is not a 401, so make sure it saw them.
+    assert_eq!(
+        challenged.len(),
+        requests.len(),
+        "every listed endpoint must answer an unauthenticated request with 401, got {challenged:?}"
+    );
 }

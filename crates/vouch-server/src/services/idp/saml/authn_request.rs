@@ -268,6 +268,8 @@ mod tests {
     }
 
     // SAML Core §1.3.4: identifiers must be unique.
+    // SAML Core Section 3.2.1: "[...] An identifier for the request. It is of type xs:ID and
+    // MUST follow the requirements specified in Section [...]"
     #[test]
     fn two_calls_produce_different_ids() {
         let id1 = generate_request_id().unwrap();
@@ -315,6 +317,21 @@ mod tests {
             xml.contains(NAMEID_FORMAT_EMAIL),
             "XML must contain NameID format emailAddress: {xml}"
         );
+        // SAML Core Section 8.3.6: "The NameQualifier, SPNameQualifier, and SPProvidedID
+        // attributes MUST be omitted."
+        assert!(
+            xml.contains("<saml:Issuer>https://vouch.example.com</saml:Issuer>"),
+            "Issuer is the bare entity ID with no attributes: {xml}"
+        );
+        // SAML Core Section 3.4.1.1: "[...] if none exists, it MUST include this element with
+        // the AllowCreate attribute set to "true". [...]"
+        assert!(
+            xml.contains(r#"AllowCreate="true""#),
+            "NameIDPolicy lets the IdP create an identifier: {xml}"
+        );
+        // SAML Core Section 4.1.3.1: "[...] A SAML requester SHOULD issue requests with the
+        // highest request version supported by both the [...]"
+        assert!(xml.contains(r#" Version="2.0""#), "request version: {xml}");
     }
 
     // SAML Bindings §3.5.4: the HTTP-POST binding base64-encodes the message.
