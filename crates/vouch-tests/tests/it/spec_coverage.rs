@@ -484,8 +484,11 @@ fn validate_exclusions(root: &Path, cited: &BTreeSet<(String, String)>) -> Strin
 fn normative_coverage_does_not_regress() {
     let root = repo_root();
     let requirements = load_requirements(&root);
+    // A floor that catches a half-written requirements.tsv, not a coverage
+    // target. It counts statements left after scope and exclusions, a number
+    // triage legitimately lowers, so it sits well under the current count.
     assert!(
-        requirements.len() > 4000,
+        requirements.len() > 3000,
         "requirements.tsv looks truncated: {} in-scope statements",
         requirements.len()
     );

@@ -3401,3 +3401,59 @@ async fn test_scim_persist_failure_after_revocation_is_audited_as_refused() {
         assert_eq!(row["refusal"], "persist_error", "{row}");
     }
 }
+
+// RFC 7643 §2.4 on multi-valued attributes: "The primary attribute value
+// "true" MUST appear no more than once."; "When returning multi-valued
+// attributes, service providers SHOULD canonicalize the value returned (e.g.,
+// by returning a value for the sub-attribute "type", such as "home" or "work")
+// when appropriate (e.g., for email addresses and URLs)."; and service
+// providers "SHOULD NOT return the same (type, value) combination more than
+// once per attribute".
+// RFC 7643 §3.3: "The "schemas" attribute MUST contain at least one value,
+// which SHALL be the base schema for the resource."
+#[tokio::test]
+async fn test_rfc7643_user_emails_carry_one_primary_and_a_type() {
+    let (app, state) = test_app().await;
+    let token = create_test_scim_token(&state.store, "test-email-primary", "test-org").await;
+
+    // The client offers the same address twice and claims two primaries.
+    let (status, body) = http_post_json(
+        &app,
+        "/scim/v2/Users",
+        r#"{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            "userName": "primary@test-org.example.com",
+            "emails": [
+                {"value": "primary@test-org.example.com", "primary": true},
+                {"value": "primary@test-org.example.com", "primary": true}
+            ],
+            "active": true}"#,
+        &[("Authorization", &format!("Bearer {token}"))],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let user: serde_json::Value = serde_json::from_str(&body).expect("Valid JSON");
+
+    let schemas = user["schemas"].as_array().expect("schemas array");
+    assert_eq!(
+        schemas.first().and_then(|s| s.as_str()),
+        Some("urn:ietf:params:scim:schemas:core:2.0:User"),
+        "the base schema must be listed: {user}"
+    );
+
+    let emails = user["emails"].as_array().expect("emails array");
+    let primaries = emails.iter().filter(|e| e["primary"] == true).count();
+    assert_eq!(primaries, 1, "exactly one primary email: {user}");
+
+    let mut pairs = Vec::new();
+    for email in emails {
+        let kind = email["type"]
+            .as_str()
+            .expect("each email is returned with a type");
+        let value = email["value"].as_str().expect("each email has a value");
+        assert!(
+            !pairs.contains(&(kind, value)),
+            "the same (type, value) pair must not be returned twice: {user}"
+        );
+        pairs.push((kind, value));
+    }
+}

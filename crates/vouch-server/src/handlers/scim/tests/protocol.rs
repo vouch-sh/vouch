@@ -972,3 +972,68 @@ async fn test_rfc7644_accept_headers_and_utf8_round_trip() {
         );
     }
 }
+
+// RFC 7643 §6 on the ResourceType schema: "Unlike other core resources, all
+// attributes are REQUIRED unless otherwise specified."
+//   name: "When applicable, service providers MUST specify the name, e.g.,
+//   "User" or "Group".  This name is referenced by the "meta.resourceType"
+//   attribute in all resources."
+//   description: "When applicable, service providers MUST specify the
+//   description."
+//   schema: "This MUST be equal to the "id" attribute of the associated
+//   "Schema" resource."
+#[tokio::test]
+async fn test_rfc7643_resource_types_are_named_described_and_backed_by_a_schema() {
+    let (app, state) = test_app().await;
+
+    let (status, body) = http_get(&app, "/scim/v2/Schemas", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let schemas: serde_json::Value = serde_json::from_str(&body).expect("valid JSON");
+    let schema_ids: Vec<&str> = schemas["Resources"]
+        .as_array()
+        .expect("Resources array")
+        .iter()
+        .filter_map(|s| s["id"].as_str())
+        .collect();
+
+    let (status, body) = http_get(&app, "/scim/v2/ResourceTypes", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let listed: serde_json::Value = serde_json::from_str(&body).expect("valid JSON");
+    let types = listed["Resources"].as_array().expect("Resources array");
+    assert!(!types.is_empty(), "at least one resource type is published");
+
+    for resource_type in types {
+        for member in ["name", "description", "endpoint", "schema"] {
+            assert!(
+                resource_type[member]
+                    .as_str()
+                    .is_some_and(|v| !v.is_empty()),
+                "resource type is missing `{member}`: {resource_type}"
+            );
+        }
+        let schema = resource_type["schema"].as_str().expect("schema");
+        assert!(
+            schema_ids.contains(&schema),
+            "`schema` {schema} must be the id of a published Schema resource, got {schema_ids:?}"
+        );
+    }
+
+    // The name is what a real resource reports as its meta.resourceType.
+    let token = create_test_scim_token(&state.store, "resource-type-name", "test-org").await;
+    let (status, body) = http_post_json(
+        &app,
+        "/scim/v2/Groups",
+        r#"{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "Named"}"#,
+        &[("Authorization", &format!("Bearer {token}"))],
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let group: serde_json::Value = serde_json::from_str(&body).expect("valid JSON");
+    assert!(
+        types
+            .iter()
+            .any(|t| t["name"] == group["meta"]["resourceType"]),
+        "meta.resourceType {} must name a published resource type",
+        group["meta"]["resourceType"]
+    );
+}

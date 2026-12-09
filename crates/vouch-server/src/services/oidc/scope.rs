@@ -230,6 +230,26 @@ mod tests {
         assert_eq!(set.0.len(), 2);
     }
 
+    // OIDC Core §14: "Unicode Normalization [USA15] MUST NOT be applied at any
+    // point to either the JSON string or to the string it is to be compared
+    // against." and "Comparisons between the two strings MUST be performed as
+    // a Unicode code point to code point equality comparison." For lists, "a
+    // single ASCII space character (0x20) MUST be used as the delimiter."
+    #[test]
+    fn test_scope_values_are_compared_code_point_for_code_point() {
+        // Fullwidth letters normalize (NFKC) to "openid"; they are not it.
+        let fullwidth = "\u{ff4f}\u{ff50}\u{ff45}\u{ff4e}\u{ff49}\u{ff44}";
+        assert!(ScopeSet::parse(fullwidth).is_empty());
+        // Neither is a different case, nor a value carrying a combining mark.
+        assert!(ScopeSet::parse("OpenID").is_empty());
+        assert!(ScopeSet::parse("email\u{301}").is_empty());
+        assert!(ScopeSet::parse("openid").contains(OAuthScope::OpenId));
+
+        let joined = ScopeSet::all().to_space_separated();
+        assert_eq!(joined, "openid email");
+        assert_eq!(joined.matches(' ').count(), 1);
+    }
+
     #[test]
     fn test_parse_empty() {
         let set = ScopeSet::parse("");

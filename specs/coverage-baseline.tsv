@@ -144,65 +144,7 @@ oauth-multiple-response-types-1_0#1.1#e85dfd06	MUST NOT	When using these values 
 oauth-multiple-response-types-1_0#2.1#fb71350b	SHOULD NOT	This use of this parameter is NOT RECOMMENDED with a value that specifies the same Response Mode as the default Response Mode for the Response Type used.
 oauth-multiple-response-types-1_0#2.2#9af4e484	SHOULD	When a multiple-valued Response Type is defined, it is RECOMMENDED that the following encoding rules be applied for the issued response from the Authorization E
 oauth-multiple-response-types-1_0#2.2#a5c69b72	SHOULD	All parameters returned from the Authorization Endpoint SHOULD use the same Response Mode.
-oauth-multiple-response-types-1_0#3#1a5b2dc0	SHOULD	If a "redirect_uri" is supplied, the User Agent SHOULD be redirected there after granting or denying access.
-oauth-multiple-response-types-1_0#3#1e0773b2	MUST NOT	The default Response Mode for this Response Type is the fragment encoding and the query encoding MUST NOT be used.
-oauth-multiple-response-types-1_0#3#5e6047a5	SHOULD	Both successful and error responses SHOULD be returned using the supplied Response Mode, or if none is supplied, using the default Response Mode.
-oauth-multiple-response-types-1_0#3#7e89978c	MUST	id_token When supplied as the "response_type" parameter in an OAuth 2.0 Authorization Request, a successful response MUST include the parameter "id_token".
-oauth-multiple-response-types-1_0#3#95930a6c	SHOULD NOT	The Authorization Server SHOULD NOT return an OAuth 2.0 Authorization Code, Access Token, or Access Token Type in a successful response to the grant request.
-oauth-multiple-response-types-1_0#3#b3b8314c	MUST	The intended purpose of the "id_token" is that it MUST provide an assertion of the identity of the Resource Owner as understood by the Authorization Server.
-oauth-multiple-response-types-1_0#3#b52ff8e8	MUST	The assertion MUST specify a targeted audience, e.g. the requesting Client.
-oauth-multiple-response-types-1_0#3#fac52ba4	MUST	The request MAY include a "state" parameter, and if so, the Authorization Server MUST echo its value as a response parameter when issuing either a successful re
-oauth-multiple-response-types-1_0#4#0726a8c4	SHOULD NOT	none When supplied as the "response_type" parameter in an OAuth 2.0 Authorization Request, the Authorization Server SHOULD NOT return an OAuth 2.0 Authorization
-oauth-multiple-response-types-1_0#4#1a5b2dc0	SHOULD	If a "redirect_uri" is supplied, the User Agent SHOULD be redirected there after granting or denying access.
-oauth-multiple-response-types-1_0#4#5e6047a5	SHOULD	Both successful and error responses SHOULD be returned using the supplied Response Mode, or if none is supplied, using the default Response Mode.
-oauth-multiple-response-types-1_0#4#93b05b13	SHOULD NOT	The Response Type "none" SHOULD NOT be combined with other Response Types.
-oauth-multiple-response-types-1_0#4#fac52ba4	MUST	The request MAY include a "state" parameter, and if so, the Authorization Server MUST echo its value as a response parameter when issuing either a successful re
-oauth-multiple-response-types-1_0#5#1e0773b2	MUST NOT	The default Response Mode for this Response Type is the fragment encoding and the query encoding MUST NOT be used.
-oauth-multiple-response-types-1_0#5#30fee0c7	MUST	code id_token When supplied as the value for the "response_type" parameter, a successful response MUST include both an Authorization Code and an "id_token".
-oauth-multiple-response-types-1_0#5#5e6047a5	SHOULD	Both successful and error responses SHOULD be returned using the supplied Response Mode, or if none is supplied, using the default Response Mode.
-oauth-multiple-response-types-1_0#5#6231ecd6	MUST	code token When supplied as the value for the "response_type" parameter, a successful response MUST include an Access Token, an Access Token Type, and an Author
-oauth-multiple-response-types-1_0#5#9b19555e	MUST	code id_token token When supplied as the value for the "response_type" parameter, a successful response MUST include an Authorization Code, an "id_token", an Ac
-oauth-multiple-response-types-1_0#5#b82b5f28	MUST	For all these Response Types, the request MAY include a "state" parameter, and if so, the Authorization Server MUST echo its value as a response parameter when 
-oauth-multiple-response-types-1_0#5#d874ebf6	MUST	id_token token When supplied as the value for the "response_type" parameter, a successful response MUST include an Access Token, an Access Token Type, and an "i
 oauth-multiple-response-types-1_0#7#40386119	MUST NOT	Thus, while it is safe to encode an Authorization Code as a query parameter when using a Confidential Client (because it can't be used without the Client Secret
-oidc-backchannel-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-backchannel-1_0#2.1#5c009850	SHOULD	It SHOULD also register this related metadata value:
-oidc-backchannel-1_0#2.2#2526251d	MUST	The back-channel logout URI MAY include an "application/x-www-form-urlencoded" formatted query component, per Section 3.4 of [RFC3986], which MUST be retained w
-oidc-backchannel-1_0#2.2#5c009850	SHOULD	It SHOULD also register this related metadata value:
-oidc-backchannel-1_0#2.2#7663cc89	MUST	The back-channel logout URI MUST be an absolute URI as defined by Section 4.3 of [RFC3986].
-oidc-backchannel-1_0#2.2#8091ceb8	SHOULD	This URL SHOULD use the "https" scheme and MAY contain port, path, and query parameter components; however, it MAY use the "http" scheme, provided that the Clie
-oidc-backchannel-1_0#2.2#f8272b85	MUST NOT	The back-channel logout URI MUST NOT include a fragment component.
-oidc-backchannel-1_0#2.4#093ad65e	SHOULD	It is RECOMMENDED that Logout Tokens be explicitly typed.
-oidc-backchannel-1_0#2.4#38ca023f	MUST	The corresponding member value MUST be a JSON object and SHOULD be the empty JSON object "{}".
-oidc-backchannel-1_0#2.4#4c39a251	MUST	A Logout Token MUST be signed and MAY also be encrypted.
-oidc-backchannel-1_0#2.4#5cdebcb2	SHOULD	If the Logout Token is encrypted, it SHOULD replicate the "iss" (issuer) claim in the JWT Header Parameters, as specified in Section 5.3 of [JWT].
-oidc-backchannel-1_0#2.4#872543b6	MUST NOT	A "nonce" Claim MUST NOT be present.
-oidc-backchannel-1_0#2.4#8aa20086	MUST NOT	The following Claim MUST NOT be used within the Logout Token:
-oidc-backchannel-1_0#2.4#ba3b1ef3	MUST	Any Claims used that are not understood MUST be ignored.
-oidc-backchannel-1_0#2.4#c501aea4	MUST	A Logout Token MUST contain either a "sub" or a "sid" Claim, and MAY contain both.
-oidc-backchannel-1_0#2.5#5d4acf34	MUST	Values that are not understood by the implementation MUST be ignored.
-oidc-backchannel-1_0#2.5#61f56eab	SHOULD NOT	In all other cases, the OP SHOULD NOT retransmit a Back-Channel Logout Request.
-oidc-backchannel-1_0#2.5#ba005329	SHOULD	In this case, the OP SHOULD delay retransmission for an appropriate amount of time to avoid overwhelming the RP.
-oidc-backchannel-1_0#2.6#09d47027	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 11. Optionally verify that any "sid" Logout To
-oidc-backchannel-1_0#2.6#1613b305	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows:
-oidc-backchannel-1_0#2.6#1840d519	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 10. Optionally verify that any "sub" Logout To
-oidc-backchannel-1_0#2.6#2fe73ae2	SHOULD	Like ID Tokens, selection of the algorithm used is governed by the "id_token_signing_alg_values_supported" Discovery parameter and the "id_token_signed_response
-oidc-backchannel-1_0#2.6#4c7f2bb2	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 2. Validate the Logout Token signature in the 
-oidc-backchannel-1_0#2.6#6de0d21c	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 6. Verify that the Logout Token contains an "e
-oidc-backchannel-1_0#2.6#72700bf8	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 9. Optionally verify that the "iss" Logout Tok
-oidc-backchannel-1_0#2.6#8d51abaa	SHOULD	If ID Token encryption was negotiated with the OP at Registration time and the Logout Token is not encrypted, the RP SHOULD reject it.
-oidc-backchannel-1_0#2.6#a2586172	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 4. Validate the "iss", "aud", "iat", and "exp"
-oidc-backchannel-1_0#2.6#d4b2b9c5	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 7. Verify that the Logout Token does not conta
-oidc-backchannel-1_0#2.6#ddfc596b	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 5. Verify that the Logout Token contains a "su
-oidc-backchannel-1_0#2.6#e1d5c515	MUST NOT	Additionally, an "alg" with the value "none" MUST NOT be used for Logout Tokens.
-oidc-backchannel-1_0#2.6#e87d8b4c	MUST	Upon receiving a logout request at the back-channel logout URI, the RP MUST validate the Logout Token as follows: 8. Optionally verify that another Logout Token
-oidc-backchannel-1_0#2.7#157b41cd	SHOULD	Refresh tokens issued without the "offline_access" property to a session being logged out SHOULD be revoked.
-oidc-backchannel-1_0#2.7#e90dd02a	SHOULD NOT	Refresh tokens issued with the "offline_access" property normally SHOULD NOT be revoked.
-oidc-backchannel-1_0#2.8#13748e39	MUST	If the logout request was invalid or the logout failed, the RP MUST respond with HTTP 400 Bad Request.
-oidc-backchannel-1_0#2.8#a6a6d1ee	SHOULD	The RP's response SHOULD include the "Cache-Control" HTTP response header field with a "no-store" value, keeping the response from being cached to prevent cache
-oidc-backchannel-1_0#2.8#e1e62a7d	MUST	If the logout succeeded, the RP MUST respond with HTTP 200 OK.
-oidc-backchannel-1_0#2.8#f9aefdc3	MUST	"error" parameter is REQUIRED when a response body is present and the "error_description" parameter is OPTIONAL.
-oidc-backchannel-1_0#3#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
 oidc-core-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oidc-core-1_0#1.2#0ef90b03	MUST	The UserInfo Endpoint URL MUST use the "https" scheme and MAY contain port, path, and query parameter components.
 oidc-core-1_0#1.2#2106ea6b	MUST	The Request URI contents MUST be retrievable by the Authorization Server.
@@ -224,11 +166,6 @@ oidc-core-1_0#11#9b9b780f	MUST	o MUST ensure that the prompt parameter contains 
 oidc-core-1_0#11#e9f36400	MUST	When offline access is requested, a "prompt" parameter value of "consent" MUST be used unless other conditions for processing the request permitting offline acc
 oidc-core-1_0#11#ed6321c9	MUST	o MUST ignore the "offline_access" request unless the Client is using a "response_type" value that would result in an Authorization Code being returned,.
 oidc-core-1_0#13.3#45a68306	SHOULD	Omitted parameters and parameters with no value SHOULD be omitted from the object and not represented by a JSON "null" value, unless otherwise specified.
-oidc-core-1_0#14#250a7027	MUST NOT	Unicode Normalization [USA15] MUST NOT be applied at any point to either the JSON string or to the string it is to be compared against.
-oidc-core-1_0#14#35645fe7	MUST	In all such cases, a single ASCII space character (0x20) MUST be used as the delimiter.
-oidc-core-1_0#14#982f7d72	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below:
-oidc-core-1_0#14#ad4cb0a2	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON applied escaping to produce an ar
-oidc-core-1_0#14#b8a32e4c	MUST	Comparisons between the two strings MUST be performed as a Unicode code point to code point equality comparison.
 oidc-core-1_0#15.2#2a6851c1	MUST	Response Types These OpenID Providers MUST support the "id_token" Response Type and all that are not Self-Issued OPs MUST also support the "code" and "id_token 
 oidc-core-1_0#15.2#384a0fda	MUST	In addition to the features listed above, OpenID Providers supporting dynamic establishment of relationships with RPs that they do not have a pre-configured rel
 oidc-core-1_0#15.2#5072a19f	MUST	UserInfo Endpoint All dynamic OPs that issue Access Tokens MUST support the UserInfo Endpoint, as defined in Section 5.3. (Self-Issued OPs do not issue Access T
@@ -323,59 +260,9 @@ oidc-discovery-1_0#5#982f7d72	MUST	Therefore, comparisons between JSON strings a
 oidc-discovery-1_0#5#ad4cb0a2	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON applied escaping to produce an ar
 oidc-discovery-1_0#5#b8a32e4c	MUST	Comparisons between the two strings MUST be performed as a Unicode code point to code point equality comparison.
 oidc-discovery-1_0#6#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
-oidc-frontchannel-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-frontchannel-1_0#2#4d262848	MUST NOT	The logout URI MUST NOT include a fragment component.
-oidc-frontchannel-1_0#2#59517671	MUST	An "iss" (issuer) query parameter and a "sid" (session ID) query parameter MAY be included by the OP to enable the RP to validate the request and to determine w
-oidc-frontchannel-1_0#2#5c009850	SHOULD	It SHOULD also register this related metadata value:
-oidc-frontchannel-1_0#2#6c752797	MUST	The OP MAY add these query parameters when rendering the logout URI, and if either is included, both MUST be:
-oidc-frontchannel-1_0#2#8091ceb8	SHOULD	This URL SHOULD use the "https" scheme and MAY contain port, path, and query parameter components; however, it MAY use the "http" scheme, provided that the Clie
-oidc-frontchannel-1_0#2#87d29f56	MUST	The logout URI MAY include an "application/x-www-form-urlencoded" formatted query component, per Section 3.4 of [RFC3986], which MUST be retained when adding ad
-oidc-frontchannel-1_0#2#a6a6d1ee	SHOULD	The RP's response SHOULD include the "Cache-Control" HTTP response header field with a "no-store" value, keeping the response from being cached to prevent cache
-oidc-frontchannel-1_0#2#b1da1fef	MUST	The logout URI MUST be an absolute URI as defined by Section 4.3 of [RFC3986].
-oidc-frontchannel-1_0#2#ecde892b	MUST	The domain, port, and scheme of this URL MUST be the same as that of a registered Redirection URI value.
-oidc-frontchannel-1_0#3#5c009850	SHOULD	It SHOULD also register this related metadata value:
-oidc-frontchannel-1_0#4#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
 oidc-registration-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-registration-1_0#10.1.1#17d193b5	MUST	o Client Metadata Description: JWE "alg" algorithm REQUIRED for encrypting the ID Token issued to this Client.
-oidc-registration-1_0#10.1.1#2d335622	MUST	o Client Metadata Description: JWE "enc" algorithm REQUIRED for encrypting the ID Token issued to this Client.
-oidc-registration-1_0#10.1.1#4a53b77e	MUST	o Client Metadata Description: JWS "alg" algorithm REQUIRED for signing the ID Token issued to this Client.
-oidc-registration-1_0#10.1.1#566827a2	MUST	o Client Metadata Description: JWE "alg" algorithm REQUIRED for encrypting UserInfo Responses.
-oidc-registration-1_0#10.1.1#5c08ee47	MUST	o Client Metadata Description: JWS "alg" algorithm that MUST be used for signing the JWT used to authenticate the Client at the Token Endpoint for the "private_
-oidc-registration-1_0#10.1.1#6134f4af	MUST	o Client Metadata Description: JWS "alg" algorithm that MUST be used for signing Request Objects sent to the OP.
-oidc-registration-1_0#10.1.1#65ee843f	MUST	o Client Metadata Description: Boolean value specifying whether the "auth_time" Claim in the ID Token is REQUIRED.
-oidc-registration-1_0#10.1.1#7620ff54	MUST	o Client Metadata Description: JWE "enc" algorithm REQUIRED for encrypting UserInfo Responses.
-oidc-registration-1_0#10.1.1#ad3ed3c2	MUST	o Client Metadata Description: JWS "alg" algorithm REQUIRED for signing UserInfo Responses.
 oidc-registration-1_0#2.1#448048f0	SHOULD	To facilitate interoperability, it is RECOMMENDED that any human- readable fields sent without language tags contain values suitable for display on a wide varie
 oidc-registration-1_0#2.1#e11d1b9a	MUST	If such a human-readable field is sent without a language tag, parties using it MUST NOT make any assumptions about the language, character set, or script of th
-oidc-registration-1_0#3#3d3871c4	SHOULD	To support open Dynamic Registration, the Client Registration Endpoint SHOULD accept registration requests without OAuth 2.0 Access Tokens.
-oidc-registration-1_0#3#9dd45e6e	SHOULD	The Client Registration Endpoint SHOULD support the use of Cross-Origin Resource Sharing (CORS) [CORS] and/or other methods as appropriate to enable JavaScript 
-oidc-registration-1_0#3#c514b485	MUST	If an Initial Access Token is required for Client registration, the Client Registration Endpoint MUST be able to accept these Access Tokens in the manner descri
-oidc-registration-1_0#3.2#02589bc9	SHOULD	A successful response SHOULD use the HTTP 201 Created status code and return a JSON document [RFC8259] using the "application/json" content type with the follow
-oidc-registration-1_0#3.2#2da41ce6	MUST	This URL MUST use the "https" scheme.
-oidc-registration-1_0#3.2#769a567b	MUST	Implementations MUST either return both a Client Configuration Endpoint and a Registration Access Token or neither of them.
-oidc-registration-1_0#3.2#8262cb0a	MUST NOT	The same Client Secret value MUST NOT be assigned to multiple Clients.
-oidc-registration-1_0#3.2#a67016d5	MUST	An Authorization Server MAY ignore values provided by the client and MUST ignore any fields sent by the Client that it does not understand.
-oidc-registration-1_0#3.2#bac280d5	MUST NOT	It MUST NOT be currently valid for any other registered Client.
-oidc-registration-1_0#3.2#c225d550	MUST	If this happens, the Authorization Server MUST include these fields in the response to the Client.
-oidc-registration-1_0#3.2#e4c3a396	MUST	client_secret_expires_at REQUIRED if "client_secret" is issued.
-oidc-registration-1_0#4#2a1d97fb	SHOULD	The Client Configuration Endpoint SHOULD support the use of Cross-Origin Resource Sharing (CORS) [CORS] and/or other methods as appropriate to enable JavaScript
-oidc-registration-1_0#4#b209d576	MUST	The Client MUST use its Registration Access Token in all calls to this endpoint as an OAuth 2.0 Bearer Token [RFC6750].
-oidc-registration-1_0#4.1#207bdbc4	MUST	If a Client Configuration Endpoint and a Registration Access Token are returned by the initial registration of the Client, the Authorization Server MUST provide
-oidc-registration-1_0#4.1#80d690a7	MUST NOT	The Authorization Server MUST NOT expect the Client to construct or discover this URL on its own.
-oidc-registration-1_0#4.1#a159f368	MUST	These common patterns can help the Server to more easily determine the Client to which the request pertains, which MUST be matched against the Client to which t
-oidc-registration-1_0#4.1#aa0f8a60	MUST	The Client MUST use the URL as given by the server and MUST NOT construct this URL from component pieces.
-oidc-registration-1_0#4.1#ebd76cf8	SHOULD	It is RECOMMENDED that this endpoint URL be formed through the use of a server-constructed URL string which combines the Client Registration Endpoint's URL and 
-oidc-registration-1_0#4.2#316fd1fa	SHOULD	This operation SHOULD be idempotent -- not causing changes to the Client configuration.
-oidc-registration-1_0#4.3#3ac51c88	SHOULD NOT	However, since Read operations are intended to be idempotent, the Client Read Request itself SHOULD NOT cause changes to the Client's registered Metadata values
-oidc-registration-1_0#4.3#63f36f9f	SHOULD	A successful response SHOULD use the HTTP 200 OK status code and return a JSON document [RFC8259] using the "application/json" content type with the Client Meta
-oidc-registration-1_0#4.3#b87c32b4	SHOULD	Upon a successful read operation, the Authorization Server SHOULD return all registered Metadata about this Client, including any fields provisioned by the Auth
-oidc-registration-1_0#4.4#0d4d8558	MUST	If the Client does not exist on this server, the Client is invalid, or the Registration Access Token used is invalid, the server MUST respond with the HTTP 401 
-oidc-registration-1_0#4.4#7fce80e8	MUST	The values registered in "redirect_uris" MUST be included in the elements of the array, or registration MUST fail.
-oidc-registration-1_0#4.4#993b5687	MUST	This MUST be validated at registration time; there is no requirement for the OP to retain the contents of this JSON file or to retrieve or revalidate its conten
-oidc-registration-1_0#4.4#a26d75d0	MUST NOT	Note that for security reasons, to inhibit brute force attacks, endpoints MUST NOT return the HTTP 404 Not Found.
-oidc-registration-1_0#4.4#c69249b4	MUST	If the Client does not have permission to read its record, the server MUST return an HTTP 403 Forbidden.
-oidc-registration-1_0#4.4#ce865adb	MUST	If the Registration Access Token used to make this request is not valid, the server MUST respond with an error as described in OAuth Bearer Token Usage [RFC6750
-oidc-registration-1_0#4.4#e80bf4fb	MUST	The value of the "sector_identifier_uri" MUST be a URL using the "https" scheme that references a JSON file containing an array of "redirect_uri" values.
 oidc-registration-1_0#6#250a7027	MUST NOT	Unicode Normalization [USA15] MUST NOT be applied at any point to either the JSON string or to the string it is to be compared against.
 oidc-registration-1_0#6#982f7d72	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below:
 oidc-registration-1_0#6#ad4cb0a2	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON applied escaping to produce an ar
@@ -391,43 +278,6 @@ oidc-registration-1_0#9.3#e2c5105b	MUST	Whenever TLS is used, a TLS server certi
 oidc-rpinitiated-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
 oidc-rpinitiated-1_0#3.1#6ee0ceb8	SHOULD	These URLs SHOULD use the "https" scheme and MAY contain port, path, and query parameter components; however, they MAY use the "http" scheme, provided that the 
 oidc-rpinitiated-1_0#5#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
-oidc-session-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-session-1_0#2#54816527	MUST NOT	It MUST NOT contain the space (" ") character.
-oidc-session-1_0#2#d6199ba7	MUST	This is REQUIRED if session management is supported.
-oidc-session-1_0#2#fa23a055	MUST	When the OP supports session management, it MUST also return the Session State as an additional "session_state" parameter in the Authentication Response and SHO
-oidc-session-1_0#3.1#22b0bfac	MUST NOT	Upon receipt of "error", the RP MUST NOT perform re-authentication with "prompt=none", so as to not cause potential infinite loops that generate network traffic
-oidc-session-1_0#3.1#331fd0c8	MUST	The RP loads an invisible iframe from itself. This iframe MUST know: o the ID of the OP iframe, as described in Section 3.2, so that it can postMessage to the O
-oidc-session-1_0#3.1#4152a735	MUST	It MUST reject postMessage requests from any other source origin, to prevent cross-site scripting attacks.
-oidc-session-1_0#3.1#4c1998d8	MUST	The RP loads an invisible iframe from itself. This iframe MUST know: o the origin URL of the OP iframe, so that it can ensure messages are dispatched to and onl
-oidc-session-1_0#3.1#84439fc7	MUST	Upon receipt of "changed", the RP MUST perform re-authentication with "prompt=none" to obtain the current session state at the OP.
-oidc-session-1_0#3.1#af7189cf	SHOULD	When the RP detects a session state change, it SHOULD first try a "prompt=none" request within an iframe to obtain a new ID Token and session state, sending the
-oidc-session-1_0#3.1#b470cb10	SHOULD	If the RP receives an ID token for the same End-User, it SHOULD simply update the value of the session state.
-oidc-session-1_0#3.1#bf85f76f	MUST	The RP loads an invisible iframe from itself. This iframe MUST know: o Client ID + " " + Session State
-oidc-session-1_0#3.1#d8c285e1	MUST	The RP iframe MUST enforce that it only processes messages from the origin of the OP frame.
-oidc-session-1_0#3.2#110a2f01	SHOULD	If the postMessage received is syntactically malformed in such a way that the posted Client ID and origin URL cannot be determined or are syntactically invalid,
-oidc-session-1_0#3.2#1977cf66	MUST	If the received value and the calculated value do not match, then the OP iframe MUST postMessage the string "changed" back to the source.
-oidc-session-1_0#3.2#1b859cdf	SHOULD	Thus, the OP SHOULD update the value of the User Agent state in response to such meaningful events.
-oidc-session-1_0#3.2#2bca51d0	SHOULD	In the case of an authorized Client (successful Authentication Response), the OP SHOULD change the value of the session state returned to the Client under one o
-oidc-session-1_0#3.2#320c0c5d	MUST	If it matched, then it MUST postMessage the string "unchanged".
-oidc-session-1_0#3.2#32c0a719	MUST	The OP iframe MUST recalculate it from the previously obtained Client ID, the source origin URL (from the postMessage), and the current OP User Agent state.
-oidc-session-1_0#3.2#3cfee083	SHOULD	It is RECOMMENDED that the OP not update the User Agent state too frequently in the absence of meaningful events so as to spare excessive network traffic at the
-oidc-session-1_0#3.2#473c8a1c	MUST	It MUST reject postMessage requests from any other source origin to prevent cross-site scripting attacks.
-oidc-session-1_0#3.2#5a12ab4d	SHOULD	It is RECOMMENDED that the User Agent state SHOULD NOT vary too frequently in the absence of such events to minimize network traffic caused by the Client's resp
-oidc-session-1_0#3.2#68160bb8	SHOULD	In addition, the User Agent state used to verify the session state SHOULD change with such events.
-oidc-session-1_0#3.2#9ffda8e0	SHOULD	In the case of an authorized Client (successful Authentication Response), the OP SHOULD change the value of the session state returned to the Client under one o
-oidc-session-1_0#3.2#bc273022	SHOULD	In the case of an authorized Client (successful Authentication Response), the OP SHOULD change the value of the session state returned to the Client under one o
-oidc-session-1_0#3.2#c9f94215	SHOULD	In the case of an unsuccessful Authentication Request that results in an Authentication Error Response as specified in Section 3.1.2.6 of OpenID Connect Core 1.
-oidc-session-1_0#3.2#d6e48d17	MUST	The OP iframe MUST enforce that the caller is from an expected origin.
-oidc-session-1_0#3.2#e2a97690	SHOULD	unsuccessful Authentication Requests SHOULD, in addition to the User Agent state, incorporate sufficient randomness in the form of a salt so as to prevent ident
-oidc-session-1_0#3.2#ed504c80	MUST	The RP MUST assign an "id" attribute to the iframe so that it can address it, as described above.
-oidc-session-1_0#3.3#1948460d	MUST	This OpenID Provider Metadata parameter MUST be included in the Server's discovery responses when Session Management and Discovery are supported:
-oidc-session-1_0#3.3#3454bfc1	MUST	This URL MUST use the "https" scheme and MAY contain port, path, and query parameter components.
-oidc-session-1_0#3.3#d7390baa	MUST	check_session_iframe REQUIRED.
-oidc-session-1_0#4#3a263950	MUST	If any of the validation procedures defined in this specification fail, any operations requiring the information that failed to correctly validate MUST be abort
-oidc-session-1_0#5#ceaaa78b	MUST	All of these Relying Parties and OpenID Providers MUST implement the features that are listed in this specification as being "REQUIRED" or are described with a 
-oidc-session-1_0#6#473c8a1c	MUST	It MUST reject postMessage requests from any other source origin to prevent cross-site scripting attacks.
-oidc-session-1_0#6#d6e48d17	MUST	The OP iframe MUST enforce that the caller is from an expected origin.
-oidc-session-1_0#6#d8c285e1	MUST	The RP iframe MUST enforce that it only processes messages from the origin of the OP frame.
 rfc3279#0#c7b2e428	MUST	This specification supplements [RFC 3280], "Internet X.509 Public Key Infrastructure: Certificate and Certificate Revocation List (CRL) Profile." Implementation
 rfc3279#2#5c7947f1	MUST	When using any of the algorithms identified in this specification, conforming CAs and applications MUST support them as described.
 rfc3279#2#c9088d76	MUST	Conforming CAs and applications MUST, at a minimum, support digital signatures and public keys for one of the specified algorithms.
@@ -846,32 +696,6 @@ rfc6750#5.3#83ece719	SHOULD	Instead, bearer tokens SHOULD be passed in HTTP mess
 rfc6750#5.3#94b3c200	MUST NOT	Don't store bearer tokens in cookies: Implementations MUST NOT store bearer tokens within cookies that can be sent in the clear (which is the default transmissi
 rfc6750#5.3#aceab36d	MUST	Always use TLS (https): Clients MUST always use TLS [RFC5246] (https) or equivalent transport security when making requests with bearer tokens.
 rfc6750#5.3#e5b159d9	SHOULD NOT	Don't pass bearer tokens in page URLs: Bearer tokens SHOULD NOT be passed in page URLs (for example, as query string parameters).
-rfc6797#13#4d9f5152	MUST	If a user agent does not implement IDNA2008, the user agent MUST implement IDNA2003.
-rfc6797#13#c3d414ab	SHOULD	In order to facilitate their IDNA transition, user agents SHOULD implement IDNA2008 [RFC5890] and MAY implement [RFC5895] (see also Section 7 of [RFC5894]) or [
-rfc6797#8.1#08bdc0e6	MUST	If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar specified in Section 6.1 ("Strict-Transport-Secur
-rfc6797#8.1#4011df0d	MUST	If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar specified in Section 6.1 ("Strict-Transport-Secur
-rfc6797#8.1#cdad726c	MUST	o The UA MUST ignore any STS header fields not conforming to the grammar specified in Section 6.1 ("Strict-Transport-Security HTTP Response Header Field").
-rfc6797#8.1#d2f10f43	MUST	o If an HTTP response is received over insecure transport, the UA MUST ignore any present STS header field(s).
-rfc6797#8.1#dc10226b	MUST	If an HTTP response, received over a secure transport, includes an STS header field, conforming to the grammar specified in Section 6.1 ("Strict-Transport-Secur
-rfc6797#8.1#f4592cf3	MUST	If the max-age header field value token has a value of zero, the UA MUST remove its cached HSTS Policy information (including the includeSubDomains directive, i
-rfc6797#8.1#f998ccb3	MUST	If a UA receives more than one STS header field in an HTTP response message over secure transport, then the UA MUST process only the first such header field.
-rfc6797#8.1.1#1829b533	MUST	Otherwise, if the substring does not congruently match a Known HSTS Host's domain name, per the matching procedure specified in Section 8.2 ("Known HSTS Host Do
-rfc6797#8.1.1#2b0780c2	MUST NOT	The UA MUST NOT modify the expiry time or the includeSubDomains directive of any superdomain matched Known HSTS Host.
-rfc6797#8.1.1#6756ddec	MUST	The UA MUST evict all expired Known HSTS Hosts from its cache if, at any time, an expired Known HSTS Host exists in the cache.
-rfc6797#8.1.1#9d813be5	MUST NOT	If the substring matching the host production from the Request-URI (of the message to which the host responded) syntactically matches the IP-literal or IPv4addr
-rfc6797#8.3#09d32d60	MUST	The UA MUST replace the URI scheme with "https" [RFC2818], and.
-rfc6797#8.3#0f80bc04	MUST NOT	if the URI does not contain an explicit port component, the UA MUST NOT add one.
-rfc6797#8.3#57d5f566	MUST	Whenever the UA prepares to "load" (also known as "dereference") any "http" URI [RFC3986] (including when following HTTP redirects [RFC2616]), the UA MUST first
-rfc6797#8.3#5a467caf	MUST	Whenever the UA prepares to "load" (also known as "dereference") any "http" URI [RFC3986] (including when following HTTP redirects [RFC2616]), the UA MUST first
-rfc6797#8.3#6faa0301	MUST	Whenever the UA prepares to "load" (also known as "dereference") any "http" URI [RFC3986] (including when following HTTP redirects [RFC2616]), the UA MUST first
-rfc6797#8.3#8363774f	MUST	if the URI contains an explicit port component of "80", then the UA MUST convert the port component to be "443", or.
-rfc6797#8.3#bf2911bb	MUST	Otherwise, the substring is a given domain name, which MUST be matched against the UA's Known HSTS Hosts using the procedure in Section 8.2 ("Known HSTS Host Do
-rfc6797#8.3#d4c86b4f	MUST	Whenever the UA prepares to "load" (also known as "dereference") any "http" URI [RFC3986] (including when following HTTP redirects [RFC2616]), the UA MUST first
-rfc6797#8.3#e8b53202	MUST	Whenever the UA prepares to "load" (also known as "dereference") any "http" URI [RFC3986] (including when following HTTP redirects [RFC2616]), the UA MUST first
-rfc6797#8.3#ec6f91ec	MUST	if the URI contains an explicit port component that is not equal to "80", the port component value MUST be preserved; otherwise,.
-rfc6797#8.4#9a6619e3	MUST	When connecting to a Known HSTS Host, the UA MUST terminate the connection (see also Section 12 ("User Agent Implementation Advice")) if there are any errors, w
-rfc6797#8.5#ddd1724c	MUST NOT	UAs MUST NOT heed http-equiv="Strict-Transport-Security" attribute settings on <meta> elements [W3C.REC-html401-19991224] in received content.
-rfc6797#8.6#6e9717f6	MUST	If a UA receives HTTP responses from a Known HSTS Host over a secure channel but the responses are missing the STS header field, the UA MUST continue to treat t
 rfc6797#9.2#7a92bf3e	MUST NOT	Effective request URIs are compared using the rules described in [RFC2616] Section 3.2.3, except that empty path components MUST NOT be treated as equivalent to
 rfc7009#5#4c44a180	MUST	Appropriate countermeasures, which should be in place for the token endpoint as well, MUST be applied to the revocation endpoint (see [RFC6819], Section 4.4.1.1
 rfc7009#5#97dd6d40	MUST	Care MUST be taken to prevent malicious clients from exploiting this feature to launch denial-of-service attacks.
@@ -1009,17 +833,7 @@ rfc7643#2.3.7#8d500e39	MUST	The value MUST be the absolute or relative URI of th
 rfc7643#2.3.7#c4e7c99d	MUST	A reference URI MUST be to an HTTP-addressable resource.
 rfc7643#2.3.8#2f804e32	MUST NOT	Servers and clients MUST NOT require or expect attributes to be in any specific order when an object is either generated or analyzed.
 rfc7643#2.3.8#3e00e170	MUST NOT	A complex attribute MUST NOT contain sub-attributes that have sub-attributes (i.e., that are complex).
-rfc7643#2.4#556a6494	MUST	The primary attribute value "true" MUST appear no more than once.
-rfc7643#2.4#78c0c48e	MUST	While the representation of a resource may vary in different SCIM protocol API versions (see Section 3.13 of [RFC7644]), URIs for SCIM resources with an API ver
-rfc7643#2.4#b01b84bf	SHOULD	When returning multi-valued attributes, service providers SHOULD canonicalize the value returned (e.g., by returning a value for the sub-attribute "type", such 
-rfc7643#2.4#b24f93db	MUST	The predefined sub-attributes listed in this section can be used with multi-valued attribute objects, but these sub-attributes MUST be used with the meanings de
-rfc7643#2.4#d2ca905c	MUST	o objects with a set of sub-attributes and values, using the JSON object format defined in Section 4 of [RFC7159], in which case they SHALL be considered to be 
-rfc7643#2.4#dd5054eb	SHOULD NOT	Service providers MAY return element objects with the same "value" sub-attribute more than once with a different "type" sub-attribute (e.g., the same email addr
-rfc7643#2.4#edd35ff5	MUST	If not specified, the value of "primary" SHALL be assumed to be "false".
 rfc7643#2.5#0f579275	MUST	Unassigned attributes, the null value, or an empty array (in the case of a multi-valued attribute) SHALL be considered to be equivalent in "state".
-rfc7643#3.3#01ed5142	SHOULD	Schema extensions SHOULD avoid redefining any attributes defined in this specification and SHOULD follow conventions defined in this specification.
-rfc7643#3.3#2a06b145	MUST	The "schemas" attribute MUST contain at least one value, which SHALL be the base schema for the resource.
-rfc7643#3.3#5ea4e62e	MUST	Except for the base object schema, the schema extension URI SHALL be used as a JSON container to distinguish attributes belonging to the extension namespace fro
 rfc7643#4.1.2#1c910004	SHOULD	No official canonicalization rules exist for all instant messaging addresses, but service providers SHOULD, when appropriate, remove all whitespace and convert 
 rfc7643#4.1.2#20f1c101	SHOULD	The value SHOULD be specified according to [RFC5321].
 rfc7643#4.1.2#2cb64b14	SHOULD	The value SHOULD be specified according to the format defined in [RFC3966], e.g., 'tel:+1-201-555-0123'.
@@ -1035,12 +849,6 @@ rfc7643#4.1.2#a14eb50a	SHOULD	The "type" sub-attribute SHOULD take one of the fo
 rfc7643#4.1.2#aae4874d	SHOULD	Service providers SHOULD canonicalize the value according to [RFC3966] format, when appropriate.
 rfc7643#4.1.2#d6931049	SHOULD	Direct group membership indicates that the user is directly associated with the group and SHOULD indicate that clients may modify membership through the "Group"
 rfc7643#5#f1297c2f	SHOULD	To enable seamless discovery of configurations, the service provider SHOULD, with the appropriate security considerations, make the authenticationSchemes attrib
-rfc7643#6#11db5265	MUST	This MUST be equal to the "id" attribute of the associated "Schema" resource.
-rfc7643#6#55dc72e0	MUST	Unlike other core resources, all attributes are REQUIRED unless otherwise specified.
-rfc7643#6#80a4d079	MUST	When applicable, service providers MUST specify the name, e.g., "User" or "Group".
-rfc7643#6#9a9ad3d6	MUST	If true, a resource of this type MUST include this schema extension and also include any attributes declared as required in this schema extension.
-rfc7643#6#9fdd52fc	MUST	When applicable, service providers MUST specify the description.
-rfc7643#6#bcae01f5	MUST	This MUST be equal to the "id" attribute of a "Schema" resource.
 rfc7643#8.7.1#12726548	SHOULD NOT	This attribute SHOULD NOT be used to represent a User's username (e.g., 'bjensen' or 'mpepperidge').", "required" : false, "caseExact" : false, "mutability" : "
 rfc7643#8.7.1#14b5a89d	MUST	This identifier MUST be unique across the service provider's entire set of Users.
 rfc7643#8.7.1#202f8b3c	MUST	REQUIRED.", "required" : false, "caseExact" : false, "mutability" : "readWrite", "returned" : "default", "uniqueness" : "none" },.
@@ -1997,9 +1805,6 @@ saml-profiles-2.0-os#4.1.5#5d1a1471	MUST NOT	An unsolicited <Response> MUST NOT 
 saml-profiles-2.0-os#4.1.5#73177a5a	SHOULD	The service provider SHOULD be prepared to handle unsolicited responses by designating a default location to send the user agent subsequent to processing a resp
 saml-profiles-2.0-os#4.1.5#cf322a12	SHOULD	If metadata as specified in [SAMLMeta] is used, the <Response> or artifact SHOULD be delivered to the <md:AssertionConsumerService> endpoint of the service prov
 saml-profiles-2.0-os#4.1.6#86efa060	MUST	If the request or response message is delivered using the HTTP Artifact binding, the artifact issuer MUST provide at least one <md:ArtifactResolutionService> en
-webauthn-2#10.1#2877826d	MUST	4 When building allowCredentialDescriptorList, if a U2F authenticator indicates that a credential is inapplicable (i.e. by returning SW_WRONG_DATA) then the cli
-webauthn-2#10.1#5c105c3f	MUST	If true, the AppID was used and thus, when verifying the assertion, the Relying Party MUST expect the rpIdHash to be the hash of the AppID, not the RP ID. parti
-webauthn-2#10.1#db784d3b	MUST	If this results in an applicable credential, the client MUST include the credential in allowCredentialDescriptorList.
 webauthn-2#10.3#71c4382f	MUST	If >3 factors can be used in an authentication instance the authenticator vendor MUST select the 3 factors it believes will be most relevant to the Server to in
 webauthn-2#10.5#7489589a	SHOULD	However, Relying Parties SHOULD use the registration extension when creating the credential if they wish to later use the authentication extension.
 webauthn-2#10.5#eac7aa17	SHOULD	Since certificates are sizable relative to the storage capabilities of typical authenticators, user agents SHOULD consider what indications and confirmations ar
@@ -2013,10 +1818,6 @@ webauthn-2#13.3.1#f55a94d1	SHOULD	It is also RECOMMENDED that for each WebAuthn 
 webauthn-2#13.3.2#8e72faa5	MUST	A WebAuthn Authenticator attestation certificate MUST be revoked by the issuing CA if its private key has been compromised.
 webauthn-2#13.3.2#ed74c7be	MUST	If the root CA changes, the WebAuthn Relying Parties MUST update their trusted root certificates accordingly.
 webauthn-2#13.4.1#427db947	MUST	As stated in the Conformance section, the Relying Party MUST behave as described in § 7 WebAuthn Relying Party Operations to obtain all of the above security be
-webauthn-2#13.4.3#6bc4e5ff	SHOULD	This SHOULD be done in a fashion that does not rely upon a client’s behavior, e.g., the Relying Party SHOULD store the challenge temporarily until the operation
-webauthn-2#13.4.3#904c9e0a	SHOULD	Challenges SHOULD therefore be at least 16 bytes long.
-webauthn-2#13.4.3#d3ac1ed5	MUST	In order to prevent replay attacks, the challenges MUST contain enough entropy to make guessing them infeasible.
-webauthn-2#13.4.3#f4a96234	MUST	Therefore, the values of both PublicKeyCredentialCreationOptions.challenge and PublicKeyCredentialRequestOptions.challenge MUST be randomly generated by Relying
 webauthn-2#13.4.5#5753b092	SHOULD	If attestation certificate validation fails due to a revoked intermediate attestation CA certificate, and the Relying Party's policy requires rejecting the regi
 webauthn-2#13.4.5#f4921cf4	SHOULD	It is thus RECOMMENDED that Relying Parties remember intermediate attestation CA certificates during registration in order to un-register related public key cre
 webauthn-2#13.4.6#5fadf4c0	SHOULD	Relying Parties SHOULD allow and encourage users to register multiple credentials to the same account.
@@ -2076,23 +1877,7 @@ webauthn-2#5.8.3#21aac6ef	SHOULD	When registering a new credential, the Relying 
 webauthn-2#5.8.3#80d5d60a	SHOULD	When creating a PublicKeyCredentialDescriptor for that credential, the Relying Party SHOULD retrieve that stored value and set it as the value of the transports
 webauthn-2#5.8.3#8249db2b	MUST	The value SHOULD be a member of PublicKeyCredentialType but client platforms MUST ignore any PublicKeyCredentialDescriptor with an unknown type. id, of type Buf
 webauthn-2#5.8.3#f73fd4ea	MUST	The values SHOULD be members of AuthenticatorTransport but client platforms MUST ignore unknown values.
-webauthn-2#5.8.5#4f318bc2	MUST	3 Keys with algorithm ES512 (-36) MUST specify P-521 (3) as the crv parameter and MUST NOT use the compressed point form.
-webauthn-2#5.8.5#8588aa98	MUST	2 Keys with algorithm ES384 (-35) MUST specify P-384 (2) as the crv parameter and MUST NOT use the compressed point form.
-webauthn-2#5.8.5#acec7fa3	MUST	1 Keys with algorithm ES256 (-7) MUST specify P-256 (1) as the crv parameter and MUST NOT use the compressed point form.
-webauthn-2#5.8.5#c747ef90	MUST	4 Keys with algorithm EdDSA (-8) MUST specify Ed25519 (6) as the crv parameter.
 webauthn-2#6.3#7577fbe6	MUST	A WebAuthn Client MUST connect to an authenticator in order to invoke any of the operations of that authenticator.
-webauthn-2#9.2#1f4ae043	SHOULD	If an extension does not otherwise require any result values, it SHOULD be defined as returning a JSON Boolean client extension output result, set to true to si
-webauthn-2#9.2#21581bb1	MUST	If the extension communicates with the authenticator (meaning it is an authenticator extension), it MUST also specify the CBOR authenticator extension input arg
-webauthn-2#9.2#4e05e3bf	MUST	Any client extension that is processed by the client MUST return a client extension output value so that the WebAuthn Relying Party knows that the extension was
-webauthn-2#9.2#8998bab5	MUST	A definition of an extension MUST specify an extension identifier, a client extension input argument to be sent via the get() or create() call, the client exten
-webauthn-2#9.2#c5d4d49f	MUST	Likewise, any authenticator extension that does not otherwise require any result values MUST return a value and SHOULD return a CBOR Boolean authenticator exten
-webauthn-2#9.2#c7bb937c	MUST	Similarly, any extension that requires authenticator processing MUST return an authenticator extension output to let the Relying Party know that the extension w
-webauthn-2#9.3#1ac63189	SHOULD	Clients SHOULD ignore extensions with an invalid client extension input.
-webauthn-2#9.3#63d545a9	SHOULD	If an extension does not require any parameters from the Relying Party, it SHOULD be defined as taking a Boolean client argument, set to true to signify that th
-webauthn-2#9.3#843999ba	SHOULD	New extensions SHOULD follow the above convention.
-webauthn-2#9.3#8f217ef1	MUST	Extensions that have authenticator processing MUST specify the method of computing the authenticator extension input from the client extension input, and MUST d
-webauthn-2#9.3#f23d55a5	SHOULD	Extensions that do not require input parameters, and are thus defined as taking a Boolean client extension input value set to true, SHOULD define the authentica
-webauthn-2#9.3#f5daf0e9	MUST	var assertionPromise = navigator.credentials.get({ publicKey: { // Other members omitted for brevity extensions: { // An "entry key" identifying the "webauthnEx
 webauthn-2#9.4#26bdf02b	MUST	Extensions that require authenticator processing MUST define the process by which the client extension input can be used to determine the CBOR authenticator ext
 webauthn-2#9.4#c7284d85	MUST NOT	There MUST NOT be any values returned for ignored extensions.
 webauthn-2#9.5#c7284d85	MUST NOT	There MUST NOT be any values returned for ignored extensions.
