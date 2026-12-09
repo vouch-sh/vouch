@@ -200,8 +200,11 @@ async fn error_jwt_omits_optional_fields() {
 // utilizing the parameter response_modes_supported as defined in [RFC8414]."
 // Vouch signs and does not encrypt authorization responses, so the signing
 // list is published and the two encryption lists are not.
+<<<<<<< HEAD
 // FAPI 2.0 Message Signing Section 6.1: "In addition, to achieve greater interoperability, it
 // is not recommended to use encryption in this case."
+=======
+>>>>>>> origin/main
 #[tokio::test]
 async fn test_jarm_metadata_publishes_signing_algorithms_and_jwt_response_modes() {
     use crate::db::ResponseMode;

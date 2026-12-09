@@ -448,8 +448,11 @@ async fn test_oidc_nonce_echo_in_id_token() {
 // parameters, as defined in Section 3.1.2. (Note that the minimum level of
 // support required for these parameters is simply to have their use not
 // result in errors.)"
+<<<<<<< HEAD
 // OIDC Core Section 3.1.2.2: "As specified in OAuth 2.0 [RFC6749], Authorization Servers SHOULD
 // ignore unrecognized request parameters."
+=======
+>>>>>>> origin/main
 #[tokio::test]
 async fn test_oidc_display_and_locale_parameters_do_not_cause_errors() {
     let (app, state) = test_app().await;
