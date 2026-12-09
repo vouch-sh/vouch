@@ -591,6 +591,32 @@ mod tests {
         assert_eq!(item.value, SfvBareItem::String("he\"llo".into()));
     }
 
+    // RFC 8941 §3.3.3: "Furthermore, only DQUOTE and "\" can be escaped; other characters after
+    // "\" MUST cause parsing to fail."
+    #[test]
+    fn test_parse_string_rejects_any_other_escape() {
+        for input in ["\"a\\nb\"", "\"a\\tb\"", "\"a\\ b\"", "\"a\\'b\""] {
+            assert!(parse_item(input).is_err(), "{input} must be rejected");
+        }
+    }
+
+    // RFC 8941 §3.3.3: "Parsers MUST support Strings (after any decoding) with at least 1024
+    // characters."
+    #[test]
+    fn test_parse_string_of_1024_characters() {
+        let long = "a".repeat(1024);
+        let item = parse_item(&format!("\"{long}\"")).unwrap();
+        assert_eq!(item.value, SfvBareItem::String(long));
+    }
+
+    // RFC 8941 §3.3.4: "Parsers MUST support Tokens with at least 512 characters."
+    #[test]
+    fn test_parse_token_of_512_characters() {
+        let long = "a".repeat(512);
+        let item = parse_item(&long).unwrap();
+        assert_eq!(item.value, SfvBareItem::Token(long));
+    }
+
     // RFC 8941 §4.2.6: parsing a Token.
     #[test]
     fn test_parse_token() {

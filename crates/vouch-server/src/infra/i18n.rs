@@ -702,6 +702,16 @@ mod tests {
         let _ = negotiate(Some(""));
     }
 
+    // RFC 9110 Section 5.6.1.2: "A recipient MUST parse and ignore a reasonable number of empty
+    // list elements: enough to handle common mistakes by senders that merge values, but not so
+    // much that they could be used as a denial-of-service mechanism."
+    #[test]
+    fn accept_language_ignores_empty_list_elements() {
+        let parsed = parse_accept_language(", ,fr;q=0.5,, en,");
+        let tags: Vec<String> = parsed.iter().map(ToString::to_string).collect();
+        assert_eq!(tags, vec!["en", "fr"]);
+    }
+
     #[test]
     fn empty_accept_language_resolves_to_en_us() {
         assert_eq!(negotiate(Some("")).lang(), "en-US");
@@ -756,6 +766,25 @@ mod tests {
         assert_eq!(ctx.lang(), "en-US");
     }
 
+    // RFC 9110 Section 8.8.3.1: "An origin server SHOULD send an ETag for any selected
+    // representation for which detection of changes can be reasonably and consistently
+    // determined, since the entity tag's use in conditional requests and evaluating cache
+    // freshness ([CACHING]) can substantially reduce unnecessary transfers and significantly
+    // improve service availability, scalability, and reliability."
+    // RFC 9110 Section 12.5.5: "An origin server SHOULD generate a Vary header field on a
+    // cacheable response when it wishes that response to be selectively reused for subsequent
+    // requests."
+    // RFC 9110 Section 13.1.2: "An origin server that evaluates an If-None-Match condition MUST
+    // NOT perform the requested method if the condition evaluates to false; instead, the origin
+    // server MUST respond with either a) the 304 (Not Modified) status code if the request
+    // method is GET or HEAD or b) the 412 (Precondition Failed) status code for all other
+    // request methods."
+    // RFC 9110 Section 15.3: "In 200 responses to GET or HEAD, an origin server SHOULD send any
+    // available validator fields (Section 8.8) for the selected representation, with both a
+    // strong entity tag and a Last-Modified date being preferred."
+    // RFC 9110 Section 15.4: "The server generating a 304 response MUST generate any of the
+    // following header fields that would have been sent in a 200 (OK) response to the same
+    // request: * Content-Location, Date, ETag, and Vary"
     #[tokio::test]
     async fn js_handler_returns_etag_and_serves_304_on_match() {
         // No If-None-Match → 200 with body and ETag.
@@ -775,6 +804,11 @@ mod tests {
                 .and_then(|v| v.to_str().ok()),
             Some("Accept-Language")
         );
+        let cache_control = response
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .cloned()
+            .expect("the 200 response carries Cache-Control");
 
         // Matching If-None-Match → 304 with no body.
         let mut headers = HeaderMap::new();
@@ -787,6 +821,18 @@ mod tests {
                 .get(header::ETAG)
                 .and_then(|v| v.to_str().ok()),
             Some(etag.as_str())
+        );
+        // The 304 repeats the Cache-Control and Vary the 200 was sent with.
+        assert_eq!(
+            response.headers().get(header::CACHE_CONTROL),
+            Some(&cache_control)
+        );
+        assert_eq!(
+            response
+                .headers()
+                .get(header::VARY)
+                .and_then(|v| v.to_str().ok()),
+            Some("Accept-Language")
         );
 
         // Mismatched If-None-Match → 200 again.

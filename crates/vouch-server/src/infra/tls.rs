@@ -265,10 +265,22 @@ mod tests {
     /// RFC 7592 §5: "The server MUST support TLS 1.2 [RFC5246] and MAY support
     /// additional transport-layer security mechanisms meeting its security
     /// requirements."
+    /// RFC 9325 §3.1.1: "Implementations MUST NOT negotiate TLS version 1.0
+    /// [RFC2246].", "Implementations MUST NOT negotiate TLS version 1.1
+    /// [RFC4346].", "Implementations MUST support TLS 1.2 [RFC5246]." and
+    /// "Implementations SHOULD support TLS 1.3 [RFC8446]".
     ///
     /// The listener negotiates TLS 1.3 and TLS 1.2 only. TLS 1.2 support is
     /// carried by the BCP 195 provider's ECDHE+AEAD suites — drop those and
     /// TLS 1.2 stops being negotiable even though the version is still listed.
+    // RFC 8414 Section 6.1: "The authorization server MUST support TLS version 1.2 [RFC5246]
+    // and MAY support additional TLS mechanisms meeting its security requirements."
+    // RFC 7644 Section 7.2: "The SCIM service provider MUST support TLS 1.2 [RFC5246] and MAY
+    // support additional transport-layer mechanisms meeting its security requirements."
+    // FAPI 2.0 Section 5.2.1: "shall set up TLS connections using TLS version 1.2 or later;"
+    // OIDC Core Section 16.17: "Implementations MUST support TLS."
+    // OIDC Registration Section 9.3: "Implementations MUST support TLS."
+    // RFC 9728 Section 7.1: "Implementations MUST support TLS."
     #[test]
     fn test_tls_provider_supports_tls12_per_rfc7592() {
         let provider = bcp195_crypto_provider();
@@ -306,6 +318,102 @@ mod tests {
                 suite.suite()
             );
         }
+    }
+
+    // RFC 9325 §4.1: "Implementations MUST NOT negotiate the cipher suites with
+    // NULL encryption.", "Implementations MUST NOT negotiate RC4 cipher
+    // suites.", "Implementations SHOULD NOT negotiate cipher suites based on RSA
+    // key transport, a.k.a. "static RSA".", and "Implementations MUST support
+    // and prefer to negotiate cipher suites offering forward secrecy.  However,
+    // TLS 1.2 implementations SHOULD NOT negotiate cipher suites based on
+    // ephemeral finite-field Diffie-Hellman key agreement (i.e., "TLS_DHE_*"
+    // suites)."
+    // RFC 9325 §4.2: "implementation and deployment of the following cipher
+    // suites is RECOMMENDED: TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+    // TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+    // TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+    // TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384" (a bulleted list in the RFC).
+    // FAPI 2.0 §5.2.2: "When using TLS 1.2, servers shall only permit the cipher
+    // suites recommended in [BCP195]".
+    // RFC 8414 Section 6.1: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
+    // OIDC Core Section 16.17: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
+    // OIDC Registration Section 9.3: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
+    #[test]
+    fn test_tls12_offers_exactly_the_bcp195_recommended_suites() {
+        let provider = bcp195_crypto_provider();
+
+        let mut tls12: Vec<String> = provider
+            .cipher_suites
+            .iter()
+            .filter(|cs| cs.version().version == rustls::ProtocolVersion::TLSv1_2)
+            .map(|cs| format!("{:?}", cs.suite()))
+            .collect();
+        tls12.sort();
+        assert_eq!(
+            tls12,
+            [
+                "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+                "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+                "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            ],
+            "TLS 1.2 must offer the four recommended suites and nothing else"
+        );
+
+        // Stated separately so a future addition is judged against the rule,
+        // not only against the list above.
+        for suite in &tls12 {
+            assert!(
+                suite.starts_with("TLS_ECDHE_"),
+                "{suite} lacks forward secrecy"
+            );
+            for banned in ["NULL", "RC4", "_CBC_", "3DES", "EXPORT"] {
+                assert!(!suite.contains(banned), "{suite} uses {banned}");
+            }
+        }
+    }
+
+    // RFC 9325 §4.2.1: "Clients and servers SHOULD support the NIST P-256
+    // (secp256r1) [RFC8422] and X25519 (x25519) [RFC7748] curves."
+    //
+    // P-256 is offered everywhere. X25519 is a SHOULD the Linux build does not
+    // meet on its own: the FIPS provider used there offers X25519 only inside
+    // the X25519MLKEM768 hybrid, while other platforms also offer it bare.
+    #[test]
+    fn test_tls_key_exchange_supports_p256_and_an_x25519_group() {
+        let groups: Vec<rustls::NamedGroup> = bcp195_crypto_provider()
+            .kx_groups
+            .iter()
+            .map(|group| group.name())
+            .collect();
+        assert!(
+            groups.contains(&rustls::NamedGroup::secp256r1),
+            "{groups:?}"
+        );
+        assert!(
+            groups.iter().any(|group| matches!(
+                group,
+                rustls::NamedGroup::X25519 | rustls::NamedGroup::X25519MLKEM768
+            )),
+            "{groups:?}"
+        );
+    }
+
+    // RFC 9325 §3.8: "TLS implementations (both client- and server-side) MUST support the
+    // Application-Layer Protocol Negotiation (ALPN) extension [RFC7301]."
+    #[test]
+    fn test_server_config_negotiates_http2_and_http11_over_alpn() {
+        let config = build_server_config(TEST_CERT_PEM.as_bytes(), TEST_KEY_PEM.as_bytes()).ok();
+        assert_eq!(
+            config.map(|config| config.alpn_protocols.clone()),
+            Some(vec![b"h2".to_vec(), b"http/1.1".to_vec()])
+        );
     }
 
     #[test]

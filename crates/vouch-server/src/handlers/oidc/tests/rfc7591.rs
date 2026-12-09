@@ -117,6 +117,9 @@ async fn test_rfc7591_deactivated_user_token_cannot_register() {
     );
 }
 
+// OIDC Registration §3: "To support open Dynamic Registration, the Client
+// Registration Endpoint SHOULD accept registration requests without OAuth 2.0
+// Access Tokens."
 #[tokio::test]
 async fn test_rfc7591_open_registration_succeeds_without_bearer() {
     // RFC 7591 "open registration": POST /oauth/register without a Bearer token
@@ -2443,6 +2446,9 @@ async fn test_rfc7591_rejects_jwks_with_type_invalid_key_member() {
 // RFC 7591 Section 2: Unknown fields MUST be ignored
 // ========================================================================
 
+// OIDC Registration §3.2: "An Authorization Server MAY ignore values provided
+// by the client and MUST ignore any fields sent by the Client that it does not
+// understand."
 #[tokio::test]
 async fn test_rfc7591_ignores_unknown_fields() {
     let (app, state) = test_app().await;
@@ -3263,4 +3269,78 @@ async fn test_rfc7591_registered_auth_method_is_stored_and_enforced_as_requested
         registered >= 8,
         "expected most combinations to register, got {registered}"
     );
+}
+
+// OIDC Registration §3.2 on the registration response:
+//   client_id: "Unique Client Identifier.  It MUST NOT be currently valid for
+//   any other registered Client."
+//   client_secret: "The same Client Secret value MUST NOT be assigned to
+//   multiple Clients."
+//   registration_client_uri: "This URL MUST use the "https" scheme.
+//   Implementations MUST either return both a Client Configuration Endpoint
+//   and a Registration Access Token or neither of them."
+//   client_secret_expires_at: "REQUIRED if "client_secret" is issued."
+// and "A successful response SHOULD use the HTTP 201 Created status code and
+// return a JSON document [RFC8259] using the "application/json" content type".
+#[tokio::test]
+async fn test_oidc_registration_response_is_unique_and_complete_per_client() {
+    let (app, _state) = test_app().await;
+
+    let mut seen = Vec::new();
+    for name in ["First", "Second"] {
+        let body = serde_json::json!({
+            "redirect_uris": ["https://example.com/callback"],
+            "client_name": name,
+        });
+        let resp = http_request_full(
+            &app,
+            "POST",
+            "/oauth/register",
+            Some(body.to_string()),
+            &[("Content-Type", "application/json")],
+        )
+        .await;
+        assert_eq!(resp.status, StatusCode::CREATED, "{}", resp.body);
+        let content_type = resp
+            .headers
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        assert!(
+            content_type.starts_with("application/json"),
+            "registration response must be application/json, got {content_type}"
+        );
+
+        let json: serde_json::Value = serde_json::from_str(&resp.body).expect("Valid JSON");
+        let client_id = json["client_id"].as_str().expect("client_id").to_string();
+        let secret = json["client_secret"]
+            .as_str()
+            .expect("a confidential client is issued a secret")
+            .to_string();
+        assert!(
+            json["client_secret_expires_at"].is_number(),
+            "client_secret_expires_at is required once a secret is issued: {json}"
+        );
+
+        // Both management members are returned, and the URL is absolute https
+        // and already names this client, so nothing is left to construct.
+        let token = json["registration_access_token"]
+            .as_str()
+            .expect("registration_access_token")
+            .to_string();
+        let uri = json["registration_client_uri"]
+            .as_str()
+            .expect("registration_client_uri accompanies the access token");
+        let parsed = url::Url::parse(uri).expect("registration_client_uri is fully qualified");
+        assert_eq!(parsed.scheme(), "https", "{uri}");
+        assert!(parsed.path().ends_with(&client_id), "{uri}");
+
+        seen.push((client_id, secret, token));
+    }
+
+    let (id_a, secret_a, token_a) = seen.first().expect("first registration");
+    let (id_b, secret_b, token_b) = seen.get(1).expect("second registration");
+    assert_ne!(id_a, id_b, "client_id must not be shared between clients");
+    assert_ne!(secret_a, secret_b, "client_secret must not be shared");
+    assert_ne!(token_a, token_b, "registration access tokens must differ");
 }

@@ -263,6 +263,72 @@ mod tests {
         server.abort();
     }
 
+    // draft-miller-ssh-agent-17 Section 3.8: "An agent that does not support extensions of the
+    // supplied type MUST reply with an empty SSH_AGENT_FAILURE message."
+    // draft-miller-ssh-agent-17 Section 3.2: "If an agent does not recognise the type name in a
+    // request to add a key, then it MUST fail gracefully and respond with a SSH_AGENT_FAILURE
+    // reply."
+    #[tokio::test]
+    async fn unsupported_requests_get_a_bare_failure_and_keep_the_connection() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("ssh-agent-test.sock");
+        let listener = bind_socket(&path).await.expect("bind socket");
+        let state = AgentState::new();
+
+        let (_shutdown_tx, shutdown_rx) = watch::channel(false);
+        let server = tokio::spawn(async move {
+            if let Some(conn) = accept_authorized(&listener, SocketKind::SshAgent).await {
+                let _connection = handle_ssh_connection(conn, state, shutdown_rx).await;
+            }
+        });
+
+        let mut client = tokio::net::UnixStream::connect(&path)
+            .await
+            .expect("connect to socket");
+
+        // SSH_AGENTC_EXTENSION (27) naming an extension the agent does not have.
+        let mut extension = vec![27_u8];
+        let name = b"query@example.com";
+        extension.extend_from_slice(&u32::try_from(name.len()).expect("length").to_be_bytes());
+        extension.extend_from_slice(name);
+
+        // SSH_AGENTC_ADD_IDENTITY (17) with a key type name nobody defines.
+        let mut add_identity = vec![17_u8];
+        let key_type = b"ssh-nonexistent@example.com";
+        add_identity
+            .extend_from_slice(&u32::try_from(key_type.len()).expect("length").to_be_bytes());
+        add_identity.extend_from_slice(key_type);
+
+        for request in [extension, add_identity] {
+            wire::write_message(&mut client, &request)
+                .await
+                .expect("write request");
+            let reply = wire::read_message(&mut client)
+                .await
+                .expect("read reply")
+                .expect("reply present");
+            assert_eq!(
+                reply,
+                vec![SSH_AGENT_FAILURE],
+                "request {:?}",
+                request.first()
+            );
+        }
+
+        // The same connection still answers a request the agent does support.
+        wire::write_message(&mut client, &[SSH_AGENTC_REQUEST_IDENTITIES])
+            .await
+            .expect("write request");
+        let reply = wire::read_message(&mut client)
+            .await
+            .expect("read reply")
+            .expect("reply present");
+        assert_ne!(reply, vec![SSH_AGENT_FAILURE]);
+
+        drop(client);
+        server.abort();
+    }
+
     /// The SSH agent accept loop breaks and `run_listener` returns `Ok(())`
     /// when the shutdown watch channel is signaled.
     #[tokio::test]

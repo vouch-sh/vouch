@@ -154,6 +154,9 @@ pub(crate) async fn extract_admin_and_target(
 mod tests {
     use secrecy::ExposeSecret;
 
+    // RFC 7644 Section 7.4: "bearer tokens and cookies MUST contain sufficient entropy to
+    // prevent a random guessing attack; for example, see Section 5.2 of [RFC6750] and Section
+    // 5.1.4.2.2 of [RFC6819]."
     #[test]
     fn test_generate_scim_token_has_prefix_and_hash() {
         let generated = super::generate_scim_token().unwrap();

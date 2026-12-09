@@ -222,4 +222,36 @@ mod tests {
             "a signed-in session registers an application without a key ceremony"
         );
     }
+
+    // RFC 6749 §10.10: "The authorization server MUST prevent attackers from
+    // guessing access tokens, authorization codes, refresh tokens, resource
+    // owner passwords, and client credentials." and "The probability of an
+    // attacker guessing generated tokens (and other credentials not intended
+    // for handling by end-users) MUST be less than or equal to 2^(-128) and
+    // SHOULD be less than or equal to 2^(-160)." Pinned here for the client
+    // secret, against the 160-bit figure.
+    #[test]
+    fn test_rfc6749_client_secret_has_at_least_160_bits_of_random_data() {
+        use base64::Engine as _;
+        use secrecy::ExposeSecret as _;
+
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..8 {
+            let secret = super::generate_client_secret();
+            let random_part = secret
+                .expose_secret()
+                .strip_prefix("vouch_")
+                .expect("client secrets carry the vouch_ prefix")
+                .to_owned();
+            let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(&random_part)
+                .expect("the random part is base64url");
+            assert!(
+                decoded.len() >= 20,
+                "client secret holds {} random bits",
+                decoded.len().saturating_mul(8)
+            );
+            assert!(seen.insert(random_part), "two client secrets were equal");
+        }
+    }
 }

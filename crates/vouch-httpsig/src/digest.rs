@@ -149,6 +149,8 @@ pub fn verify_content_digest(header_value: &str, body: &[u8]) -> Result<(), Http
 mod tests {
     use super::*;
 
+    // RFC 9530 Section 5: "Algorithms with a status value of "Active" are suitable for many
+    // purposes and it is RECOMMENDED that applications use these algorithms."
     #[test]
     fn test_sha256_digest() {
         let value = content_digest(b"hello world", DigestAlgorithm::Sha256);
@@ -223,5 +225,24 @@ mod tests {
     fn test_verify_unknown_algorithm() {
         let result = verify_content_digest("sha-999=:AAAA:", b"body");
         assert!(result.is_err());
+    }
+
+    // RFC 9530 §5: "These algorithms MAY be used to preserve integrity against corruption, but
+    // MUST NOT be used in a potentially adversarial setting, for example, when signing
+    // Integrity fields' values for authenticity." ("These algorithms" are the ones whose
+    // registry status is "Deprecated": `md5` and `sha` among them.)
+    #[test]
+    fn test_verify_refuses_a_correct_digest_from_a_deprecated_algorithm() {
+        // Both values are the true digest of the body, so only the algorithm can be the reason
+        // for the refusal.
+        for header in [
+            "md5=:hBotaJrYa9FhFEdFPCLG/A==:",
+            "sha=:Agg/RXngimEkJcDBoX7ket14O5Q=:",
+        ] {
+            assert!(
+                verify_content_digest(header, b"body").is_err(),
+                "{header} must not be accepted as proof of the body"
+            );
+        }
     }
 }

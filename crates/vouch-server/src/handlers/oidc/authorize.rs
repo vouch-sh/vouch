@@ -2175,6 +2175,9 @@ mod tests {
     /// redirect must not be taken — returning plain parameters would send the
     /// client exactly what it is obliged to discard while looking, to the
     /// user, like the flow completed.
+    // FAPI 2.0 Message Signing Section 5.4.1: "shall support, require use of, and issue signed
+    // authorization responses via JWT Secured Authorization Response Mode for OAuth 2.0
+    // [JARM]."
     #[tokio::test]
     async fn jarm_signing_failure_does_not_fall_back_to_unsigned_parameters() {
         use crate::test_utils::{TestClientSpec, create_test_client, create_test_user};

@@ -109,6 +109,11 @@ async fn scim_provisioned_user_reused_by_oidc_enrollment_across_casing() {
 
 /// A second SCIM provisioning with the same email in a different case is
 /// rejected by the HTTP endpoint with a 409 and leaves exactly one row.
+// RFC 7644 Section 5: "Before comparing or evaluating the uniqueness of a "userName" or
+// "password" attribute, service providers MUST use the preparation, enforcement, and comparison
+// of internationalized strings (PRECIS) preparation and comparison rules described in Sections
+// 3 and 4, respectively, of [RFC7613], which is based on the PRECIS framework specification
+// [RFC7564]."
 #[tokio::test]
 async fn scim_duplicate_user_rejected_across_email_casing() {
     let harness = TestHarness::new().await;
@@ -210,6 +215,9 @@ async fn get_user_by_email_finds_scim_user_across_casing() {
 /// sending `userName eq "Alice@..."` must find the user stored as
 /// `alice@...`. The indexed lookup in `try_indexed_user_lookup` must
 /// lowercase the filter value to match the lowercase index.
+// RFC 7644 Section 7.8: "When comparing Unicode strings such as those in query filters or
+// testing for uniqueness of usernames and passwords, strings MUST be appropriately prepared
+// before comparison."
 #[tokio::test]
 async fn scim_list_filter_user_name_eq_is_case_insensitive() {
     let harness = TestHarness::new().await;

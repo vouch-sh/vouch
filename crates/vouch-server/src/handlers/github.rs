@@ -1253,6 +1253,8 @@ mod tests {
         );
     }
 
+    // RFC 6749 Section 10.12: "The client MUST implement CSRF protection for its redirection
+    // URI."
     #[tokio::test]
     async fn test_callback_oauth_rejects_mismatched_session_binding() {
         let (app, state) = test_app().await;

@@ -394,6 +394,10 @@ mod tests {
 
     // Cargo's URL parser reads `https://http://…` as host `http`, so the token
     // would go somewhere other than the CodeArtifact host in the path.
+    // RFC 9110 Section 4.2.4: "Before making use of an "http" or "https" URI reference received
+    // from an untrusted source, a recipient SHOULD parse for userinfo and treat its presence as
+    // an error; it is likely being used to obscure the authority for the sake of phishing
+    // attacks."
     #[test]
     fn test_parse_codeartifact_url_rejects_double_scheme() {
         let host = "victim-123456789012.d.codeartifact.us-east-1.amazonaws.com";
