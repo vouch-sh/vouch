@@ -1597,6 +1597,34 @@ fn extract_name_id_reads_text_and_format() {
 /// legitimately signed assertion truncate it to another user's identity
 /// (CVE-2017-11427 class).
 // XML Signature §3.2.1: the verifier reads the same characters the digest covers.
+// SAML Core Section 2.7.3.1, on FriendlyName: "This attribute's value MUST NOT
+// be used as a basis for formally identifying SAML attributes."
+#[test]
+fn attributes_are_identified_by_name_never_by_friendly_name() {
+    let assertion_xml = r#"<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">
+        <saml:AttributeStatement>
+            <saml:Attribute Name="urn:oid:2.5.4.42" FriendlyName="email">
+                <saml:AttributeValue>mallory@example.com</saml:AttributeValue>
+            </saml:Attribute>
+            <saml:Attribute Name="urn:oid:0.9.2342.19200300.100.1.3" FriendlyName="mail">
+                <saml:AttributeValue>alice@example.com</saml:AttributeValue>
+            </saml:Attribute>
+        </saml:AttributeStatement>
+    </saml:Assertion>"#;
+    let doc = roxmltree::Document::parse(assertion_xml).expect("parse");
+    let assertion = doc.root_element();
+
+    assert_eq!(
+        super::find_saml_attribute(assertion, "email"),
+        None,
+        "a FriendlyName must not satisfy a lookup by attribute name"
+    );
+    assert_eq!(
+        super::find_saml_attribute(assertion, "urn:oid:0.9.2342.19200300.100.1.3").as_deref(),
+        Some("alice@example.com")
+    );
+}
+
 #[test]
 fn comment_split_text_is_read_whole_not_truncated() {
     let assertion_xml = r#"<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">

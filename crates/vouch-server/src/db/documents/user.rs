@@ -424,6 +424,12 @@ mod tests {
             Some(8),
             "deterministic user ID must be an RFC 9562 version-8 UUID"
         );
+        // RFC 9562 Section 4.1: "Specifically for UUIDs in this document, bits 64 and 65 of the
+        // UUID (bits 0 and 1 of octet 8) MUST be set to 1 and 0 as specified in row 2 of Table 1."
+        let octet_8 = uuid::Uuid::try_parse(&id)
+            .ok()
+            .and_then(|u| u.as_bytes().get(8).copied());
+        assert_eq!(octet_8.map(|octet| octet >> 6), Some(0b10));
     }
 
     #[test]

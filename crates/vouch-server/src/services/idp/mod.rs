@@ -434,6 +434,21 @@ mod tests {
         );
         assert!(url.contains("scope=openid"), "Missing scope: {url}");
         assert!(url.contains("prompt=login"), "Missing prompt: {url}");
+        // RFC 7636 §5: "client implementations of this specification do not need to know if
+        // the server has implemented this specification or not and SHOULD send the additional
+        // parameters as defined in Section 4 to all servers."
+        // RFC 7636 §7.1: "The client SHOULD create a "code_verifier" with a minimum of 256 bits
+        // of entropy." The verifier itself never leaves the server; what the URL can show is
+        // its S256 transform, a 32-octet digest in unpadded base64url.
+        assert!(
+            url.contains("code_challenge_method=S256"),
+            "Missing S256 method: {url}"
+        );
+        let challenge = url
+            .split(['?', '&'])
+            .find_map(|pair| pair.strip_prefix("code_challenge="))
+            .unwrap_or_default();
+        assert_eq!(challenge.len(), 43, "code_challenge: {challenge}");
         assert!(
             url.contains(&format!("state={}", auth.state_key)),
             "URL should contain state: {url}"
@@ -518,6 +533,17 @@ mod tests {
         );
         assert!(!result.state_key.is_empty(), "state_key must not be empty");
         assert!(!result.nonce.is_empty(), "nonce must not be empty");
+        // SAML Bindings Section 3.5.3: "[...] MUST NOT exceed 80 bytes in length and SHOULD be
+        // integrity protected by the entity creating the [...]"
+        assert!(
+            result.state_key.len() <= 80,
+            "RelayState is {} bytes",
+            result.state_key.len()
+        );
+        let AuthAction::PostForm { relay_state, .. } = result.action else {
+            return;
+        };
+        assert_eq!(relay_state, result.state_key);
     }
 
     #[test]
@@ -543,6 +569,14 @@ mod tests {
             url.contains("RelayState="),
             "Redirect URL must contain RelayState: {url}"
         );
+        // SAML Bindings Section 3.4.3: "[...] MUST NOT exceed 80 bytes in length and SHOULD be
+        // integrity protected by the entity creating the [...]"
+        let relay_state = url
+            .split(['?', '&'])
+            .find_map(|pair| pair.strip_prefix("RelayState="))
+            .unwrap_or_default();
+        assert_eq!(relay_state, result.state_key);
+        assert!(relay_state.len() <= 80, "RelayState: {relay_state}");
     }
 
     // =========================================================================

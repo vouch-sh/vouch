@@ -1708,6 +1708,31 @@ mod tests {
         ));
     }
 
+    // RFC 8725 Section 3.7: "Implementations and applications MUST do this and not use or admit
+    // the use of other Unicode encodings for these purposes." ("this" is using UTF-8 for the
+    // JSON in Header Parameters and JWT Claims Sets.)
+    #[test]
+    fn test_jws_parse_admits_only_utf8_headers() {
+        let header = r#"{"alg":"ES256"}"#;
+        let utf16le: Vec<u8> = header.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let mut utf16_with_bom = vec![0xff, 0xfe];
+        utf16_with_bom.extend_from_slice(&utf16le);
+        let utf16be: Vec<u8> = header.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        // Latin-1 "é" (0xe9) inside a string is not valid UTF-8.
+        let latin1 = b"{\"alg\":\"ES256\",\"kid\":\"caf\xe9\"}".to_vec();
+
+        for bytes in [utf16le, utf16_with_bom, utf16be, latin1] {
+            let token = format!("{}.e30.c2ln", URL_SAFE_NO_PAD.encode(&bytes));
+            assert!(
+                matches!(Jws::parse(&token), Err(JwsError::Malformed(_))),
+                "a header that is not UTF-8 must be refused: {bytes:?}"
+            );
+        }
+        // The same header in UTF-8 parses.
+        let token = format!("{}.e30.c2ln", URL_SAFE_NO_PAD.encode(header));
+        assert!(Jws::parse(&token).is_ok());
+    }
+
     // A bad payload is not the header's problem: a caller that only reads the
     // header succeeds, and only `claims_as` reports the payload fault.
     #[test]
