@@ -162,6 +162,14 @@ async fn test_rfc8725_id_token_rejected_at_resource_endpoint() {
     // RFC 9068 Section 2.1: ID tokens (typ "JWT") signed with the same OIDC
     // key MUST NOT be accepted as access tokens. Only "at+jwt" typ is valid.
     // This is the same-key-different-type substitution attack.
+    //
+    // RFC 8725 §3.12: "If more than one kind of JWT can be issued by the same
+    // issuer, the validation rules for those JWTs MUST be written such that
+    // they are mutually exclusive, rejecting JWTs of the wrong kind." This is
+    // the §2.8 case — "If the JWT could be used in an application context in
+    // which it could be confused with other kinds of JWTs, then mitigations
+    // MUST be employed to prevent these substitution attacks." — and explicit
+    // typing is the mitigation in use.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "id-token-sub@example.com").await;

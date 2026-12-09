@@ -500,6 +500,11 @@ async fn test_rfc9101_authorize_request_object_with_pkce() {
 async fn test_rfc9101_authorize_request_parameter_invalid_signature() {
     // A Request Object signed with a different key should be rejected.
     //
+    // OIDC Core §6.3.2: "The signature MUST be validated against the
+    // appropriate key for that "client_id" and algorithm." and "The
+    // Authorization Server MUST return an error if signature validation
+    // fails."
+    //
     // RFC 7515 §5.2: "at least one JWS Signature value MUST successfully
     // validate, or the JWS MUST be considered invalid" — a Request Object is
     // a compact-serialization JWS with exactly one signature, so a signature
@@ -863,6 +868,9 @@ async fn test_rfc9101_authorize_request_in_jwt_payload_rejected() {
 // RFC 9101 — require_signed_request_object Enforcement
 // ========================================================================
 
+// RFC 9101 §10.5: "When the value of it as client metadata is "true", then
+// the server MUST reject the authorization request from the client that does
+// not conform to this specification."
 #[tokio::test]
 async fn test_rfc9101_require_signed_request_object_rejects_plain_params() {
     let (app, state) = test_app().await;
@@ -909,6 +917,17 @@ async fn test_rfc9101_require_signed_request_object_rejects_plain_params() {
         &[("Cookie", &format!("__Host-vouch_session={session_token}"))],
     )
     .await;
+
+    // Rejected however the refusal is delivered: no authorization code.
+    let delivered = response
+        .headers
+        .get("Location")
+        .map_or_else(String::new, |l| l.to_str().unwrap().to_owned());
+    assert!(
+        !delivered.contains("code=") && response.status != StatusCode::OK,
+        "plain params must not be authorized when JAR is required: {} {delivered}",
+        response.status
+    );
 
     // Should be rejected — redirect with error
     if response.status == StatusCode::FOUND || response.status == StatusCode::SEE_OTHER {
@@ -1152,6 +1171,12 @@ async fn test_rfc9101_invalid_request_object_http_status_is_400() {
 async fn test_rfc9101_client_signing_alg_es256_rejects_rs256_jwt() {
     // If the client has request_object_signing_alg = "ES256", a JWT signed
     // with RS256 (even if otherwise valid) must be rejected.
+    //
+    // OIDC Core §6.3.2: "To perform Signature Validation, the "alg" Header
+    // Parameter in the JOSE Header MUST match the value of the
+    // "request_object_signing_alg" set during Client Registration
+    // [OpenID.Registration] or a value that was pre-registered by other
+    // means."
     // We test this at the PAR endpoint using an ES256 client where we submit
     // a JWT with an RS256 header (which will fail signature verification
     // due to algorithm mismatch before key lookup).
