@@ -7,6 +7,7 @@
 )]
 
 use super::*;
+use crate::test_utils::test_arrival;
 use aws_lc_rs::digest::{self, SHA256};
 
 // =========================================================================
@@ -1249,6 +1250,7 @@ fn test_verify_registration_empty_cose_key_returns_invalid_cose_key() {
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -1280,6 +1282,7 @@ fn test_verify_registration_truncated_attested_data_returns_invalid_auth_data_le
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -1313,6 +1316,7 @@ fn test_registration_localhost_origin_relaxation_allowed_when_enabled() {
             expected_origin: "http://localhost:8080",
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     );
@@ -1341,6 +1345,7 @@ fn test_registration_localhost_origin_relaxation_rejected_when_disabled() {
             expected_origin: "http://localhost:8080",
             require_user_verification: true,
             origin_policy: OriginPolicy::Strict,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     );
@@ -1484,6 +1489,7 @@ fn test_verify_registration_returns_nonzero_counter_from_authdata() {
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -1522,6 +1528,7 @@ fn test_extract_sign_count_agrees_with_verify_registration() {
                 expected_origin: origin,
                 require_user_verification: true,
                 origin_policy: OriginPolicy::AllowLoopbackVariations,
+                now: test_arrival().timestamp(),
             },
             &TestCoseVerifier::always_succeed(),
         )
@@ -1583,6 +1590,7 @@ fn test_first_assertion_clone_detection_uses_registration_counter() {
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -2063,6 +2071,7 @@ fn verify_self_attestation(fmt: &str, alg: Option<i64>) -> Result<(), VerifyErro
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -2168,6 +2177,7 @@ fn test_packed_rejects_x5c_with_non_byte_string_element() {
             expected_origin: "http://localhost",
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &RealCoseVerifier::new(),
     )
@@ -2206,6 +2216,7 @@ fn test_packed_rejects_empty_x5c_array() {
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -2240,6 +2251,7 @@ fn aaguid_reported_for(fmt: &str, aaguid: [u8; 16]) -> Option<String> {
             expected_origin: origin,
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &TestCoseVerifier::always_succeed(),
     )
@@ -2415,6 +2427,7 @@ fn verify_fixture_fido_u2f(
             expected_origin: "http://localhost",
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &RealCoseVerifier::new(),
     )
@@ -2865,6 +2878,7 @@ fn test_fido_u2f_accepts_valid_signature() {
             expected_origin: "http://localhost",
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &RealCoseVerifier::new(),
     )
@@ -2944,6 +2958,7 @@ fn test_fido_u2f_rejects_tampered_valid_signature() {
             expected_origin: "http://localhost",
             require_user_verification: true,
             origin_policy: OriginPolicy::AllowLoopbackVariations,
+            now: test_arrival().timestamp(),
         },
         &RealCoseVerifier::new(),
     )

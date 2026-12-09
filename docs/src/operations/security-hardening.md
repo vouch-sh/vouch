@@ -22,6 +22,24 @@ verify — a self-signed certificate offered in `x5c` is refused exactly like no
 This is what makes the `hardware_verified` claim in issued tokens a statement Vouch can support,
 so it is not configurable.
 
+The chain is validated as an RFC 5280 certification path, not only as a run of signatures. Every
+certificate must be inside its validity period at the moment the registration request arrives,
+must name the certificate above it as its issuer, and must carry no critical extension the server
+does not process. Every certificate that issues another must be a CA certificate (`cA` TRUE, and
+`keyCertSign` when a Key Usage extension is present) and must respect any path length constraint
+above it, including the pinned root's own. A registration that fails any of these gets the same
+`attestation_chain_invalid` 400 as a chain that does not reach a pinned root; the specific reason
+is in the server log line `Rejected registration: x5c chain validation failed`.
+
+Two operational consequences:
+
+- **The server clock matters at registration.** A clock far enough off to fall outside a
+  certificate's validity period rejects genuine keys. Yubico's attestation certificates are valid
+  from 2014 or later and run to 2050 or have no expiry, so ordinary drift is harmless.
+- **An authenticator whose attestation certificate has expired cannot be newly registered.**
+  Credentials registered before the expiry keep working: the chain is examined only at
+  registration, never at login.
+
 The practical consequence: **Vouch enrolls YubiKeys.** Authenticators from other vendors chain to
 their own vendor roots, which are not pinned, and are rejected at registration.
 

@@ -9,10 +9,16 @@ use std::sync::LazyLock;
 
 use super::oid;
 use aws_lc_rs::signature;
+use const_oid::AssociatedOid;
 use const_oid::ObjectIdentifier;
 use der::{Decode, DecodePem};
+use jiff::Timestamp;
 use thiserror::Error;
-use x509_cert::{Certificate, certificate::Version, ext::pkix::BasicConstraints};
+use x509_cert::{
+    Certificate,
+    certificate::Version,
+    ext::pkix::{BasicConstraints, KeyUsage},
+};
 
 // ============================================================================
 // Pinned Root CA Certificates (PEM, embedded at compile time)
@@ -64,6 +70,18 @@ pub enum AttestationChainError {
     UnsupportedAlgorithm(String),
     #[error("Attestation certificate does not meet WebAuthn Section 8.2.1: {0}")]
     CertRequirements(String),
+    #[error("Certificate is outside its validity period: {0}")]
+    NotValidAt(String),
+    #[error("Certificate issuer name does not match its issuer's subject name: {0}")]
+    IssuerMismatch(String),
+    #[error("Issuing certificate is not a CA certificate: {0}")]
+    NotCa(String),
+    #[error("Certification path is longer than a path length constraint allows: {0}")]
+    PathLengthExceeded(String),
+    #[error("Unrecognized critical extension: {0}")]
+    UnrecognizedCriticalExtension(String),
+    #[error("Certificate signatureAlgorithm differs from tbsCertificate.signature: {0}")]
+    SignatureAlgorithmMismatch(String),
 }
 
 /// Evidence that an attestation certificate chain was validated.
@@ -99,18 +117,48 @@ impl AttestationProof {
 
 /// Validate an x5c attestation certificate chain against pinned root CAs.
 ///
-/// Walks the chain from leaf to root, verifying each signature link.
-/// Extracts AAGUID from the leaf certificate.
-/// Optionally cross-checks the cert AAGUID against the authData AAGUID.
+/// Runs RFC 5280 certification path validation over the chain (see
+/// [`validate_path`] for exactly which steps), checks the leaf against
+/// WebAuthn Level 2 Section 8.2.1, and extracts the AAGUID from the leaf,
+/// optionally cross-checking it against the authData AAGUID.
+///
+/// `now` is the instant every certificate's validity period is judged
+/// against. The crypto layer takes the instant rather than
+/// [`crate::arrival::ArrivalTime`], which lives above it; callers on the
+/// request path pass the request's arrival instant.
+///
+/// A certificate outside its validity period is rejected, the attestation
+/// certificate included. WebAuthn Level 2 is silent on this: Section 8.2.1
+/// lists no validity requirement, and Section 7.1 step 21 asks only that the
+/// attestation public key "correctly chains up to an acceptable root
+/// certificate". RFC 5280 Section 6.1.3 is not silent — "The certificate
+/// validity period includes the current time" — and a chain that fails RFC
+/// 5280 validation does not correctly chain up. Attestation certificates are
+/// minted with the device and never renewed, so this refuses to *register* a
+/// key once its batch certificate lapses; Yubico's run to 2050 or carry no
+/// expiry. Credentials already registered are unaffected, because the chain
+/// is only examined at registration.
 ///
 /// # Errors
 ///
 /// Returns an error if the chain is empty, a certificate cannot be parsed,
-/// a signature is invalid, the chain does not terminate at a trusted root,
-/// or the AAGUID cross-check fails.
+/// the path does not validate up to a trusted root, the leaf does not meet
+/// the attestation certificate requirements, or the AAGUID cross-check fails.
 pub fn validate_attestation_chain(
     x5c_certs: &[Vec<u8>],
     auth_data_aaguid: Option<&str>,
+    now: Timestamp,
+) -> Result<AttestationProof, AttestationChainError> {
+    validate_chain_with_roots(x5c_certs, auth_data_aaguid, now, &PINNED_ROOTS)
+}
+
+/// [`validate_attestation_chain`] with the trust anchors as a parameter, so
+/// tests can validate chains minted under a root they hold the key for.
+fn validate_chain_with_roots(
+    x5c_certs: &[Vec<u8>],
+    auth_data_aaguid: Option<&str>,
+    now: Timestamp,
+    roots: &[Certificate],
 ) -> Result<AttestationProof, AttestationChainError> {
     if x5c_certs.is_empty() {
         return Err(AttestationChainError::EmptyChain);
@@ -124,39 +172,7 @@ pub fn validate_attestation_chain(
         certs.push(cert);
     }
 
-    let roots = &*PINNED_ROOTS;
-
-    // Verify the chain: each cert is signed by the next cert
-    // (leaf at index 0, closest-to-root at last index)
-    for i in 0..certs.len().saturating_sub(1) {
-        let issuer_idx = i.saturating_add(1);
-        let subject = certs.get(i).ok_or(AttestationChainError::EmptyChain)?;
-        let issuer = certs
-            .get(issuer_idx)
-            .ok_or(AttestationChainError::EmptyChain)?;
-        let issuer_pk_bytes = extract_spki_bytes(issuer)?;
-        verify_cert_signature(subject, &issuer_pk_bytes)?;
-    }
-
-    // Verify the last cert is signed by a pinned root
-    let last_cert = certs.last().ok_or(AttestationChainError::EmptyChain)?;
-    let mut trusted = false;
-    let mut trusted_root = String::new();
-    for root in roots {
-        let root_pk_bytes = extract_spki_bytes(root)?;
-        if verify_cert_signature(last_cert, &root_pk_bytes).is_ok() {
-            trusted_root = root.tbs_certificate().subject().to_string();
-            trusted = true;
-            break;
-        }
-    }
-    if !trusted {
-        tracing::warn!(
-            issuer = %last_cert.tbs_certificate().issuer(),
-            "x5c chain: untrusted root CA"
-        );
-        return Err(AttestationChainError::UntrustedRoot);
-    }
+    let trusted_root = validate_path(&certs, roots, now)?;
 
     // WebAuthn Level 2 Section 8.2: "Verify that attestnCert meets the
     // requirements in Section 8.2.1 Packed Attestation Statement Certificate
@@ -171,7 +187,7 @@ pub fn validate_attestation_chain(
 
     tracing::trace!(
         leaf = %leaf.tbs_certificate().subject(),
-        root = %trusted_root,
+        root = %trusted_root.tbs_certificate().subject(),
         cert_aaguid = ?cert_aaguid,
         chain_length = x5c_certs.len(),
         "x5c chain verified"
@@ -198,6 +214,247 @@ pub fn validate_attestation_chain(
 // ============================================================================
 // Helpers
 // ============================================================================
+
+/// Validate the certification path `certs` (leaf first) up to one of `roots`,
+/// returning the root it terminates at.
+///
+/// Implements the parts of RFC 5280 Section 6.1 that apply to a chain with no
+/// policy, name-constraint, or revocation inputs. Quotes are from
+/// `specs/rfc/rfc5280.txt`.
+///
+/// Section 6.1.3, for every certificate in the path:
+///
+/// * "(1) The signature on the certificate can be verified using
+///   working_public_key_algorithm, the working_public_key, and the
+///   working_public_key_parameters."
+/// * "(2) The certificate validity period includes the current time."
+/// * "(4) The certificate issuer name is the working_issuer_name."
+///
+/// Section 6.1.4, for every certificate that issues another:
+///
+/// * "(k) If certificate i is a version 3 certificate, verify that the
+///   basicConstraints extension is present and that cA is set to TRUE." Version
+///   1 and 2 issuers are rejected, which the same step permits: "Conforming
+///   implementations may choose to reject all version 1 and version 2
+///   intermediate certificates."
+/// * "(l) If the certificate was not self-issued, verify that max_path_length
+///   is greater than zero and decrement max_path_length by 1."
+/// * "(m) If pathLenConstraint is present in the certificate and is less than
+///   max_path_length, set max_path_length to the value of pathLenConstraint."
+/// * "(n) If a key usage extension is present, verify that the keyCertSign bit
+///   is set."
+///
+/// Plus Section 4.1.1.2 (the two signature algorithm fields agree) and Section
+/// 4.2 (no unrecognized critical extension), on every certificate.
+///
+/// Not implemented, and why:
+///
+/// * Section 6.1.3 "(3) At the current time, the certificate is not revoked."
+///   No CRL or OCSP source is consulted; WebAuthn Level 2 Section 8.2.1 makes
+///   the AIA and CRL Distribution Point extensions "both OPTIONAL as the status
+///   of many attestation certificates is available through authenticator
+///   metadata services".
+/// * Name constraints and certificate policies. A certificate that marks
+///   either critical is rejected by the Section 4.2 rule rather than accepted
+///   unprocessed.
+///
+/// Two deliberate departures, both stricter than the RFC:
+///
+/// * Names are compared by their DER structure, not by the case- and
+///   whitespace-folding rules of Section 7.1, so two encodings that section
+///   would call equal can be refused here. Yubico's certificates chain
+///   byte-for-byte.
+/// * A pinned root is a trust anchor, which Section 6.1 takes as a name and a
+///   key. Its certificate's `pathLenConstraint` is applied anyway: two of the
+///   three pinned roots set it to 0, and honoring that means no intermediate
+///   is accepted under them at all.
+fn validate_path<'r>(
+    certs: &[Certificate],
+    roots: &'r [Certificate],
+    now: Timestamp,
+) -> Result<&'r Certificate, AttestationChainError> {
+    // Signature links first: each certificate is signed by the next one
+    // (leaf at index 0, closest-to-root at the last index). Nothing below
+    // interprets a certificate whose signature has not been checked against
+    // the key that is supposed to have issued it.
+    for (subject, issuer) in certs.iter().zip(certs.iter().skip(1)) {
+        let issuer_pk_bytes = extract_spki_bytes(issuer)?;
+        verify_cert_signature(subject, &issuer_pk_bytes)?;
+    }
+
+    // The last certificate must be issued by a pinned root: named by it and
+    // signed by it.
+    let last_cert = certs.last().ok_or(AttestationChainError::EmptyChain)?;
+    let mut trusted_root = None;
+    for root in roots {
+        if last_cert.tbs_certificate().issuer() != root.tbs_certificate().subject() {
+            continue;
+        }
+        let root_pk_bytes = extract_spki_bytes(root)?;
+        if verify_cert_signature(last_cert, &root_pk_bytes).is_ok() {
+            trusted_root = Some(root);
+            break;
+        }
+    }
+    let Some(trusted_root) = trusted_root else {
+        tracing::warn!(
+            issuer = %last_cert.tbs_certificate().issuer(),
+            "x5c chain: untrusted root CA"
+        );
+        return Err(AttestationChainError::UntrustedRoot);
+    };
+
+    // RFC 5280 Section 6.1.2: "(k) max_path_length: this integer is
+    // initialized to n", then narrowed by the trust anchor's own constraint.
+    let mut max_path_length = u32::try_from(certs.len()).unwrap_or(u32::MAX);
+    if let Some(limit) = path_len_constraint(trusted_root)? {
+        max_path_length = max_path_length.min(limit);
+    }
+
+    // Walk from the trust anchor down to the leaf, as Section 6.1.3 does.
+    let mut working_issuer_name = trusted_root.tbs_certificate().subject();
+    for (index, cert) in certs.iter().enumerate().rev() {
+        let tbs = cert.tbs_certificate();
+        let label = || format!("cert[{index}] ({})", tbs.subject());
+
+        if tbs.issuer() != working_issuer_name {
+            return Err(AttestationChainError::IssuerMismatch(format!(
+                "{} names issuer {}, expected {working_issuer_name}",
+                label(),
+                tbs.issuer()
+            )));
+        }
+        check_validity_period(cert, now)
+            .map_err(|reason| AttestationChainError::NotValidAt(format!("{} {reason}", label())))?;
+        check_critical_extensions(cert).map_err(|oid| {
+            AttestationChainError::UnrecognizedCriticalExtension(format!("{} {oid}", label()))
+        })?;
+
+        // Everything from here on is Section 6.1.4, "Preparation for
+        // Certificate i+1", which the leaf — the last certificate — skips.
+        if index == 0 {
+            break;
+        }
+
+        let constraints = issuer_basic_constraints(cert)
+            .map_err(|reason| AttestationChainError::NotCa(format!("{} {reason}", label())))?;
+        if tbs.issuer() != tbs.subject() {
+            max_path_length = max_path_length.checked_sub(1).ok_or_else(|| {
+                AttestationChainError::PathLengthExceeded(format!(
+                    "{} is one CA certificate too many",
+                    label()
+                ))
+            })?;
+        }
+        if let Some(limit) = constraints.path_len_constraint {
+            max_path_length = max_path_length.min(u32::from(limit));
+        }
+        check_key_cert_sign(cert)
+            .map_err(|reason| AttestationChainError::NotCa(format!("{} {reason}", label())))?;
+
+        working_issuer_name = tbs.subject();
+    }
+
+    Ok(trusted_root)
+}
+
+/// RFC 5280 Section 6.1.3 (a)(2): "The certificate validity period includes
+/// the current time." Section 4.1.2.5: "The validity period for a certificate
+/// is the period of time from notBefore through notAfter, inclusive."
+///
+/// Certificate times carry whole seconds, so `now` is compared at whole-second
+/// resolution. No clock-skew leeway is applied: the RFC grants none.
+fn check_validity_period(cert: &Certificate, now: Timestamp) -> Result<(), String> {
+    let validity = cert.tbs_certificate().validity();
+    let unix_seconds =
+        |time: x509_cert::time::Time| i64::try_from(time.to_unix_duration().as_secs());
+    let now = now.as_second();
+
+    // A time too large for i64 seconds cannot be before `now`, and cannot have
+    // been passed by it.
+    if unix_seconds(validity.not_before).is_ok_and(|not_before| now >= not_before)
+        && unix_seconds(validity.not_after).is_ok_and(|not_after| now <= not_after)
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "is valid from {} through {}",
+        validity.not_before, validity.not_after
+    ))
+}
+
+/// RFC 5280 Section 4.2: "A certificate-using system MUST reject the
+/// certificate if it encounters a critical extension it does not recognize or
+/// a critical extension that contains information that it cannot process."
+///
+/// The recognized extensions are exactly the ones this module processes:
+/// Basic Constraints and Key Usage. `id-fido-gen-ce-aaguid` is processed too,
+/// but WebAuthn forbids marking it critical, and [`extract_aaguid_from_cert`]
+/// reports that case with its own error. Returns the offending OID.
+fn check_critical_extensions(cert: &Certificate) -> Result<(), ObjectIdentifier> {
+    let Some(extensions) = cert.tbs_certificate().extensions() else {
+        return Ok(());
+    };
+    for ext in extensions.iter() {
+        if ext.critical
+            && ext.extn_id != BasicConstraints::OID
+            && ext.extn_id != KeyUsage::OID
+            && ext.extn_id != OID_FIDO_AAGUID
+        {
+            return Err(ext.extn_id);
+        }
+    }
+    Ok(())
+}
+
+/// RFC 5280 Section 6.1.4 (k): the Basic Constraints of a certificate that
+/// issues another, which must be version 3, carry the extension, and have
+/// `cA` TRUE.
+fn issuer_basic_constraints(cert: &Certificate) -> Result<BasicConstraints, String> {
+    if cert.tbs_certificate().version() != Version::V3 {
+        return Err("is not a version 3 certificate, so cannot be shown to be a CA".to_string());
+    }
+    let constraints = cert
+        .tbs_certificate()
+        .get_extension::<BasicConstraints>()
+        .map_err(|e| format!("has an unparseable or repeated Basic Constraints extension: {e}"))?;
+    match constraints {
+        Some((_critical, constraints)) if constraints.ca => Ok(constraints),
+        Some(_) => Err("has Basic Constraints with cA FALSE".to_string()),
+        None => Err("has no Basic Constraints extension".to_string()),
+    }
+}
+
+/// The `pathLenConstraint` of a trust anchor's certificate, if it has one.
+fn path_len_constraint(cert: &Certificate) -> Result<Option<u32>, AttestationChainError> {
+    let constraints = cert
+        .tbs_certificate()
+        .get_extension::<BasicConstraints>()
+        .map_err(|e| {
+            AttestationChainError::CertParse(format!(
+                "trust anchor Basic Constraints extension is not parseable or is repeated: {e}"
+            ))
+        })?;
+    Ok(constraints
+        .and_then(|(_critical, constraints)| constraints.path_len_constraint)
+        .map(u32::from))
+}
+
+/// RFC 5280 Section 4.2.1.3: "If the keyUsage extension is present, then the
+/// subject public key MUST NOT be used to verify signatures on certificates or
+/// CRLs unless the corresponding keyCertSign or cRLSign bit is set."
+fn check_key_cert_sign(cert: &Certificate) -> Result<(), String> {
+    let key_usage = cert
+        .tbs_certificate()
+        .get_extension::<KeyUsage>()
+        .map_err(|e| format!("has an unparseable or repeated Key Usage extension: {e}"))?;
+    match key_usage {
+        Some((_critical, usage)) if !usage.key_cert_sign() => {
+            Err("has a Key Usage extension without keyCertSign".to_string())
+        }
+        _ => Ok(()),
+    }
+}
 
 // Pinned root CAs parsed once at first use. These are compile-time-embedded
 // PEM constants — a parse failure means the binary is broken, so expect is
@@ -239,7 +496,18 @@ fn verify_cert_signature(
         .map_err(|e| AttestationChainError::CertParse(format!("Failed to parse SPKI: {e}")))?;
     let pk_bytes = spki.subject_public_key.raw_bytes();
 
-    // Determine the signature algorithm from the certificate
+    // RFC 5280 Section 4.1.1.2, of the outer signatureAlgorithm: "This field
+    // MUST contain the same algorithm identifier as the signature field in
+    // the sequence tbsCertificate (Section 4.1.2.3)." The outer field is not
+    // covered by the signature, so it is only trusted once it is known to
+    // equal the inner one, parameters included.
+    if subject.signature_algorithm() != subject.tbs_certificate().signature() {
+        return Err(AttestationChainError::SignatureAlgorithmMismatch(format!(
+            "signatureAlgorithm {} vs tbsCertificate.signature {}",
+            subject.signature_algorithm().oid,
+            subject.tbs_certificate().signature().oid
+        )));
+    }
     let alg_oid = subject.signature_algorithm().oid;
 
     if alg_oid == oid::signature::ECDSA_SHA256 {
