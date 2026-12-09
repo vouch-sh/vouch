@@ -385,6 +385,49 @@ fn domain_from_configured_attribute_rejects_reserved_tld() {
 // Destination validation tests (via validate_saml_response)
 // =========================================================================
 
+// SAML Bindings Section 3.5.5.2: "If the message is signed, the Destination XML attribute in the
+// root SAML element of the protocol message MUST contain the URL to which the sender has
+// instructed the user agent to deliver the message. The recipient MUST then verify that the
+// value matches the location at which the message has been received."
+#[test]
+fn validate_saml_response_rejects_a_signed_response_addressed_elsewhere() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as B64;
+
+    let (key_pair, cert_der) = generate_test_key_and_cert();
+    let provider = test_provider(cert_der);
+    let (not_before, not_on_or_after) = valid_time_window();
+
+    // Correctly signed by the trusted IdP and otherwise valid; only Destination names another
+    // service provider's endpoint.
+    let xml = build_signed_saml_response(
+        &key_pair,
+        "alice@example.com",
+        "_response001",
+        "_assertion001",
+        "_request001",
+        "https://other-sp.example.com/saml/acs",
+        "https://idp.example.com",
+        "https://vouch.example.com",
+        &not_before,
+        &not_on_or_after,
+        Some("_request001"),
+        Some(&not_on_or_after),
+    );
+
+    let err = validate_saml_response(
+        &B64.encode(xml.as_bytes()),
+        "_request001",
+        &provider,
+        test_arrival(),
+    )
+    .expect_err("a response addressed to another endpoint must be refused");
+    assert!(
+        matches!(err, ResponseError::DestinationMismatch { .. }),
+        "expected DestinationMismatch, got: {err}"
+    );
+}
+
 // SAML Core §3.2.2: the recipient checks that Destination names where the message was delivered.
 #[test]
 fn destination_mismatch_returns_error() {
@@ -727,6 +770,8 @@ fn subject_confirmation_bearer_method_passes() {
 }
 
 // SAML Profiles §4.1.4: a confirmation method other than bearer is not accepted.
+// SAML Profiles Section 3: "[...] element SHOULD be used by the relying party to confirm that
+// the request or message came from a [...]"
 #[test]
 fn subject_confirmation_non_bearer_method_returns_error() {
     let now = Timestamp::now();
@@ -1425,6 +1470,11 @@ pub(crate) fn valid_time_window() -> (String, String) {
 /// Happy-path: a fully-signed SAML Response must pass validation and return
 /// the correct email and domain.
 // XML Signature §3.2.2: a correctly signed response validates.
+// SAML Core Section 5.4.3: "[...] SAML implementations SHOULD use Exclusive Canonicalization
+// [Excl-C14N], with or without comments, [...]"
+// XML Signature Section 6.4.2: "All conforming implementations of XML Signature 1.1 must
+// support RSA signature generation and verification with public keys at least 2048 bits in
+// length."
 #[test]
 fn validate_saml_response_rsa_signed_happy_path() {
     use base64::Engine as _;
@@ -1619,6 +1669,8 @@ fn validate_saml_response_comment_injection_does_not_truncate_identity() {
 /// Tamper-detection: modifying the email in the assertion after signing must
 /// cause digest mismatch during validation.
 // XML Signature §3.2.1: altering signed content breaks the reference digest.
+// SAML Profiles Section 4.1.3.5: "[...] The service provider MUST process the <Response>
+// message and any enclosed <Assertion> [...]"
 #[test]
 fn validate_saml_response_tampered_email_fails_digest_check() {
     use base64::Engine as _;
@@ -1707,6 +1759,8 @@ fn subject_confirmation_missing_subject_returns_error() {
 }
 
 // SAML Core §2.4.1.2: a Subject with no SubjectConfirmation cannot be confirmed.
+// SAML Profiles Section 3: "[...] element SHOULD be used by the relying party to confirm that
+// the request or message came from a [...]"
 #[test]
 fn subject_confirmation_empty_children_returns_error() {
     let now = Timestamp::now();
@@ -2206,6 +2260,7 @@ fn xsw_inresponseto_attack_scenario_rejected() {
 /// validation MUST fail at the Response-level check. This is existing
 /// behavior that must not regress.
 // SAML Core §3.2.2: the response and its assertion must agree on the request they answer.
+// SAML Core Section 3.2.1: "[...] attribute in the corresponding response MUST match. [...]"
 #[test]
 fn xsw_inresponseto_assertion_matches_but_response_differs_fails() {
     use base64::Engine as _;
@@ -2734,6 +2789,8 @@ fn conditions_reject_repeated_one_time_use() {
 // SAML Core §2.5.1.1: an element "that is not understood" makes the assertion
 // Indeterminate, and "An assertion that is determined to be Invalid or
 // Indeterminate MUST be rejected by a relying party".
+// SAML Core Section 4.2.1: "[...] that leverage the extension facilities described in Section
+// 7. Older implementations SHOULD reject such [...]"
 #[test]
 fn conditions_reject_extension_condition() {
     assert_eq!(

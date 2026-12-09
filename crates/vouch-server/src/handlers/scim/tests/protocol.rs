@@ -16,6 +16,9 @@ use crate::handlers::scim::{groups, users};
 // RFC 7644 Section 4 - Service Provider Configuration Tests
 // ========================================================================
 
+// RFC 7643 Section 5: "To enable seamless discovery of configurations, the service provider
+// SHOULD, with the appropriate security considerations, make the authenticationSchemes
+// attribute publicly accessible without prior authentication."
 #[tokio::test]
 async fn test_rfc7644_service_provider_config() {
     // RFC 7644 Section 4: ServiceProviderConfig endpoint
@@ -177,6 +180,8 @@ async fn test_rfc7644_auth_rejects_non_bearer_scheme() {
 // RFC 7644 Section 3.12 - Error Response Format Tests
 // ========================================================================
 
+// RFC 7644 Section 3.1: "a SCIM message is a JSON object [RFC7159] that contains a "schemas"
+// attribute with a URI whose namespace prefix MUST begin with "urn:ietf:params:scim:api:"."
 #[tokio::test]
 async fn test_rfc7644_error_format() {
     // RFC 7644 Section 3.12: Error response format
@@ -716,6 +721,8 @@ async fn test_scim_malformed_json_is_400_invalid_syntax() {
 
 // RFC 7644 §3.12: every error carries the JSON body, including a body sent
 // with a media type that is not JSON.
+// RFC 9110 Section 12.5.3: "servers that fail a request with a 415 status for reasons unrelated
+// to content codings MUST NOT include the Accept-Encoding header field."
 #[tokio::test]
 async fn test_scim_non_json_content_type_keeps_415_with_scim_body() {
     let (app, state) = test_app().await;
@@ -735,6 +742,10 @@ async fn test_scim_non_json_content_type_keeps_415_with_scim_body() {
     .await;
 
     assert_scim_error(&response, StatusCode::UNSUPPORTED_MEDIA_TYPE, None);
+    assert!(
+        response.headers.get("accept-encoding").is_none(),
+        "a 415 about the media type must not carry Accept-Encoding"
+    );
 }
 
 // RFC 7644 §3.12: the body-size limit's rejection carries the JSON body.
@@ -780,6 +791,13 @@ async fn test_scim_unparsable_query_parameter_is_400_invalid_value() {
 
 // RFC 7644 §3.12: the method router's 405 carries the JSON body, and the
 // `Allow` header it sets survives.
+// RFC 9110 Section 9.1: "An origin server that receives a request method that is recognized and
+// implemented, but not allowed for the target resource, SHOULD respond with the 405 (Method Not
+// Allowed) status code."
+// RFC 9110 Section 10.2.1: "An origin server MUST generate an Allow header field in a 405
+// (Method Not Allowed) response and MAY do so in any other response."
+// RFC 9110 Section 15.5: "The origin server MUST generate an Allow header field in a 405
+// response containing a list of the target resource's currently supported methods."
 #[tokio::test]
 async fn test_scim_unrouted_method_is_405_with_scim_body() {
     let (app, _state) = test_app().await;
@@ -910,6 +928,9 @@ async fn test_scim_handler_json_errors_pass_through_unchanged() {
 // no format is specified.", and Vouch labels every SCIM response
 // `application/json`, so the response media type is deliberately accepted in
 // either form below.
+// RFC 9110 Section 8.3: "A sender that generates a message containing content SHOULD generate a
+// Content-Type header field in that message unless the intended media type of the enclosed
+// representation is unknown to the sender."
 #[tokio::test]
 async fn test_rfc7644_accept_headers_and_utf8_round_trip() {
     let (app, state) = test_app().await;
@@ -1036,4 +1057,26 @@ async fn test_rfc7643_resource_types_are_named_described_and_backed_by_a_schema(
         "meta.resourceType {} must name a published resource type",
         group["meta"]["resourceType"]
     );
+}
+
+// RFC 7644 §3.13: "When specified, service providers MUST perform the operation using the
+// desired version or reject the request."
+#[tokio::test]
+async fn test_rfc7644_unsupported_protocol_version_is_rejected() {
+    let (app, state) = test_app().await;
+    let token = create_test_scim_token(&state.store, "test-version", "test-org").await;
+    let auth_header = format!("Bearer {token}");
+    let headers = [("Authorization", auth_header.as_str())];
+
+    let served = http_request_full(&app, "GET", "/scim/v2/Users", None, &headers).await;
+    assert_eq!(served.status, StatusCode::OK, "{}", served.body);
+
+    for path in ["/scim/v1/Users", "/scim/v3/Users"] {
+        let response = http_request_full(&app, "GET", path, None, &headers).await;
+        assert_eq!(
+            response.status,
+            StatusCode::NOT_FOUND,
+            "{path} names a version this server does not speak"
+        );
+    }
 }

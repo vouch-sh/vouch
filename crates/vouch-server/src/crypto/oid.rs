@@ -88,6 +88,8 @@ mod tests {
 
     /// The dotted strings are the point of this module; a typo in one would
     /// otherwise surface only as a silently unmatched certificate.
+    // RFC 3279 Section 2.3: "Conforming applications supporting any of these algorithms MUST,
+    // at a minimum, recognize the OID identified in this section."
     #[test]
     fn oids_render_to_their_documented_arcs() {
         assert_eq!(public_key::EC.to_string(), "1.2.840.10045.2.1");

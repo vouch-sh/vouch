@@ -37,6 +37,11 @@ async fn test_rfc7643_create_user_requires_username() {
     assert_eq!(user["userName"], "test@test-org.example.com");
 }
 
+// RFC 7643 Section 8.7.1: "This identifier MUST be unique across the service provider's entire
+// set of Users."
+// RFC 7644 Section 3.2: "Error status codes SHOULD be transmitted via the HTTP status code of
+// the response (if possible) and SHOULD also be specified in the body of the response (see
+// Section 3.12)."
 #[tokio::test]
 async fn test_rfc7644_create_user_conflict() {
     // RFC 7644 Section 3.3: Duplicate user returns 409 Conflict
@@ -1175,6 +1180,9 @@ async fn test_patch_user_remove_active_rejected() {
 // RFC 7644 Section 3.6 - DELETE User Tests
 // ========================================================================
 
+// RFC 9110 Section 9.3.5: "If a DELETE method is successfully applied, the origin server SHOULD
+// send [...] a 204 (No Content) status code if the action has been enacted and no further
+// information is to be supplied"
 #[tokio::test]
 async fn test_rfc7644_delete_user() {
     // RFC 7644 Section 3.6: DELETE removes user
@@ -2440,6 +2448,10 @@ async fn put_user_json(
 // RFC 7644 §3.5.1: readWrite "Any values provided SHALL replace the existing
 // attribute values", and "a successful PUT operation returns a 200 OK
 // response code and the entire resource within the response body".
+// RFC 9110 Section 9.3.4: "If the target resource does have a current representation and that
+// representation is successfully modified in accordance with the state of the enclosed
+// representation, then the origin server MUST send either a 200 (OK) or a 204 (No Content)
+// response to indicate successful completion of the request."
 #[tokio::test]
 async fn test_rfc7644_put_user_replaces_attributes() {
     let (app, state) = test_app().await;
@@ -2516,6 +2528,7 @@ async fn test_rfc7644_put_user_clears_omitted_attributes() {
 }
 
 // RFC 7644 §3.5.1: "HTTP PUT MUST NOT be used to create new resources."
+// RFC 7644 Section 3.2: "PUT MUST NOT be used to create new resources."
 #[tokio::test]
 async fn test_rfc7644_put_user_unknown_id_is_404_and_creates_nothing() {
     let (app, state) = test_app().await;
@@ -2767,6 +2780,10 @@ async fn test_put_user_refuses_to_deactivate_the_last_active_admin() {
     assert_eq!(sessions_after, sessions_before, "refused before revoking");
 }
 
+// RFC 7644 Section 7.7: "Service providers SHOULD define an access control model that
+// differentiates between individual client applications and their specific need to access
+// information, and any User self-service rights to review and update personal profile
+// information."
 #[tokio::test]
 async fn test_put_user_requires_users_write_scope() {
     let (app, state) = test_app().await;
@@ -3411,6 +3428,7 @@ async fn test_scim_persist_failure_after_revocation_is_audited_as_refused() {
 // once per attribute".
 // RFC 7643 §3.3: "The "schemas" attribute MUST contain at least one value,
 // which SHALL be the base schema for the resource."
+// RFC 7643 Section 8.7.1: "The primary attribute value 'true' MUST appear no more than once."
 #[tokio::test]
 async fn test_rfc7643_user_emails_carry_one_primary_and_a_type() {
     let (app, state) = test_app().await;

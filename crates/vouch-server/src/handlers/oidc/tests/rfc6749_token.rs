@@ -617,6 +617,8 @@ async fn test_client_credentials_refuses_scope_granting_nothing() {
 // RFC 6749 §5.1: `scope` is "OPTIONAL, if identical to the scope requested by
 // the client". No scope was requested and none was granted, so the member is
 // omitted rather than sent as `null`.
+// OIDC Core Section 13.3: "Omitted parameters and parameters with no value SHOULD be omitted
+// from the object and not represented by a JSON "null" value, unless otherwise specified."
 #[tokio::test]
 async fn test_client_credentials_without_scope_omits_scope_member() {
     let (app, state) = test_app().await;

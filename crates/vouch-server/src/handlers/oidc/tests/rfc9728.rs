@@ -482,6 +482,10 @@ async fn test_rfc9728_resource_identity_root() {
     );
 }
 
+// RFC 9728 Section 3.1: "If the resource identifier value contains a path or query component,
+// any terminating slash (/) following the host component MUST be removed before inserting
+// /.well-known/ and the well-known URI path suffix between the host component and the path
+// and/or query components."
 #[tokio::test]
 async fn test_rfc9728_resource_identity_path_variants() {
     // For every known protected resource prefix, the path variant
@@ -1137,6 +1141,9 @@ async fn test_rfc9728_dpop_required_metadata_consistent_with_runtime() {
 // Not listed: GET /v1/credentials/github/status and POST
 // /v1/keys/register/start. Both answer 401 with no WWW-Authenticate header,
 // because their routers are mounted outside `resource_metadata::layer`.
+// RFC 9110 Section 15.5: "The server generating a 401 response MUST send a WWW-Authenticate
+// header field (Section 11.6.1) containing at least one challenge applicable to the target
+// resource."
 #[tokio::test]
 async fn test_rfc7235_every_401_carries_a_well_formed_challenge() {
     let (app, _state) = test_app().await;

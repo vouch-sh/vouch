@@ -1153,6 +1153,8 @@ mod tests {
         assert!(result.is_err(), "Wrong type should be rejected");
     }
 
+    // RFC 8725 Section 3.3: "All cryptographic operations used in the JWT MUST be validated and
+    // the entire JWT MUST be rejected if any of them fail to validate."
     #[test]
     fn test_state_token_wrong_secret_rejected() {
         let state = TestState {
@@ -1364,6 +1366,8 @@ mod tests {
         );
     }
 
+    // RFC 7519 Section 7.2: "Even if a JWT can be successfully validated, unless the algorithms
+    // used in the JWT are acceptable to the application, it SHOULD reject the JWT."
     #[test]
     fn test_hs256_tokens_rejected_by_decode_es256_token() {
         // HS256 tokens (legacy session tokens) must be rejected by decode_es256_token
@@ -1418,6 +1422,8 @@ mod tests {
     // default." An access token is the credential Vouch's resource endpoints
     // trust, so an accepted Unsecured JWS here is a total authentication
     // bypass — any claims an attacker cares to write.
+    // RFC 6749 Section 10.3: "The authorization server MUST ensure that access tokens cannot be
+    // generated, modified, or guessed to produce valid access tokens by unauthorized parties."
     #[test]
     fn test_decode_es256_token_rejects_unsecured_jws() {
         let key = make_test_oidc_key();
@@ -1677,6 +1683,8 @@ mod tests {
 
     // A token that is not a compact JWS, or whose header does not decode, is
     // Malformed rather than Critical: the caller reports the real fault.
+    // RFC 7519 Section 7.2: "If any of the listed steps fail, then the JWT MUST be rejected --
+    // that is, treated by the application as an invalid input."
     #[test]
     fn test_jws_parse_rejects_malformed() {
         for token in [

@@ -65,6 +65,8 @@ async fn test_introspect_jwt_response_content_type() {
     );
 }
 
+// FAPI 2.0 Message Signing Section 5.5.1: "shall sign introspection responses that are issued
+// in JWT format according to [RFC9701]"
 #[tokio::test]
 async fn test_introspect_jwt_response_is_valid_jwt() {
     // RFC 9701 Section 5: JWT header must have typ = "token-introspection+jwt",
@@ -409,6 +411,13 @@ async fn test_rfc9701_introspect_jwt_revoked_token_returns_inactive() {
     );
 }
 
+// FAPI 2.0 Message Signing Section 6.2: "The authorization server therefore must ensure that
+// the resource server is not confused with a regular client that is not supposed to call the
+// introspection endpoint, and that the resource server has the necessary authorization to
+// access the information associated with the access token."
+// RFC 9701 Section 3: "The AS MUST be able to determine whether an RS is the audience for a
+// particular access token and what data it is entitled to receive; otherwise, the RS is not
+// authorized to obtain data for the access token."
 #[tokio::test]
 async fn test_rfc9701_introspect_jwt_cross_client_returns_inactive() {
     // RFC 7662 Section 4 + RFC 9701: When client B introspects a token
@@ -467,6 +476,9 @@ async fn test_rfc9701_introspect_jwt_cross_client_returns_inactive() {
 // RFC 9701 §8.2: "To prevent introspection of tokens by parties that are not
 // the intended consumer, the authorization server MUST require all requests
 // to the token introspection endpoint to be authenticated."
+// RFC 9701 Section 3: "In order to process the introspection requests in a secure and
+// privacy-preserving manner, the authorization server MUST be able to identify, authenticate,
+// and authorize resource servers."
 #[tokio::test]
 async fn test_rfc9701_unauthenticated_introspection_reveals_nothing() {
     let (app, state) = test_app().await;

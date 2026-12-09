@@ -273,6 +273,14 @@ mod tests {
     /// The listener negotiates TLS 1.3 and TLS 1.2 only. TLS 1.2 support is
     /// carried by the BCP 195 provider's ECDHE+AEAD suites — drop those and
     /// TLS 1.2 stops being negotiable even though the version is still listed.
+    // RFC 8414 Section 6.1: "The authorization server MUST support TLS version 1.2 [RFC5246]
+    // and MAY support additional TLS mechanisms meeting its security requirements."
+    // RFC 7644 Section 7.2: "The SCIM service provider MUST support TLS 1.2 [RFC5246] and MAY
+    // support additional transport-layer mechanisms meeting its security requirements."
+    // FAPI 2.0 Section 5.2.1: "shall set up TLS connections using TLS version 1.2 or later;"
+    // OIDC Core Section 16.17: "Implementations MUST support TLS."
+    // OIDC Registration Section 9.3: "Implementations MUST support TLS."
+    // RFC 9728 Section 7.1: "Implementations MUST support TLS."
     #[test]
     fn test_tls_provider_supports_tls12_per_rfc7592() {
         let provider = bcp195_crypto_provider();
@@ -327,6 +335,15 @@ mod tests {
     // TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384" (a bulleted list in the RFC).
     // FAPI 2.0 §5.2.2: "When using TLS 1.2, servers shall only permit the cipher
     // suites recommended in [BCP195]".
+    // RFC 8414 Section 6.1: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
+    // OIDC Core Section 16.17: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
+    // OIDC Registration Section 9.3: "To protect against information disclosure and tampering,
+    // confidentiality protection MUST be applied using TLS with a ciphersuite that provides
+    // confidentiality and integrity protection."
     #[test]
     fn test_tls12_offers_exactly_the_bcp195_recommended_suites() {
         let provider = bcp195_crypto_provider();
@@ -385,6 +402,17 @@ mod tests {
                 rustls::NamedGroup::X25519 | rustls::NamedGroup::X25519MLKEM768
             )),
             "{groups:?}"
+        );
+    }
+
+    // RFC 9325 §3.8: "TLS implementations (both client- and server-side) MUST support the
+    // Application-Layer Protocol Negotiation (ALPN) extension [RFC7301]."
+    #[test]
+    fn test_server_config_negotiates_http2_and_http11_over_alpn() {
+        let config = build_server_config(TEST_CERT_PEM.as_bytes(), TEST_KEY_PEM.as_bytes()).ok();
+        assert_eq!(
+            config.map(|config| config.alpn_protocols.clone()),
+            Some(vec![b"h2".to_vec(), b"http/1.1".to_vec()])
         );
     }
 

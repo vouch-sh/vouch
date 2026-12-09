@@ -271,6 +271,8 @@ async fn test_revoke_already_revoked_token_returns_200() {
     );
 }
 
+// RFC 7009 Section 5: "Care MUST be taken to prevent malicious clients from exploiting this
+// feature to launch denial-of-service attacks."
 #[tokio::test]
 async fn test_rfc7009_cross_client_revocation_blocked() {
     // RFC 7009 Section 2.1: Client B must NOT be able to revoke Client A's token.

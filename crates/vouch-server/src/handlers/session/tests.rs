@@ -640,6 +640,9 @@ async fn test_get_resource_auth_context_rejects_dpop_bound_cookie() {
 /// exchange path caps by the subject token's remaining TTL) reaches the
 /// cookie too, instead of being re-derived from `session_hours` at the
 /// call site and drifting from the token it carries.
+// RFC 6265 Section 7.3: "Rather than choosing gratuitously long expiration periods, servers
+// SHOULD promote user privacy by selecting reasonable cookie expiration periods based on the
+// purpose of the cookie."
 #[test]
 fn test_session_cookie_max_age_tracks_minted_lifetime() {
     use super::{create_session_cookie, session_cookie_max_age};
@@ -911,6 +914,8 @@ async fn dpop_scheme_deactivated_account_register_gets_dpop_challenge() {
 /// value is a `cookie-octet` of the §4.1.1 grammar, and each attribute
 /// appears once. Its lifetime is `Max-Age`, so there is no `Expires` date
 /// whose format could go wrong.
+// RFC 6265 Section 8.3: "When using cookies over a secure channel, servers SHOULD set the
+// Secure attribute (see Section 4.1.2.5) for every cookie."
 #[test]
 fn test_session_cookie_string_follows_the_set_cookie_grammar() {
     use super::{clear_session_cookie, create_session_cookie};

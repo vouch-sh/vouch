@@ -810,6 +810,8 @@ mod tests {
     /// rather than the fields, because the wire shape is the contract a
     /// relying party reads — and the member count catches an accidental
     /// addition as well as a removal.
+    // RFC 7517 Section 9.2: "Private and symmetric keys MUST be protected from disclosure to
+    // unintended parties."
     #[test]
     fn test_public_key_jwk() {
         let key = OidcSigningKey::generate().expect("Should generate key");
@@ -835,6 +837,15 @@ mod tests {
         );
     }
 
+    // RFC 7515 Section 5.1: "The "alg" (algorithm) Header Parameter MUST be present in the JOSE
+    // Header, with the algorithm value accurately representing the algorithm used to construct
+    // the JWS Signature."
+    // RFC 7515 Section 6: "The producer SHOULD include sufficient information in the Header
+    // Parameters to identify the key used, unless the application uses another means or
+    // convention to determine the key used."
+    // RFC 7519 Section 5: "If present, it is RECOMMENDED that its value be "JWT" to indicate
+    // that this object is a JWT."
+    // RFC 7519 Section 7.1: "The JWT MUST conform to either the [JWS] or [JWE] specification."
     #[tokio::test]
     async fn test_sign_and_verify_jwt() {
         let key = OidcSigningKey::generate().expect("Should generate key");

@@ -149,6 +149,10 @@ mod tests {
         );
     }
 
+    // RFC 9110 Section 5.6.3: "For protocol elements where optional whitespace is preferred to
+    // improve readability, a sender SHOULD generate the optional whitespace as a single SP;
+    // otherwise, a sender SHOULD NOT generate optional whitespace except as needed to overwrite
+    // invalid or unwanted protocol elements during in-place message filtering."
     #[test]
     fn bearer_challenge_formats_params() {
         assert_eq!(

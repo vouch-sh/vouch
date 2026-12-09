@@ -225,6 +225,9 @@ mod tests {
         );
     }
 
+    // FAPI 2.0 Section 5.3.3.1: "if using private_key_jwt, shall use the authorization server's
+    // issuer identifier value (as defined in [RFC8414]) in the aud claim in client
+    // authentication assertions."
     #[test]
     fn test_client_assertion_audience_is_issuer_url() {
         // FAPI 2.0 Security Profile §5.3.3.1 item 5, on clients: "if using

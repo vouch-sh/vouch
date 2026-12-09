@@ -3555,6 +3555,9 @@ async fn test_add_secret_succeeds_for_native_client_with_registered_secret() {
 // RFC 7591 §2: "\"none\": The client is a public client as defined in OAuth
 // 2.0, Section 2.1, and does not have a client secret." A public native client
 // is refused and no secret row is written.
+// RFC 6749 Section 10.1: "The authorization server MUST NOT issue client passwords or other
+// client credentials to native application or user-agent-based application clients for the
+// purpose of client authentication."
 #[tokio::test]
 async fn test_add_secret_rejects_public_native_client_with_no_secret() {
     let (app, state) = test_app().await;

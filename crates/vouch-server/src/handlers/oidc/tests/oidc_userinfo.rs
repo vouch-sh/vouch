@@ -210,6 +210,8 @@ async fn test_userinfo_401_includes_www_authenticate() {
     );
 }
 
+// RFC 6749 Section 7.2: "If a resource access request fails, the resource server SHOULD inform
+// the client of the error."
 #[tokio::test]
 async fn test_userinfo_invalid_token_includes_www_authenticate() {
     // RFC 6750 Section 3.1: invalid_token error with WWW-Authenticate

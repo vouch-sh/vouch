@@ -380,6 +380,8 @@ async fn test_enrollment_complete_rejects_wrong_json_type() {
 
 // ── test_oidc_callback_rejects_replayed_state ───────────────────────────
 
+// OIDC Core Section 3.1.2.7: "When using the Authorization Code Flow, the Client MUST validate
+// the response according to RFC 6749, especially Sections 4.1.2 and 10.12."
 #[tokio::test]
 async fn test_oidc_callback_rejects_replayed_state() {
     // GET /oauth/callback must reject a replayed `state` query param.

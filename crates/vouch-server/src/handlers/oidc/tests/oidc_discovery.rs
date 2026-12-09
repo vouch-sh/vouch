@@ -12,6 +12,8 @@ use crate::services::oidc::{OAuthScope, SUPPORTED_RESPONSE_TYPES};
 use crate::test_utils::at_second;
 use std::collections::BTreeSet;
 
+// OIDC Core Section 8: "The OpenID Provider's Discovery document MUST list its supported
+// Subject Identifier types in the "subject_types_supported" element."
 #[tokio::test]
 async fn test_oidc_discovery_required_fields() {
     // OIDC Core 1.0 Section 4.2: Discovery document must contain required fields
@@ -250,6 +252,8 @@ async fn test_oidc_discovery_device_authorization_endpoint() {
 // is an array of JWKs."
 // RFC 7517 Section 7: "Access to JWKs containing non-public key material by parties
 // without legitimate access to the non-public information MUST be prevented."
+// RFC 7517 Section 9.2: "Private and symmetric keys MUST be protected from disclosure to
+// unintended parties."
 #[tokio::test]
 async fn test_jwks_endpoint_returns_keys() {
     // OIDC Core 1.0: JWKS endpoint should return valid key set

@@ -71,6 +71,8 @@ const ALIASES: &[(&str, &str)] = &[
     ),
     ("OpenID Connect Discovery", "oidc-discovery-1_0"),
     ("OpenID Connect Core", "oidc-core-1_0"),
+    ("FAPI 2.0 Security Profile", "fapi-2_0-security-profile"),
+    ("draft-miller-ssh-agent-17", "draft-miller-ssh-agent-17"),
     ("FAPI 2.0 Message Signing", "fapi-2_0-message-signing"),
     ("OIDC Registration", "oidc-registration-1_0"),
     ("OIDC Discovery", "oidc-discovery-1_0"),
