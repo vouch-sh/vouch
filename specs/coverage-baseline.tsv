@@ -310,10 +310,6 @@ rfc5652#6.2.1#f1b1fe7a	MUST	For recipient processing, implementations MUST suppo
 rfc5915#4#d8091858	SHOULD	When generating a transfer encoding, generators SHOULD use Distinguished Encoding Rules (DER) [X.690] and receivers SHOULD be prepared to handle Basic Encoding 
 rfc6265#0#83d6d410	MUST	User agents MUST implement the more liberal processing rules defined in Section 5, in order to maximize interoperability with existing servers that do not confo
 rfc6265#0#e76f31a3	SHOULD	To maximize interoperability with user agents, servers SHOULD limit themselves to the well-behaved profile defined in Section 4 when generating cookies.
-rfc6265#3#4d0644ca	SHOULD NOT	Origin servers SHOULD NOT fold multiple Set-Cookie header fields into a single header field.
-rfc6265#3#8b6f3e8d	MUST	User agents MAY ignore Set-Cookie headers contained in responses with 100-level status codes but MUST process Set-Cookie headers contained in other responses (i
-rfc6265#4.2.2#7d3a288f	SHOULD NOT	Although cookies are serialized linearly in the Cookie header, servers SHOULD NOT rely upon the serialization order.
-rfc6265#4.2.2#7e8253bf	SHOULD NOT	In particular, if the Cookie header contains two cookies with the same name (e.g., that were set with different Path or Domain attributes), servers SHOULD NOT r
 rfc6265#6.1#32078a41	SHOULD	Practical user agent implementations have limits on the number and size of cookies that they can store. General-use user agents SHOULD provide each of the follo
 rfc6265#6.1#8a0c5ddc	SHOULD	General-use user agents SHOULD provide each of the following minimum capabilities:
 rfc6265#6.1#9f15a12c	SHOULD	Servers SHOULD use as few and as small cookies as possible to avoid reaching these implementation limits and to minimize network bandwidth due to the Cookie hea
@@ -812,11 +808,6 @@ saml-core-2.0-os#2.7.2#5df7006c	SHOULD NOT	Accordingly, the value SHOULD NOT be 
 saml-core-2.0-os#2.7.2#5ff5f87f	MUST	Assertions containing <AuthnStatement> elements MUST contain a <Subject> element.
 saml-core-2.0-os#2.7.2#978edc0b	SHOULD	Two solutions that achieve this goal are provided below and are RECOMMENDED:
 saml-core-2.0-os#2.7.2#a851f952	SHOULD	In general, any string value MAY be used as a SessionIndex value. However, when privacy is a consideration, care must be taken to ensure that the SessionIndex v
-saml-core-2.0-os#2.7.3.1#3128c626	SHOULD	If an attribute contains more than one discrete value, it is RECOMMENDED that each value appear in its own <AttributeValue> element.
-saml-core-2.0-os#2.7.3.1#8534e498	MUST	Within an <AttributeStatement>, if the SAML attribute exists but has no values, then the <AttributeValue> element MUST be omitted.
-saml-core-2.0-os#2.7.3.1#8adc68fe	MUST NOT	This attribute's value MUST NOT be used as a basis for formally identifying SAML attributes.
-saml-core-2.0-os#2.7.3.1#afaeb32a	MUST	Any other uses of the <Attribute> element by profiles or other specifications MUST define the semantics of specifying or omitting <AttributeValue> elements.
-saml-core-2.0-os#2.7.3.1#b3e30795	MUST NOT	SAML extensions MUST NOT add local (non-namespace-qualified) XML attributes or XML attributes qualified by a SAML-defined namespace to the AttributeType complex
 saml-core-2.0-os#3.4.1.4#37d5d49d	MUST	• The assertion(s) returned MUST contain a <saml:Subject> element that represents the presenter.
 saml-core-2.0-os#3.4.1.4#699936eb	MUST	If the <saml:Subject> element in the request is present, then the resulting assertions' <saml:Subject> MUST strongly match the request <saml:Subject>, as descri
 saml-core-2.0-os#3.4.1.4#7298e333	MUST	• The resulting assertion(s) MUST contain a <saml:AudienceRestriction> element referencing the requester as an acceptable relying party.

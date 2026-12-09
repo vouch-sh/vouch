@@ -134,6 +134,39 @@ mod tests {
     use crate::db;
     use crate::test_utils::{self, *};
 
+    // RFC 6265 Section 4.2.2: "Although cookies are serialized linearly in the
+    // Cookie header, servers SHOULD NOT rely upon the serialization order."
+    #[tokio::test]
+    async fn session_cookie_is_found_wherever_it_sits_in_the_cookie_header() {
+        let (app, state) = test_app().await;
+        let user = create_test_user(&state.store, "cookie-order@example.com").await;
+        let auth_id = create_test_authenticator(&state.store, &user.id).await;
+        let token = create_test_session_with(
+            &state,
+            TestSessionSpec {
+                user_id: &user.id,
+                email: &user.email,
+                auth_id: Some(&auth_id),
+                ..Default::default()
+            },
+        )
+        .await;
+        let session = format!("__Host-vouch_session={token}");
+
+        for header in [
+            format!("{session}; theme=dark; locale=en"),
+            format!("theme=dark; {session}; locale=en"),
+            format!("theme=dark; locale=en; {session}"),
+        ] {
+            let resp = http_get_full(&app, "/applications", &[("Cookie", &header)]).await;
+            assert_eq!(
+                resp.status,
+                axum::http::StatusCode::OK,
+                "the session cookie must authenticate at any position: {header}"
+            );
+        }
+    }
+
     /// A deactivated user whose session has not yet been swept must be turned
     /// away by the web UI, matching `get_resource_auth_context` on the API path.
     #[tokio::test]

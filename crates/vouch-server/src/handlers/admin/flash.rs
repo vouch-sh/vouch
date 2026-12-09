@@ -126,3 +126,44 @@ fn expire(name: &'static str, path: &'static str) -> Cookie<'static> {
         .max_age(Duration::ZERO)
         .build()
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::http::header::SET_COOKIE;
+    use axum::response::IntoResponse;
+
+    use super::*;
+
+    // RFC 6265 Section 3: "Origin servers SHOULD NOT fold multiple Set-Cookie
+    // header fields into a single header field."
+    #[test]
+    fn clearing_both_flashes_sends_one_set_cookie_field_per_cookie() {
+        let response = clear(CookieJar::new()).into_response();
+        let fields: Vec<&str> = response
+            .headers()
+            .get_all(SET_COOKIE)
+            .iter()
+            .map(|value| value.to_str().unwrap_or_default())
+            .collect();
+
+        assert_eq!(fields.len(), 2, "one field per cookie, got {fields:?}");
+        for name in [FLASH_OK, FLASH_ERR] {
+            let carrying: Vec<&&str> = fields
+                .iter()
+                .filter(|field| field.contains(&format!("{name}=")))
+                .collect();
+            assert_eq!(
+                carrying.len(),
+                1,
+                "{name} must appear in exactly one Set-Cookie field, got {fields:?}"
+            );
+        }
+        for field in &fields {
+            let pairs = [FLASH_OK, FLASH_ERR]
+                .iter()
+                .filter(|name| field.contains(&format!("{name}=")))
+                .count();
+            assert_eq!(pairs, 1, "a field must carry a single cookie: {field}");
+        }
+    }
+}
