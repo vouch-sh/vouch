@@ -327,6 +327,7 @@ pub(crate) async fn register_complete(
         // Loopback origin relaxation is development-only: disabled as soon
         // as TLS is configured, matching assertion verification.
         origin_policy: config.as_ref().into(),
+        now: arrival.timestamp(),
     })
     .map_err(|e| {
         tracing::warn!("Registration attestation verification failed: {e}");
@@ -358,8 +359,11 @@ pub(crate) async fn register_complete(
     // Registration policy: hardware-only, x5c chain, AAGUID policy, device
     // name. Identical call to the browser path in `enroll.rs`, so the two
     // agree by construction.
-    let validated =
-        validate_registration_attestation(&req.attestation_object, &config.allowed_aaguids)?;
+    let validated = validate_registration_attestation(
+        &req.attestation_object,
+        &config.allowed_aaguids,
+        arrival,
+    )?;
 
     // The AAGUID comes from the attestation certificate, never from the
     // client-supplied authData that `verified.aaguid` reports.

@@ -52,3 +52,24 @@ and replaces the statement, per WebAuthn Level 2 section 5.1.3.
 A capture from a different YubiKey model will have a different AAGUID and may
 chain to a different pinned root; update the expectations in `tests.rs` to
 match rather than assuming these values.
+
+## Yubico intermediate certificates
+
+`yubico-attestation-intermediate-b-1.pem` and `yubico-fido-attestation-b-1.pem`
+are two certificates from Yubico's published intermediate bundle,
+<https://developers.yubico.com/PKI/yubico-intermediate.pem>, unmodified. They
+are public CA certificates and contain nothing sensitive.
+
+YubiKeys with firmware 5.7.4 and later chain to `root_certs/yubico-ca-1.pem`
+through `Yubico Attestation Intermediate B 1` and then
+`Yubico FIDO Attestation B 1`. No capture from such a key is checked in, so
+these two are what shows the path validation accepts that hierarchy: both mark
+Basic Constraints and Key Usage critical, and the lower one carries
+`pathLenConstraint` 0.
+
+SHA-256 of the files:
+
+```text
+e3f1b94eb3579aa295d0422e8047ac0d24bfa45d71a08a24845c535b31ab0cbf  yubico-attestation-intermediate-b-1.pem
+66dd1d73245925c1e5d91324726389a08631139e880207a5f94294d0c9cc72c4  yubico-fido-attestation-b-1.pem
+```

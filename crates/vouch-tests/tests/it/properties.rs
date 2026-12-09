@@ -967,7 +967,7 @@ proptest! {
         use vouch_server::crypto::attestation_chain::validate_attestation_chain;
 
         // Must not panic — CertParse errors are expected
-        let _ = validate_attestation_chain(&certs, None);
+        let _ = validate_attestation_chain(&certs, None, jiff::Timestamp::UNIX_EPOCH);
     }
 
     /// Arbitrary byte vector as single cert must not panic.
@@ -977,7 +977,7 @@ proptest! {
     ) {
         use vouch_server::crypto::attestation_chain::validate_attestation_chain;
 
-        let _ = validate_attestation_chain(&[cert_data], None);
+        let _ = validate_attestation_chain(&[cert_data], None, jiff::Timestamp::UNIX_EPOCH);
     }
 
     /// Arbitrary AAGUID strings for cross-check must not panic.
@@ -988,7 +988,7 @@ proptest! {
     ) {
         use vouch_server::crypto::attestation_chain::validate_attestation_chain;
 
-        let _ = validate_attestation_chain(&[cert_data], Some(&aaguid));
+        let _ = validate_attestation_chain(&[cert_data], Some(&aaguid), jiff::Timestamp::UNIX_EPOCH);
     }
 
     // =========================================================================

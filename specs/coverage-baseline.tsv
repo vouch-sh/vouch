@@ -616,9 +616,6 @@ rfc4514#5.2#fe81fcbd	SHOULD NOT	Applications that require the reconstruction of 
 rfc5280#1#0bb4236c	MUST	Implementations are REQUIRED to derive the same results but are not required to use the specified procedures.
 rfc5280#1#43735cdd	MUST	However, conforming implementations that use the algorithms identified in [RFC3279], [RFC4055], and [RFC4491] MUST identify and encode the public key materials 
 rfc5280#3.3#737479b0	MUST NOT	An entry MUST NOT be removed from the CRL until it appears on one regularly scheduled CRL issued beyond the revoked certificate's validity period.
-rfc5280#4.1#09d36fbd	MUST	subjectUniqueID [2] IMPLICIT UniqueIdentifier OPTIONAL, -- If present, version MUST be v2 or v3 extensions [3] EXPLICIT Extensions OPTIONAL -- If present, versi
-rfc5280#4.1#a382d334	MUST	TBSCertificate ::= SEQUENCE { version [0] EXPLICIT Version DEFAULT v1, serialNumber CertificateSerialNumber, signature AlgorithmIdentifier, issuer Name, validit
-rfc5280#4.1.1#40bf216b	MUST	This field MUST contain the same algorithm identifier as the signature field in the sequence tbsCertificate (Section 4.1.2.3).
 rfc5280#4.1.2.1#18bc1cfc	SHOULD	If no extensions are present, but a UniqueIdentifier is present, the version SHOULD be 2 (value is 1); however, the version MAY be 3.
 rfc5280#4.1.2.1#5768ba92	MUST	When extensions are used, as expected in this profile, version MUST be 3 (value is 2).
 rfc5280#4.1.2.1#5b734aab	SHOULD	Implementations SHOULD be prepared to accept any version certificate.
@@ -652,16 +649,6 @@ rfc5280#4.1.2.4#c221d4fa	MUST	The issuer field MUST contain a non-empty distingu
 rfc5280#4.1.2.4#f0b5d172	MUST	Certificate users MUST be prepared to process the issuer distinguished name and subject distinguished name (Section 4.1.2.6) fields to perform name chaining for
 rfc5280#4.1.2.4#f4730fb3	SHOULD	In addition, implementations of this specification SHOULD be prepared to receive the following standard attribute types in issuer and subject names: * surname,
 rfc5280#4.1.2.4#fcafc6e4	SHOULD	In addition, implementations of this specification SHOULD be prepared to receive the following standard attribute types in issuer and subject names: * generatio
-rfc5280#4.1.2.5#13c0e4c9	MUST	Where YY is greater than or equal to 50, the year SHALL be interpreted as 19YY; and.
-rfc5280#4.1.2.5#1469c723	MUST	For the purposes of this profile, GeneralizedTime values MUST be expressed in Greenwich Mean Time (Zulu) and MUST include seconds (i.e., times are YYYYMMDDHHMMS
-rfc5280#4.1.2.5#155ed128	MUST	Where YY is less than 50, the year SHALL be interpreted as 20YY.
-rfc5280#4.1.2.5#7c3ced7f	MUST NOT	GeneralizedTime values MUST NOT include fractional seconds.
-rfc5280#4.1.2.5#895b69b6	MUST	Conforming systems MUST interpret the year field (YY) as follows:
-rfc5280#4.1.2.5#8e20999f	MUST	For the purposes of this profile, UTCTime values MUST be expressed in Greenwich Mean Time (Zulu) and MUST include seconds (i.e., times are YYMMDDHHMMSSZ), even 
-rfc5280#4.1.2.5#9006274c	SHOULD	To indicate that a certificate has no well-defined expiration date, the notAfter SHOULD be assigned the GeneralizedTime value of 99991231235959Z.
-rfc5280#4.1.2.5#aae4dd76	MUST	When the issuer will not be able to maintain status information until the notAfter date (including when the notAfter date is 99991231235959Z), the issuer MUST e
-rfc5280#4.1.2.5#b2c07642	MUST	Conforming applications MUST be able to process validity dates that are encoded in either UTCTime or GeneralizedTime.
-rfc5280#4.1.2.5#cd99dcdb	MUST	CAs conforming to this profile MUST always encode certificate validity dates through the year 2049 as UTCTime; certificate validity dates in 2050 or later MUST 
 rfc5280#4.1.2.6#02188fce	MUST	If the subject is a CA (e.g., the basic constraints extension, as discussed in Section 4.2.1.9, is present and the value of cA is TRUE), then the subject field 
 rfc5280#4.1.2.6#054cab51	SHOULD	Implementations of this specification SHOULD be prepared to receive subject names containing the recommended attribute types for the issuer field.
 rfc5280#4.1.2.6#1968d47f	MUST	Where it is non-empty, the subject field MUST contain an X.500 distinguished name (DN).
@@ -720,12 +707,6 @@ rfc5280#4.2.1.2#b297015e	MUST	To facilitate certification path construction, thi
 rfc5280#4.2.1.2#e5eeb562	MUST	Conforming CAs MUST mark this extension as non-critical.
 rfc5280#4.2.1.2#e6c9cd2c	SHOULD	To assist applications in identifying the appropriate end entity certificate, this extension SHOULD be included in all end entity certificates.
 rfc5280#4.2.1.2#f5c96d24	SHOULD	Where a key identifier has been previously established, the CA SHOULD use the previously established identifier.
-rfc5280#4.2.1.3#15354458	MUST	When the keyUsage extension appears in a certificate, at least one of the bits MUST be set to 1.
-rfc5280#4.2.1.3#31510229	MUST	Conforming CAs MUST include this extension in certificates that contain public keys that are used to validate digital signatures on other public key certificate
-rfc5280#4.2.1.3#651c06aa	MUST	If the keyCertSign bit is asserted, then the cA bit in the basic constraints extension (Section 4.2.1.9) MUST also be asserted.
-rfc5280#4.2.1.3#b246d56d	SHOULD NOT	If the subject public key is only to be used for verifying signatures on certificates and/or CRLs, then the digitalSignature and nonRepudiation bits SHOULD NOT 
-rfc5280#4.2.1.3#d0ae039d	SHOULD	When present, conforming CAs SHOULD mark this extension as critical.
-rfc5280#4.2.1.3#ea70240e	MUST NOT	If the keyUsage extension is present, then the subject public key MUST NOT be used to verify signatures on certificates or CRLs unless the corresponding keyCert
 rfc5280#4.2.1.4#1d697046	MUST NOT	Conforming CAs MUST NOT encode explicitText as VisibleString or BMPString.
 rfc5280#4.2.1.4#65ef4a5c	SHOULD	Conforming CAs SHOULD use the UTF8String encoding for explicitText, but MAY use IA5String.
 rfc5280#4.2.1.4#835cd5f8	MUST NOT	A certificate policy OID MUST NOT appear more than once in a certificate policies extension.
@@ -762,8 +743,6 @@ rfc5280#4.2.2.2#b0d35751	SHOULD	HTTP server implementations accessed via the URI
 rfc5280#4.2.2.2#dd39d7db	SHOULD	When the id-ad-caRepository accessMethod is used, at least one instance SHOULD specify an accessLocation that is an HTTP [RFC2616] or LDAP [RFC4516] URI.
 rfc5280#4.2.2.2#e5eeb562	MUST	Conforming CAs MUST mark this extension as non-critical.
 rfc5280#6.1.1#30bbae8c	MUST	(h) initial-permitted-subtrees, which indicates for each name type (e.g., X.500 distinguished names, email addresses, or IP addresses) a set of subtrees within 
-rfc5280#6.1.2#10b0d6f9	MUST	(b) permitted_subtrees: a set of root names for each name type (e.g., X.500 distinguished names, email addresses, or IP addresses) defining a set of subtrees wi
-rfc5280#6.1.4#1ef08509	MUST	(If certificate i is a version 1 or version 2 certificate, then the application MUST either verify that certificate i is a CA certificate through out-of-band me
 rfc5280#7.1#35963db3	MUST	Conforming implementations MUST use the LDAP StringPrep profile (including insignificant space handling), as specified in [RFC4518], as the basis for comparison
 rfc5280#7.1#368be399	MUST	Before comparing names using the caseIgnoreMatch matching rule, conforming implementations MUST perform the six-step string preparation algorithm described in [
 rfc5280#7.1#3c969936	MUST	Before comparing names using the caseIgnoreMatch matching rule, conforming implementations MUST perform the six-step string preparation algorithm described in [
