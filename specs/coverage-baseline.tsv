@@ -90,8 +90,6 @@ fapi-2_0-security-profile#5.2.1#958df66b	MUST	1 shall only offer TLS protected e
 fapi-2_0-security-profile#5.2.1#a026acd5	MUST	5 shall perform a TLS server certificate check, as per [RFC9525].
 fapi-2_0-security-profile#5.2.1#e49eb88a	MUST	3 shall follow the recommendations for Secure Use of Transport Layer Security in [BCP195];
 fapi-2_0-security-profile#5.2.1#f4631543	MUST	2 shall set up TLS connections using TLS version 1.2 or later;
-fapi-2_0-security-profile#5.2.2#a7574135	SHOULD	2 When using TLS 1.2, clients should only permit the cipher suites recommended in [BCP195].
-fapi-2_0-security-profile#5.2.2#df498e84	MUST	1 When using TLS 1.2, servers shall only permit the cipher suites recommended in [BCP195];
 fapi-2_0-security-profile#5.2.2.1#a3ef44c3	MUST	• client implementations shall use client metadata use_mtls_endpoint_aliases (see Section 5.2.2.1.1), if present, for endpoint communications.
 fapi-2_0-security-profile#5.2.2.1#d24bd179	SHOULD	• MTLS ecosystems should provide the trust list of the certificate authorities;
 fapi-2_0-security-profile#5.3.2.3#437cda2b	MUST	If it is desired to provide the authenticated user's identifier to the client in the token response, the authorization server shall support OpenID Connect [OIDC
@@ -582,10 +580,6 @@ rfc6265#6.1#da844838	SHOULD	Servers SHOULD gracefully degrade if the user agent 
 rfc6265#6.1#eead162b	SHOULD	Practical user agent implementations have limits on the number and size of cookies that they can store. General-use user agents SHOULD provide each of the follo
 rfc6265#6.3#a941abec	MUST	If a user agent does not implement IDNA2008, the user agent MUST implement IDNA2003 [RFC3490].
 rfc6265#6.3#dda1d300	SHOULD	User agents SHOULD implement IDNA2008 [RFC5890] and MAY implement [UTS46] or [RFC5895].
-rfc6265#7.2#9870a53a	SHOULD	User agents SHOULD provide users with a mechanism for managing the cookies stored in the cookie store.
-rfc6265#7.2#ab05a32b	MUST	When configured thusly, user agents MUST treat all received cookies as if the persistent-flag were set to false.
-rfc6265#7.2#b728ac03	MUST NOT	When cookies are disabled, the user agent MUST NOT include a Cookie header in outbound HTTP requests and the user agent MUST NOT process Set-Cookie headers in i
-rfc6265#7.2#e802d25d	SHOULD	User agents SHOULD provide users with a mechanism for disabling cookies.
 rfc6265#7.3#3b5d33b0	SHOULD	Rather than choosing gratuitously long expiration periods, servers SHOULD promote user privacy by selecting reasonable cookie expiration periods based on the pu
 rfc6265#8.3#2c850d49	SHOULD	Servers SHOULD encrypt and sign the contents of cookies (using whatever format the server desires) when transmitting them to the user agent (even when sending t
 rfc6265#8.3#d771637f	SHOULD	In addition to encrypting and signing the contents of every cookie, servers that require a higher level of security SHOULD use the Cookie and Set-Cookie headers
@@ -771,10 +765,6 @@ rfc7521#4.1#1cce511a	MUST	The authorization server MUST limit the scope of the i
 rfc7521#4.1#f4d74685	SHOULD NOT	An assertion used in this context is generally a short-lived representation of the authorization grant, and authorization servers SHOULD NOT issue access tokens
 rfc7521#4.1#f53a4fe8	MUST	As such, the requested scope MUST be equal to or less than the scope originally granted to the authorized accessor.
 rfc7521#4.1.1#1e4ab447	MUST	The value of the "error" parameter MUST be the "invalid_grant" error code.
-rfc7591#2.3#3bc26542	MUST	When presented to the authorization server as part of a client registration request, the software statement MUST be digitally signed or MACed using JSON Web Sig
-rfc7591#2.3#c99e07e7	SHOULD	It is RECOMMENDED that software statements be digitally signed using the "RS256" signature algorithm, although particular applications MAY specify the use of di
-rfc7591#2.3#eb2faebc	SHOULD	It is RECOMMENDED that software statements contain the "software_id" claim to allow authorization servers to correlate different instances of software using the
-rfc7591#3.1.1#04734205	MUST	If the server supports software statements, client metadata values conveyed in the software statement MUST take precedence over those conveyed using plain JSON 
 rfc7591#4.1.1#fa462cba	SHOULD NOT	Names that match other registered names in a case- insensitive manner SHOULD NOT be accepted.
 rfc7591#4.2.1#fa462cba	SHOULD NOT	Names that match other registered names in a case- insensitive manner SHOULD NOT be accepted.
 rfc7617#2.1#ac61c9b6	MUST	For the password, recipients MUST support all characters defined in the "OpaqueString" profile defined in Section 4.2 of [RFC7613].
@@ -1387,15 +1377,6 @@ rfc9207#2.4#e55f9874	SHOULD	Clients SHOULD discard authorization responses with 
 rfc9207#4#31c42202	MUST	Clients MUST validate the iss parameter precisely as described in Section 2.4 and MUST NOT allow multiple authorization servers to use the same issuer identifie
 rfc9207#4#6e42708b	MUST	In particular, when authorization server details can be manually configured in the client, the client MUST ensure that the accepted iss values are unique for ea
 rfc9207#4#7d42938a	MUST	However, if a client receives an authorization response that contains multiple issuer identifiers, the client MUST reject the response if these issuer identifie
-rfc9325#3.1.1#08786825	MUST	* Implementations SHOULD support TLS 1.3 [RFC8446] and, if implemented, MUST prefer to negotiate TLS 1.3 over earlier versions of TLS.
-rfc9325#3.1.1#26291031	MUST	* Implementations MUST support TLS 1.2 [RFC5246].
-rfc9325#3.1.1#2bfce660	MUST	To the extent that an implementation supports TLS 1.2 (even if it defaults to TLS 1.3), it MUST follow the recommendations regarding TLS 1.2 specified in this d
-rfc9325#3.1.1#5d9ae16c	MUST NOT	* Implementations MUST NOT negotiate TLS version 1.1 [RFC4346].
-rfc9325#3.1.1#63bce1bf	MUST NOT	* Implementations MUST NOT negotiate SSL version 2.
-rfc9325#3.1.1#7d9f63a3	MUST NOT	* Implementations MUST NOT negotiate SSL version 3.
-rfc9325#3.1.1#8a8cf7e7	MUST NOT	* Implementations MUST NOT negotiate TLS version 1.0 [RFC2246].
-rfc9325#3.1.1#9c86711c	MUST	* New transport protocols that integrate the TLS/DTLS handshake protocol and/or record layer MUST use only TLS/DTLS 1.3 (for instance, QUIC [RFC9001] took this 
-rfc9325#3.1.1#db8ec92a	MUST	New application protocols that employ TLS/DTLS for channel or session encryption MUST integrate with both TLS/DTLS versions 1.2 and 1.3; nevertheless, in rare c
 rfc9325#3.1.2#0b101565	MUST	* Implementations SHOULD support DTLS 1.3 [RFC9147] and, if implemented, MUST prefer to negotiate DTLS version 1.3 over earlier versions of DTLS.
 rfc9325#3.1.2#650e7f46	MUST	* Implementations MUST support DTLS 1.2 [RFC6347].
 rfc9325#3.1.2#bf4780d0	MUST NOT	* Implementations MUST NOT negotiate DTLS version 1.0 [RFC4347].
@@ -1429,30 +1410,6 @@ rfc9325#3.8#edfc5c6a	MUST	TLS implementations (both client- and server-side) MUS
 rfc9325#3.9#a4853e70	SHOULD	To mitigate this threat, service providers SHOULD ensure that all servers providing the same service provide equivalent levels of security that are consistent w
 rfc9325#3.9#d1f5dfe5	SHOULD	In addition, to the extent possible, they SHOULD ensure that multiple services handling the same domain name provide equivalent levels of security that are cons
 rfc9325#3.9#e89b8d62	SHOULD	To mitigate this threat, service providers SHOULD deploy ALPN (see Section 3.8).
-rfc9325#4.1#1673eb83	SHOULD NOT	* Implementations SHOULD NOT negotiate cipher suites that use algorithms offering less than 128 bits of security.
-rfc9325#4.1#27deed6f	SHOULD NOT	Similarly, implementations SHOULD NOT negotiate non-ephemeral Elliptic Curve DH key agreement.
-rfc9325#4.1#32e18700	MUST NOT	* Implementations MUST NOT negotiate the cipher suites with NULL encryption.
-rfc9325#4.1#4d46301c	MUST NOT	* Implementations MUST NOT negotiate cipher suites offering less than 112 bits of security, including so-called "export-level" encryption (which provides 40 or 
-rfc9325#4.1#b62985bb	SHOULD NOT	* Implementations SHOULD NOT negotiate cipher suites based on RSA key transport, a.k.a.
-rfc9325#4.1#c6c55bd2	MUST	* Implementations MUST support and prefer to negotiate cipher suites offering forward secrecy.
-rfc9325#4.1#d59ee54c	SHOULD NOT	However, TLS 1.2 implementations SHOULD NOT negotiate cipher suites based on ephemeral finite-field Diffie-Hellman key agreement (i.e., "TLS_DHE_*" suites).
-rfc9325#4.1#da2d8b86	SHOULD NOT	* Implementations SHOULD NOT negotiate cipher suites based on non- ephemeral (static) finite-field Diffie-Hellman (DH) key agreement.
-rfc9325#4.1#fdd46398	MUST NOT	* Implementations MUST NOT negotiate RC4 cipher suites.
-rfc9325#4.2#22d16cc6	SHOULD	In addition, to avoid predictable or repeated nonces (which could reveal the long-term signing key), it is RECOMMENDED that implementations implement "determini
-rfc9325#4.2#4ff27b6f	SHOULD	Given the foregoing considerations, implementation and deployment of the following cipher suites is RECOMMENDED: * TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
-rfc9325#4.2#662bd624	SHOULD	Given the foregoing considerations, implementation and deployment of the following cipher suites is RECOMMENDED: * TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
-rfc9325#4.2#83bcfbef	SHOULD	When using ECDSA signatures for authentication of TLS peers, it is RECOMMENDED that implementations use the NIST curve P-256.
-rfc9325#4.2#8edeabd7	SHOULD	Given the foregoing considerations, implementation and deployment of the following cipher suites is RECOMMENDED: * TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
-rfc9325#4.2#a87caf63	SHOULD NOT	A cipher suite that operates in CBC (cipher block chaining) mode (e.g., TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256) SHOULD NOT be used unless the encrypt_then_mac ex
-rfc9325#4.2#ab1c49fe	SHOULD	Given the foregoing considerations, implementation and deployment of the following cipher suites is RECOMMENDED:
-rfc9325#4.2#bcd9a929	SHOULD	Given the foregoing considerations, implementation and deployment of the following cipher suites is RECOMMENDED: * TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
-rfc9325#4.2.1#15909e51	SHOULD	Clients and servers SHOULD support the NIST P-256 (secp256r1) [RFC8422] and X25519 (x25519) [RFC7748] curves.
-rfc9325#4.2.1#4a62eab4	SHOULD	Clients are of course free to offer stronger cipher suites, e.g., using AES-256; when they do, the server SHOULD prefer the stronger cipher suite unless there a
-rfc9325#4.2.1#69602f5e	SHOULD	Both clients and servers SHOULD include the "Supported Elliptic Curves Extension" [RFC8422].
-rfc9325#4.2.1#b3122494	MUST	Servers MUST prefer this cipher suite over weaker cipher suites whenever it is proposed, even if it is not the first proposal.
-rfc9325#4.2.1#d8c3f293	SHOULD NOT	As with other cipher suites that do not provide forward secrecy, implementations SHOULD NOT support this cipher suite.
-rfc9325#4.2.1#dd40a425	SHOULD	Clients SHOULD include TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 as the first proposal to any server.
-rfc9325#4.2.1#dfec22a3	MUST	Therefore, if the client sends an ec_point_formats extension, the ECPointFormatList MUST contain a single element, "uncompressed".
 rfc9325#4.4#84419264	SHOULD	Although the obtained figures are slightly higher than those for TLS 1.3, it is RECOMMENDED that the same limit of 2^24.5 records is used for both versions.
 rfc9325#4.4#a7949930	SHOULD	When a sender is approaching CL, the implementation SHOULD initiate a new handshake (in TLS 1.3, this can be achieved by sending a KeyUpdate message on the esta
 rfc9325#4.4#bf9c845b	SHOULD	When a receiver has reached IL, the implementation SHOULD close the connection.
