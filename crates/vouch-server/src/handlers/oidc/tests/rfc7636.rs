@@ -84,6 +84,13 @@ async fn test_rfc7636_code_verifier_too_short() {
 #[tokio::test]
 async fn test_rfc7636_plain_method_rejection() {
     // RFC 9700 / RFC 7636 Section 4.2: plain method must be rejected.
+    //
+    // RFC 7636 §7.2: "The "plain" method SHOULD NOT be used in new
+    // implementations, unless they cannot support "S256" for some technical
+    // reason." and "The "S256" code challenge method or other
+    // cryptographically secure code challenge method extension SHOULD be
+    // used." Vouch refuses "plain" outright, so the §7.2 rule for a "plain"
+    // challenge carried inside the code never comes into play.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "pkce-plain@example.com").await;

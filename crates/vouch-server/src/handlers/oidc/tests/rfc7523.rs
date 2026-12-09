@@ -168,6 +168,11 @@ async fn test_rfc7521_basic_auth_and_assertion_mutual_exclusion() {
 #[tokio::test]
 async fn test_rfc7521_wrong_assertion_type() {
     // RFC 7521 Section 4.2: Wrong client_assertion_type must be rejected.
+    //
+    // OIDC Core §9: "The value of the [OAuth.Assertions]
+    // "client_assertion_type" parameter MUST be
+    // "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", per
+    // [OAuth.JWT]."
     let (app, _state) = test_app().await;
 
     let (status, body) = http_post_form(
@@ -194,6 +199,12 @@ async fn test_rfc7521_wrong_assertion_type() {
 async fn test_rfc7523_private_key_jwt_client_auth_full_flow() {
     // RFC 7523 Section 2.2: Full handler integration test for private_key_jwt
     // client authentication combined with authorization_code grant.
+    //
+    // OIDC Core §9: "The authentication token MUST be sent as the value of
+    // the [OAuth.Assertions] "client_assertion" parameter." The assertion's
+    // audience here is the token endpoint URL, the value §9 recommends: "The
+    // Audience SHOULD be the URL of the Authorization Server's Token
+    // Endpoint."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "jwt-auth-full@example.com").await;
@@ -410,6 +421,9 @@ async fn test_rfc7523_private_key_jwt_only_unbuildable_fails() {
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_jti_replay_rejected() {
     // RFC 7523 Section 3: JTI replay must be rejected at the handler level.
+    //
+    // OIDC Core §9 on `jti`: "These tokens MUST only be used once, unless
+    // conditions for reuse were negotiated between the parties".
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "jwt-replay@example.com").await;
@@ -480,6 +494,11 @@ async fn test_rfc7523_private_key_jwt_jti_replay_rejected() {
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_expired_assertion_rejected() {
     // RFC 7523 Section 3: Expired JWT assertion must be rejected.
+    //
+    // RFC 7521 §5.2: "The authorization server MUST reject assertions that
+    // have expired (subject to allowable clock skew between systems)."
+    // OIDC Core §9 on `exp`: "Expiration time on or after which the JWT MUST
+    // NOT be accepted for processing."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "jwt-expired@example.com").await;
@@ -534,6 +553,11 @@ async fn test_rfc7523_private_key_jwt_expired_assertion_rejected() {
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_wrong_audience() {
     // RFC 7523 Section 3: JWT assertion with wrong audience must be rejected.
+    //
+    // RFC 7521 §5.2: "The authorization server MUST reject any assertion that
+    // does not contain its own identity as the intended audience."
+    // OIDC Core §9 on `aud`: "The Authorization Server MUST verify that it is
+    // an intended audience for the token."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "jwt-wrong-aud@example.com").await;
@@ -579,6 +603,15 @@ async fn test_rfc7523_private_key_jwt_wrong_audience() {
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_wrong_key() {
     // RFC 7523 Section 3: JWT assertion signed with wrong key must be rejected.
+    //
+    // RFC 7521 §5.2: "The authorization server MUST reject assertions with an
+    // invalid signature or MAC."
+    //
+    // RFC 8725 §3.8: "When a JWT contains an "iss" (issuer) claim, the
+    // application MUST validate that the cryptographic keys used for the
+    // cryptographic operations in the JWT belong to the issuer. If they do
+    // not, the application MUST reject the JWT." The issuer here is the
+    // client, and its keys are the JWKS it registered.
     //
     // RFC 7515 §5.2 step 8 is the check underneath: "Validate the JWS
     // Signature against the JWS Signing Input ... in the manner defined for
@@ -629,6 +662,15 @@ async fn test_rfc7523_private_key_jwt_wrong_key() {
 #[tokio::test]
 async fn test_rfc7523_private_key_jwt_iss_sub_mismatch() {
     // RFC 7523 Section 3: For client auth, iss MUST equal sub.
+    //
+    // RFC 7521 §5.2: "When the client is acting on behalf of itself, the
+    // Subject MUST be the value of the client's "client_id"." OIDC Core §9 on
+    // `sub`: "This MUST contain the "client_id" of the OAuth Client."
+    // RFC 8725 §3.8: "when the JWT contains a "sub" (subject) claim, the
+    // application MUST validate that the subject value corresponds to a valid
+    // subject and/or issuer-subject pair at the application." and "If the
+    // issuer, subject, or the pair are invalid, the application MUST reject
+    // the JWT."
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "jwt-iss-sub@example.com").await;
@@ -2432,4 +2474,180 @@ async fn test_authorization_code_allowed_when_grant_types_absent() {
         StatusCode::OK,
         "an absent grant_types list defaults to authorization_code (RFC 7591 §2): {resp}"
     );
+}
+
+// ========================================================================
+// RFC 7521 §5 / OIDC Core §9 — required assertion content
+// ========================================================================
+
+/// Redeem a fresh authorization code with a `private_key_jwt` assertion whose
+/// claims are the ordinary ones after `edit` has changed them. `edit` receives
+/// the claims and the client's `client_id`.
+async fn redeem_with_edited_assertion(
+    email: &str,
+    edit: impl FnOnce(&mut serde_json::Value, &str),
+) -> (StatusCode, serde_json::Value) {
+    let (app, state) = test_app().await;
+
+    let user = create_test_user(&state.store, email).await;
+    let auth_id = create_test_authenticator(&state.store, &user.id).await;
+    let (client, pkcs8_bytes) = create_test_jwt_client(&state.store, &user.id).await;
+
+    let code = issue_code(
+        &state,
+        &user,
+        &auth_id,
+        &client.client_id,
+        TestCodeSpec {
+            scope: "openid",
+            ..Default::default()
+        },
+    )
+    .await;
+
+    let now = jiff::Timestamp::now().as_second();
+    let header = serde_json::json!({
+        "alg": "ES256",
+        "typ": "JWT",
+        "kid": "test-key-1"
+    });
+    let mut claims = serde_json::json!({
+        "iss": client.client_id,
+        "sub": client.client_id,
+        "aud": format!("{}/oauth/token", state.config().base_url),
+        "iat": now,
+        "exp": now + 60,
+        "jti": uuid::Uuid::now_v7().to_string()
+    });
+    edit(&mut claims, &client.client_id);
+    let assertion = sign_jwt_assertion(&pkcs8_bytes, &header, &claims);
+
+    let body = format!(
+        "grant_type=authorization_code&code={}&redirect_uri={}\
+         &client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer\
+         &client_assertion={}",
+        code,
+        urlencoding::encode("https://example.com/callback"),
+        assertion
+    );
+
+    let (status, resp_body) = http_post_form(&app, "/oauth/token", &body, &[]).await;
+    let json = serde_json::from_str(&resp_body).unwrap_or(serde_json::Value::Null);
+    (status, json)
+}
+
+fn assert_assertion_rejected(status: StatusCode, body: &serde_json::Value, what: &str) {
+    assert!(
+        status == StatusCode::UNAUTHORIZED || status == StatusCode::BAD_REQUEST,
+        "{what} must be rejected, got {status}: {body}"
+    );
+    assert!(
+        body.get("access_token").is_none(),
+        "{what} must not yield an access token: {body}"
+    );
+}
+
+// RFC 7521 §5.2: "The assertion MUST contain an Issuer." OIDC Core §9 lists
+// `iss` among the claims the `private_key_jwt` JWT "MUST contain".
+#[tokio::test]
+async fn test_rfc7521_assertion_without_issuer_is_rejected() {
+    let (status, body) = redeem_with_edited_assertion("jwt-no-iss@example.com", |claims, _| {
+        claims.as_object_mut().unwrap().remove("iss");
+    })
+    .await;
+    assert_assertion_rejected(status, &body, "an assertion without iss");
+}
+
+// RFC 7521 §5.2: "The assertion MUST contain a Subject." OIDC Core §9 lists
+// `sub` among the claims the `private_key_jwt` JWT "MUST contain".
+#[tokio::test]
+async fn test_rfc7521_assertion_without_subject_is_rejected() {
+    let (status, body) = redeem_with_edited_assertion("jwt-no-sub@example.com", |claims, _| {
+        claims.as_object_mut().unwrap().remove("sub");
+    })
+    .await;
+    assert_assertion_rejected(status, &body, "an assertion without sub");
+}
+
+// RFC 7521 §5.2: "The assertion MUST contain an Audience that identifies the
+// authorization server as the intended audience." and "The authorization
+// server MUST reject any assertion that does not contain its own identity as
+// the intended audience."
+#[tokio::test]
+async fn test_rfc7521_assertion_without_audience_is_rejected() {
+    let (status, body) = redeem_with_edited_assertion("jwt-no-aud@example.com", |claims, _| {
+        claims.as_object_mut().unwrap().remove("aud");
+    })
+    .await;
+    assert_assertion_rejected(status, &body, "an assertion without aud");
+}
+
+// RFC 7521 §5.2: "The assertion MUST contain an Expires At entity that limits
+// the time window during which the assertion can be used." OIDC Core §9 marks
+// `exp` REQUIRED.
+#[tokio::test]
+async fn test_rfc7521_assertion_without_expiry_is_rejected() {
+    let (status, body) = redeem_with_edited_assertion("jwt-no-exp@example.com", |claims, _| {
+        claims.as_object_mut().unwrap().remove("exp");
+    })
+    .await;
+    assert_assertion_rejected(status, &body, "an assertion without exp");
+}
+
+// RFC 7521 §5.1: "compliant applications MUST compare the Audience values
+// using the Simple String Comparison method defined in Section 6.2.1 of RFC
+// 3986". An audience that differs from the token endpoint only in the case of
+// its scheme and host is a different string, so it does not match.
+#[tokio::test]
+async fn test_rfc7521_audience_is_compared_as_a_simple_string() {
+    let (status, body) = redeem_with_edited_assertion("jwt-aud-case@example.com", |claims, _| {
+        let aud = claims["aud"].as_str().unwrap().to_owned();
+        let (origin, path) = aud.split_once("/oauth/token").unwrap();
+        let variant = format!("{}/oauth/token{path}", origin.to_uppercase());
+        assert_ne!(
+            variant, aud,
+            "the variant must differ from the real audience"
+        );
+        claims["aud"] = serde_json::Value::String(variant);
+    })
+    .await;
+    assert_assertion_rejected(status, &body, "a case-variant audience");
+}
+
+// RFC 7521 §5.1: "compliant applications MUST compare Issuer values using the
+// Simple String Comparison method defined in Section 6.2.1 of RFC 3986".
+// RFC 7521 §5.2: "If an assertion is self-issued, the Issuer MUST be the value
+// of the client's "client_id"." A case variant of the client_id is not it.
+#[tokio::test]
+async fn test_rfc7521_issuer_is_compared_as_a_simple_string() {
+    let (status, body) =
+        redeem_with_edited_assertion("jwt-iss-case@example.com", |claims, client_id| {
+            let variant = if client_id.to_uppercase() == client_id {
+                client_id.to_lowercase()
+            } else {
+                client_id.to_uppercase()
+            };
+            assert_ne!(variant, client_id, "the variant must differ from client_id");
+            claims["iss"] = serde_json::Value::String(variant.clone());
+            claims["sub"] = serde_json::Value::String(variant);
+        })
+        .await;
+    assert_assertion_rejected(status, &body, "a case-variant issuer");
+}
+
+// OIDC Core §9: "The JWT MAY contain other Claims. Any Claims used that are
+// not understood MUST be ignored."
+#[tokio::test]
+async fn test_oidc_core_unrecognized_assertion_claims_are_ignored() {
+    let (status, body) = redeem_with_edited_assertion("jwt-extra@example.com", |claims, _| {
+        claims["not_a_registered_claim"] = serde_json::json!("ignored");
+        claims["vendor"] = serde_json::json!({ "nested": [1, 2, 3] });
+    })
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "unrecognized claims must not fail client authentication: {body}"
+    );
+    assert!(body.get("access_token").is_some(), "token issued: {body}");
 }

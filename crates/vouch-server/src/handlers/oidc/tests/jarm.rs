@@ -192,3 +192,68 @@ async fn error_jwt_omits_optional_fields() {
     assert!(payload.get("error_description").is_none());
     assert!(payload.get("state").is_none());
 }
+
+// JARM §6: "Authorization servers SHOULD publish the supported algorithms for
+// signing and encrypting the JWT of an authorization response by utilizing
+// OAuth 2.0 Authorization Server Metadata [RFC8414] parameters." and
+// "Authorization servers SHOULD publish the supported response mode values
+// utilizing the parameter response_modes_supported as defined in [RFC8414]."
+// Vouch signs and does not encrypt authorization responses, so the signing
+// list is published and the two encryption lists are not.
+#[tokio::test]
+async fn test_jarm_metadata_publishes_signing_algorithms_and_jwt_response_modes() {
+    use crate::db::ResponseMode;
+
+    let (app, _state) = test_utils::test_app().await;
+
+    for path in [
+        "/.well-known/openid-configuration",
+        "/.well-known/oauth-authorization-server",
+    ] {
+        let (status, body) = test_utils::http_get(&app, path, &[]).await;
+        assert_eq!(status, axum::http::StatusCode::OK, "{path}");
+        let metadata: Value = serde_json::from_str(&body).expect("valid JSON");
+
+        let algs: Vec<&str> = metadata["authorization_signing_alg_values_supported"]
+            .as_array()
+            .expect("authorization_signing_alg_values_supported is published")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert!(algs.contains(&"ES256"), "{path}: {algs:?}");
+        assert!(
+            !algs.contains(&"none"),
+            "{path}: an unsigned response is not a JARM response: {algs:?}"
+        );
+        for encryption in [
+            "authorization_encryption_alg_values_supported",
+            "authorization_encryption_enc_values_supported",
+        ] {
+            assert!(
+                metadata.get(encryption).is_none(),
+                "{path}: {encryption} is published but responses are never encrypted"
+            );
+        }
+
+        let modes: Vec<&str> = metadata["response_modes_supported"]
+            .as_array()
+            .expect("response_modes_supported is published")
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        // The four values JARM §6 introduces: each is advertised exactly when
+        // the authorization endpoint accepts it.
+        let mut jwt_modes = 0_u8;
+        for mode in ["query.jwt", "fragment.jwt", "form_post.jwt", "jwt"] {
+            let accepted = ResponseMode::parse(mode).is_some();
+            assert_eq!(
+                modes.contains(&mode),
+                accepted,
+                "{path}: {mode} advertised={} accepted={accepted}",
+                modes.contains(&mode)
+            );
+            jwt_modes = jwt_modes.saturating_add(u8::from(accepted));
+        }
+        assert!(jwt_modes > 0, "{path}: at least one JWT response mode");
+    }
+}

@@ -1809,6 +1809,8 @@ mod tests {
     // default." A DPoP proof is presented by the client on every
     // sender-constrained request; an accepted `alg: none` proof would let any
     // holder of a stolen access token mint a matching proof.
+    // RFC 9449 §11.6 says the same of proofs specifically: "In particular,
+    // the algorithm none MUST NOT be allowed."
     #[test]
     fn test_parse_dpop_header_rejects_alg_none() {
         let header_json = serde_json::json!({

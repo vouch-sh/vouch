@@ -902,3 +902,50 @@ async fn dpop_scheme_deactivated_account_register_gets_dpop_challenge() {
          the DPoP one; got: {challenge}"
     );
 }
+
+/// RFC 6265 §4.1.1 on the `Set-Cookie` a server sends: "servers SHOULD NOT
+/// produce two attributes with the same name in the same set-cookie-string",
+/// and "servers that wish to store arbitrary data in a cookie-value SHOULD
+/// encode that data, for example, using Base64". The session cookie carries a
+/// compact JWS — base64url segments joined by dots — so every octet of its
+/// value is a `cookie-octet` of the §4.1.1 grammar, and each attribute
+/// appears once. Its lifetime is `Max-Age`, so there is no `Expires` date
+/// whose format could go wrong.
+#[test]
+fn test_session_cookie_string_follows_the_set_cookie_grammar() {
+    use super::{clear_session_cookie, create_session_cookie};
+
+    let token = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEifQ.c2lnbmF0dXJlLWJ5dGVzXy0";
+    for cookie in [create_session_cookie(token, 3600), clear_session_cookie()] {
+        let rendered = cookie.to_string();
+        let mut parts = rendered.split("; ");
+        let pair = parts.next().expect("cookie-pair");
+        let (name, value) = pair.split_once('=').expect("name=value");
+        assert_eq!(name, vouch_common::SESSION_COOKIE_NAME);
+
+        // cookie-octet = %x21 / %x23-2B / %x2D-3A / %x3C-5B / %x5D-7E
+        assert!(
+            value.bytes().all(|b| matches!(
+                b,
+                0x21 | 0x23..=0x2B | 0x2D..=0x3A | 0x3C..=0x5B | 0x5D..=0x7E
+            )),
+            "cookie-value holds a non-cookie-octet: {rendered}"
+        );
+
+        let mut seen = std::collections::BTreeSet::new();
+        for attribute in parts {
+            let attr_name = attribute
+                .split_once('=')
+                .map_or(attribute, |(n, _)| n)
+                .to_ascii_lowercase();
+            assert!(
+                seen.insert(attr_name.clone()),
+                "attribute {attr_name} appears twice: {rendered}"
+            );
+        }
+        assert!(!seen.contains("expires"), "lifetime is Max-Age: {rendered}");
+        for required in ["secure", "httponly", "path", "max-age", "samesite"] {
+            assert!(seen.contains(required), "missing {required}: {rendered}");
+        }
+    }
+}

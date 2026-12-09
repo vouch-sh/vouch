@@ -625,6 +625,14 @@ async fn test_rfc6749_authorize_state_preserved_across_redirect() {
     // RFC 6749 Section 4.1.2: The state parameter MUST be returned unchanged
     // in the authorization response. This tests a complex state value with
     // special characters that must survive URL encoding round-trip.
+    //
+    // OIDC Core §3.1.2.5: "When using the Authorization Code Flow, the
+    // Authorization Response MUST return the parameters defined in Section
+    // 4.1.2 of OAuth 2.0 [RFC6749] by adding them as query parameters to the
+    // "redirect_uri" specified in the Authorization Request using the
+    // "application/x-www-form-urlencoded" format, unless a different Response
+    // Mode was specified." The state is read back here from the redirect's
+    // query component.
     let (app, state) = test_app().await;
 
     let user = create_test_user(&state.store, "authorize-state@example.com").await;
