@@ -246,6 +246,10 @@ async fn test_oidc_discovery_device_authorization_endpoint() {
 // JWKS Endpoint Tests (OIDC Core 1.0 Section 3)
 // ========================================================================
 
+// RFC 7517 Section 2, on a JWK Set: "The JSON object MUST have a "keys" member, which
+// is an array of JWKs."
+// RFC 7517 Section 7: "Access to JWKs containing non-public key material by parties
+// without legitimate access to the non-public information MUST be prevented."
 #[tokio::test]
 async fn test_jwks_endpoint_returns_keys() {
     // OIDC Core 1.0: JWKS endpoint should return valid key set
@@ -264,6 +268,14 @@ async fn test_jwks_endpoint_returns_keys() {
     for key in keys {
         assert!(key.get("kty").is_some(), "Key must have 'kty' field");
         assert!(key.get("alg").is_some(), "Key must have 'alg' field");
+        // The endpoint is public, so only public members may appear: no EC or
+        // RSA private parameters and no symmetric key value.
+        for private in ["d", "p", "q", "dp", "dq", "qi", "oth", "k"] {
+            assert!(
+                key.get(private).is_none(),
+                "published JWK must not carry `{private}`: {key}"
+            );
+        }
     }
 }
 

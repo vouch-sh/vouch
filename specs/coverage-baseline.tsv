@@ -245,16 +245,6 @@ oidc-core-1_0#6.3.1#e09d24c9	MUST	The Authorization Server MUST decrypt the JWT 
 oidc-core-1_0#6.3.3#6a62748b	MUST	The Authorization Server MUST assemble the set of Authorization Request parameters to be used from the Request Object value and the OAuth 2.0 Authorization Requ
 oidc-core-1_0#8#ddb756f2	MUST	The OpenID Provider's Discovery document MUST list its supported Subject Identifier types in the "subject_types_supported" element.
 oidc-discovery-1_0#1.1#e85dfd06	MUST NOT	When using these values in protocol messages, the quotes MUST NOT be used as part of the value.
-oidc-discovery-1_0#2#03fc7f1b	MUST	The returned Issuer location MUST be a URI RFC 3986 [RFC3986] with a scheme component that MUST be "https", a host component, and optionally, port and path comp
-oidc-discovery-1_0#2#0f8200ba	MUST	All WebFinger communication MUST utilize TLS in the manner described in Section 7.1.
-oidc-discovery-1_0#2#4eab5c1e	MUST	The Issuer location MUST be returned in the WebFinger response as the value of the "href" member of a "links" array element with "rel" member value "http://open
-oidc-discovery-1_0#2#e57970c8	SHOULD	Use of the "rel" parameter in the request with a value of "http://openid.net/specs/connect/1.0/issuer" is also RECOMMENDED to narrow the response to the specifi
-oidc-discovery-1_0#2#e76651f6	SHOULD	The WebFinger endpoint SHOULD support the use of Cross-Origin Resource Sharing (CORS) [CORS] and/or other methods as.
-oidc-discovery-1_0#2#e7e3034e	MUST	Any Web input form MUST employ Cross-Site Request Forgery (CSRF) prevention [OWASP.CSRF].
-oidc-discovery-1_0#2.1#c2e07e77	MUST	The user input Identifier MUST include the authority component.
-oidc-discovery-1_0#2.1#ff3b0530	SHOULD	The user input Identifier SHOULD be a URL or URI relative reference defined in RFC 3986 [RFC3986].
-oidc-discovery-1_0#2.1.1#ac0be443	MUST	All other user input Identifiers MUST be treated as a URI in one of the forms "scheme "://" authority path-abempty [ "?" query ] [ "#" fragment ]" or "authority
-oidc-discovery-1_0#2.1.2#485e5ef7	MUST	If the resulting URI contains a fragment component, it MUST be stripped off, together with the fragment delimiter character "#".
 oidc-discovery-1_0#5#250a7027	MUST NOT	Unicode Normalization [USA15] MUST NOT be applied at any point to either the JSON string or to the string it is to be compared against.
 oidc-discovery-1_0#5#982f7d72	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below:
 oidc-discovery-1_0#5#ad4cb0a2	MUST	Therefore, comparisons between JSON strings and other Unicode strings MUST be performed as specified below: 1. Remove any JSON applied escaping to produce an ar
@@ -700,19 +690,9 @@ rfc6797#9.2#7a92bf3e	MUST NOT	Effective request URIs are compared using the rule
 rfc7009#5#4c44a180	MUST	Appropriate countermeasures, which should be in place for the token endpoint as well, MUST be applied to the revocation endpoint (see [RFC6819], Section 4.4.1.1
 rfc7009#5#97dd6d40	MUST	Care MUST be taken to prevent malicious clients from exploiting this feature to launch denial-of-service attacks.
 rfc7009#5#c25e2e9c	MUST	Moreover, in order to detect counterfeit revocation endpoints, clients MUST authenticate the revocation endpoint (certificate validation, etc.).
-rfc7235#2.1#04c1f076	SHOULD	Upon receipt of a request for a protected resource that omits credentials, contains invalid credentials (e.g., a bad password) or partial credentials (e.g., whe
-rfc7235#2.1#c6e4a018	SHOULD	Likewise, upon receipt of a request that omits proxy credentials or contains invalid or partial proxy credentials, a proxy that requires authentication SHOULD g
-rfc7235#2.1#d60e8370	MUST	Authentication parameters are name=value pairs, where the name token is matched case-insensitively, and each parameter name MUST only occur once per challenge.
 rfc7235#2.2#bda2f9c5	MUST	For historical reasons, a sender MUST only generate the quoted-string syntax.
-rfc7235#3#07cf08ee	SHOULD	If the 401 response contains the same challenge as the prior response, and the user agent has already attempted authentication at least once, then the user agen
-rfc7235#3#9118aff1	MUST	The server generating a 401 response MUST send a WWW-Authenticate header field (Section 4.1) containing at least one challenge applicable to the target resource
-rfc7235#3#f905cb6e	MUST	The proxy MUST send a Proxy-Authenticate header field (Section 4.3) containing a challenge applicable to that proxy for the target resource.
 rfc7235#4.2#08c1d471	MUST NOT	A proxy forwarding a request MUST NOT modify any Authorization fields in that request.
 rfc7235#4.3#2668a2fe	MUST	A proxy MUST send at least one Proxy-Authenticate header field in each 407 (Proxy Authentication Required) response that it generates.
-rfc7235#5.1.1#050ba317	MUST	Registrations MUST include the following fields: o Notes (optional)
-rfc7235#5.1.1#29bc0ec1	MUST	Registrations MUST include the following fields:
-rfc7235#5.1.1#96dfd1cf	MUST	Registrations MUST include the following fields: o Pointer to specification text
-rfc7235#5.1.1#db9bddf2	MUST	Registrations MUST include the following fields: o Authentication Scheme Name
 rfc7235#5.1.2#35eaff50	MUST	o HTTP authentication is presumed to be stateless: all of the information necessary to authenticate a request MUST be provided in the request, rather than be de
 rfc7235#5.1.2#f60cdcd9	MUST NOT	New schemes MUST NOT use it in a way incompatible with that definition.
 rfc7239#4#4e837cfe	MUST	It MUST, however, ensure that the correct header field is updated in case of multiple "Forwarded" header fields.
@@ -744,10 +724,6 @@ rfc7515#6#32f96dbe	SHOULD	The producer SHOULD include sufficient information in 
 rfc7515#6#c25f5d76	MUST	These Header Parameters MUST be integrity protected if the information that they convey is to be utilized in a trust decision; however, if the only information 
 rfc7515#9.1.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
 rfc7515#9.2.1#08f51dd3	SHOULD	o Encoding considerations: 8bit; application/jose+json values are represented as a JSON Object; UTF-8 encoding SHOULD be employed for the JSON object.
-rfc7517#2#a6abbc6f	MUST	The JSON object MUST have a "keys" member, which is an array of JWKs.
-rfc7517#7#4dc9d6cf	MUST	Access to JWKs containing non-public key material by parties without legitimate access to the non-public information MUST be prevented.
-rfc7517#7#567f7b62	MUST	A "cty" (content type) Header Parameter value of "jwk+json" MUST be used to indicate that the content of the JWE is a JWK, unless the application knows that the
-rfc7517#7#d09ceac4	MUST	A "cty" (content type) Header Parameter value of "jwk-set+json" MUST be used to indicate that the content of the JWE is a JWK Set, unless the application knows 
 rfc7517#8.1.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
 rfc7517#8.2.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
 rfc7517#8.3.1#4bea5d8f	SHOULD	Because a core goal of this specification is for the resulting representations to be compact, it is RECOMMENDED that the name be short -- not to exceed 8 charac
@@ -983,8 +959,6 @@ rfc8414#6.1#4ebfe640	MUST	Implementations MUST support TLS.
 rfc8414#6.1#54b4ffde	MUST	The authorization server MUST support TLS version 1.2 [RFC5246] and MAY support additional TLS mechanisms meeting its security requirements.
 rfc8414#6.1#a340e56d	MUST	When using TLS, the client MUST perform a TLS/SSL server certificate check, per RFC 6125 [RFC6125].
 rfc8414#6.1#cebb45a2	MUST	To protect against information disclosure and tampering, confidentiality protection MUST be applied using TLS with a ciphersuite that provides confidentiality a
-rfc8414#6.2#c52a5346	MUST	TLS certificate checking MUST be performed by the client, as described in Section 6.1, when making an authorization server metadata request.
-rfc8414#6.2#e2a2583e	MUST	To prevent this, the client MUST ensure that the issuer identifier URL it is using as the prefix for the metadata request exactly matches the value of the "issu
 rfc8628#5.1#047c935e	SHOULD	The user code SHOULD have enough entropy that, when combined with rate-limiting and other mitigations, a brute-force attack becomes infeasible.
 rfc8628#5.4#978bf787	SHOULD	To mitigate such an attack, it is RECOMMENDED to inform the user that they are authorizing a device during the user- interaction step (see Section 3.3) and to c
 rfc8628#5.4#def2895d	SHOULD	The authorization server SHOULD display information about the device so that the user could notice if a software client was attempting to impersonate a hardware
@@ -1065,12 +1039,7 @@ rfc9110#10.2.1#096c23c2	MUST	An origin server MUST generate an Allow header fiel
 rfc9110#10.2.1#731b6ac3	MUST NOT	A proxy MUST NOT modify the Allow header field -- it does not need to understand all of the indicated methods in order to handle them according to the generic m
 rfc9110#10.2.2#6d759d81	MUST	If the Location value provided in a 3xx (Redirection) response does not have a fragment component, a user agent MUST process the redirection as if the value inh
 rfc9110#10.2.4#ff60bb74	SHOULD	An origin server SHOULD NOT generate a Server header field containing needlessly fine-grained detail and SHOULD limit the addition of subproducts by third parti
-rfc9110#11.2#7b6ccb6d	MUST	Authentication parameters are name/value pairs, where the name token is matched case-insensitively and each parameter name MUST only occur once per challenge.
-rfc9110#11.4#04c1f076	SHOULD	Upon receipt of a request for a protected resource that omits credentials, contains invalid credentials (e.g., a bad password) or partial credentials (e.g., whe
-rfc9110#11.4#c6e4a018	SHOULD	Likewise, upon receipt of a request that omits proxy credentials or contains invalid or partial proxy credentials, a proxy that requires authentication SHOULD g
 rfc9110#11.5#bda2f9c5	MUST	For historical reasons, a sender MUST only generate the quoted-string syntax.
-rfc9110#11.6.1#2a37a009	MUST NOT	A proxy forwarding a response MUST NOT modify any WWW-Authenticate header fields in that response.
-rfc9110#11.6.1#92d120a4	MUST	A server generating a 401 (Unauthorized) response MUST send a WWW- Authenticate header field containing at least one challenge.
 rfc9110#11.6.2#16f407bb	MUST NOT	A proxy forwarding a request MUST NOT modify any Authorization header fields in that request.
 rfc9110#12.5.1#605fbaf6	SHOULD	Recipients SHOULD process any parameter named "q" as weight, regardless of parameter ordering.
 rfc9110#12.5.1#b1f8d03c	SHOULD	Senders using weights SHOULD send "q" last (after all media-range parameters).

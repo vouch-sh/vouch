@@ -483,6 +483,10 @@ fn validate_discovered_issuer_exact_match() {
 }
 
 // OIDC Discovery §4.3: a document claiming another issuer is rejected.
+// RFC 8414 §6.2: "the client MUST ensure that the issuer identifier URL it is
+// using as the prefix for the metadata request exactly matches the value of
+// the "issuer" metadata value in the authorization server metadata document
+// received by the client."
 #[test]
 fn validate_discovered_issuer_mismatch_rejected() {
     assert!(
