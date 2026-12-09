@@ -1617,6 +1617,7 @@ pub(crate) async fn browser_register_complete(
     let validated = validate_registration_attestation(
         &req.attestation_object,
         &state.config().allowed_aaguids,
+        arrival,
     )?;
 
     // Extract the verified `authData.signCount` (WebAuthn L2 §7.1 step 23)

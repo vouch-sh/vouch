@@ -29,7 +29,7 @@ use super::*;
 
 #[test]
 fn test_empty_chain() {
-    let result = validate_attestation_chain(&[], None);
+    let result = validate_attestation_chain(&[], None, test_now());
     assert!(
         matches!(result, Err(AttestationChainError::EmptyChain)),
         "Expected EmptyChain, got {result:?}"
@@ -44,7 +44,7 @@ fn test_self_signed_rejected() {
     // that isn't signed by a pinned root should fail.
     let key = new_key();
     let bogus_cert = build_cert(&key, &key, &CertOptions::default());
-    let result = validate_attestation_chain(&[bogus_cert], None);
+    let result = validate_attestation_chain(&[bogus_cert], None, test_now());
     assert!(
         matches!(
             result,
@@ -75,13 +75,13 @@ fn test_x5c_is_read_leaf_first() {
     let issuer = build_cert(&issuer_key, &issuer_key, &CertOptions::default());
     let leaf = build_cert(&leaf_key, &issuer_key, &CertOptions::default());
 
-    let ordered = validate_attestation_chain(&[leaf.clone(), issuer.clone()], None);
+    let ordered = validate_attestation_chain(&[leaf.clone(), issuer.clone()], None, test_now());
     assert!(
         matches!(ordered, Err(AttestationChainError::UntrustedRoot)),
         "leaf-first chain should verify its link and fail only at the root, got {ordered:?}"
     );
 
-    let reversed = validate_attestation_chain(&[issuer, leaf], None);
+    let reversed = validate_attestation_chain(&[issuer, leaf], None, test_now());
     assert!(
         matches!(reversed, Err(AttestationChainError::SignatureInvalid(_))),
         "issuer-first chain should fail the leaf-to-issuer link, got {reversed:?}"
@@ -306,6 +306,429 @@ fn test_format_aaguid_wrong_length() {
 }
 
 // ============================================================================
+// RFC 5280 certification path validation
+//
+// Quotes are from `specs/rfc/rfc5280.txt`. These chains are minted under a
+// throwaway root and validated through `validate_chain_with_roots`, the same
+// function `validate_attestation_chain` runs with the pinned roots.
+// ============================================================================
+
+/// The instant the synthetic chains are judged at: inside the fixture
+/// builder's default validity period, and inside the real fixtures'.
+fn test_now() -> Timestamp {
+    "2026-06-01T00:00:00Z".parse().expect("valid timestamp")
+}
+
+/// A root, one intermediate CA, and a leaf, each overridable.
+struct ChainSpec {
+    root: CertOptions,
+    intermediate: CertOptions,
+    leaf: CertOptions,
+}
+
+impl Default for ChainSpec {
+    fn default() -> Self {
+        Self {
+            root: ca_options("Test Root", "Test Root"),
+            intermediate: ca_options("Test Intermediate", "Test Root"),
+            leaf: CertOptions {
+                subject_cn: "Test Leaf",
+                issuer_cn: "Test Intermediate",
+                basic_constraints_ca: Some(false),
+                ..CertOptions::default()
+            },
+        }
+    }
+}
+
+/// Options for a well-formed CA certificate.
+fn ca_options(subject_cn: &'static str, issuer_cn: &'static str) -> CertOptions {
+    CertOptions {
+        subject_cn,
+        issuer_cn,
+        basic_constraints_ca: Some(true),
+        key_usage: Some(KU_KEY_CERT_SIGN),
+        ..CertOptions::default()
+    }
+}
+
+/// Mint `spec` and validate `[leaf, intermediate]` against its root at `now`.
+fn validate_spec_at(spec: &ChainSpec, now: Timestamp) -> Result<(), AttestationChainError> {
+    let root_key = new_key();
+    let intermediate_key = new_key();
+    let leaf_key = new_key();
+    let root = build_cert(&root_key, &root_key, &spec.root);
+    let root = Certificate::from_der(&root)
+        .map_err(|e| AttestationChainError::CertParse(format!("test root: {e}")))?;
+    let intermediate = build_cert(&intermediate_key, &root_key, &spec.intermediate);
+    let leaf = build_cert(&leaf_key, &intermediate_key, &spec.leaf);
+    validate_chain_with_roots(&[leaf, intermediate], None, now, &[root]).map(|_| ())
+}
+
+fn validate_spec(spec: &ChainSpec) -> Result<(), AttestationChainError> {
+    validate_spec_at(spec, test_now())
+}
+
+/// The control for every rejection below: the unmodified chain validates, so
+/// each of those tests fails for the one thing it changes.
+#[test]
+fn well_formed_chain_under_a_trusted_root_validates() {
+    validate_spec(&ChainSpec::default()).expect("the default chain is valid");
+}
+
+/// RFC 5280 §6.1.4: "(k) If certificate i is a version 3 certificate, verify
+/// that the basicConstraints extension is present and that cA is set to
+/// TRUE."
+#[test]
+fn intermediate_with_ca_false_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            basic_constraints_ca: Some(false),
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.4 (k): an issuer must have cA TRUE");
+    assert!(
+        matches!(err, AttestationChainError::NotCa(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §6.1.4: "(k) If certificate i is a version 3 certificate, verify
+/// that the basicConstraints extension is present and that cA is set to
+/// TRUE." Absence is not `cA TRUE`: an end-entity certificate that omits the
+/// extension must not be usable as an issuer.
+#[test]
+fn intermediate_without_basic_constraints_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            basic_constraints_ca: None,
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.4 (k): basicConstraints must be present on an issuer");
+    assert!(
+        matches!(err, AttestationChainError::NotCa(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §6.1.4 (k): "(If certificate i is a version 1 or version 2
+/// certificate, then the application MUST either verify that certificate i is
+/// a CA certificate through out-of-band means or reject the certificate.
+/// Conforming implementations may choose to reject all version 1 and version 2
+/// intermediate certificates.)" There is no out-of-band means here, so they
+/// are rejected.
+#[test]
+fn version_1_intermediate_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            version_v3: false,
+            basic_constraints_ca: None,
+            key_usage: None,
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.4 (k): a v1 intermediate cannot be shown to be a CA");
+    assert!(
+        matches!(err, AttestationChainError::NotCa(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §4.2.1.3: "If the keyUsage extension is present, then the subject
+/// public key MUST NOT be used to verify signatures on certificates or CRLs
+/// unless the corresponding keyCertSign or cRLSign bit is set." RFC 5280
+/// §6.1.4: "(n) If a key usage extension is present, verify that the
+/// keyCertSign bit is set."
+#[test]
+fn intermediate_without_key_cert_sign_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            key_usage: Some(KU_DIGITAL_SIGNATURE),
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §4.2.1.3: keyUsage without keyCertSign cannot sign certificates");
+    assert!(
+        matches!(err, AttestationChainError::NotCa(_)),
+        "got {err:?}"
+    );
+
+    // The same section's condition is "If the keyUsage extension is present":
+    // a CA certificate without the extension is not restricted by it.
+    validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            key_usage: None,
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect("RFC 5280 §4.2.1.3 applies only when keyUsage is present");
+}
+
+/// RFC 5280 §6.1.3: "(a) ... The certificate MUST satisfy each of the
+/// following: ... (2) The certificate validity period includes the current
+/// time." It applies to "certificate i (for all i in [1..n])", so to an
+/// intermediate as much as to the leaf.
+#[test]
+fn expired_intermediate_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            not_after: "250101000000Z",
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.3 (a)(2): an expired intermediate fails the path");
+    assert!(
+        matches!(err, AttestationChainError::NotValidAt(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §6.1.3: "(2) The certificate validity period includes the current
+/// time." An attestation certificate past notAfter, or not yet at notBefore,
+/// is refused at registration.
+#[test]
+fn leaf_outside_its_validity_period_is_rejected() {
+    for (not_before, not_after) in [
+        ("240101000000Z", "250101000000Z"),
+        ("300101000000Z", "490101000000Z"),
+    ] {
+        let err = validate_spec(&ChainSpec {
+            leaf: CertOptions {
+                not_before,
+                not_after,
+                ..ChainSpec::default().leaf
+            },
+            ..ChainSpec::default()
+        })
+        .expect_err("RFC 5280 §6.1.3 (a)(2): the current time is outside the period");
+        assert!(
+            matches!(err, AttestationChainError::NotValidAt(_)),
+            "{not_before}..{not_after}: got {err:?}"
+        );
+    }
+}
+
+/// RFC 5280 §4.1.2.5: "The validity period for a certificate is the period of
+/// time from notBefore through notAfter, inclusive." The instant named by
+/// notAfter is still inside the period; one second later is not. The same
+/// holds, mirrored, at notBefore.
+#[test]
+fn validity_period_bounds_are_inclusive() {
+    let spec = ChainSpec {
+        leaf: CertOptions {
+            not_before: "260601000000Z",
+            not_after: "260601000000Z",
+            ..ChainSpec::default().leaf
+        },
+        ..ChainSpec::default()
+    };
+    let instant: Timestamp = "2026-06-01T00:00:00Z".parse().expect("valid timestamp");
+    let second = jiff::SignedDuration::from_secs(1);
+
+    validate_spec_at(&spec, instant).expect("RFC 5280 §4.1.2.5: the bounds are inclusive");
+
+    for outside in [
+        instant.checked_sub(second).expect("in range"),
+        instant.checked_add(second).expect("in range"),
+    ] {
+        let err = validate_spec_at(&spec, outside)
+            .expect_err("RFC 5280 §4.1.2.5: one second outside the period is outside");
+        assert!(
+            matches!(err, AttestationChainError::NotValidAt(_)),
+            "at {outside}: got {err:?}"
+        );
+    }
+}
+
+/// RFC 5280 §6.1.3: "(4) The certificate issuer name is the
+/// working_issuer_name." A leaf that the intermediate's key really signed,
+/// but that names some other issuer, does not chain to that intermediate.
+#[test]
+fn leaf_naming_a_different_issuer_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        leaf: CertOptions {
+            issuer_cn: "Some Other Issuer",
+            ..ChainSpec::default().leaf
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.3 (a)(4): issuer name must equal the issuer's subject");
+    assert!(
+        matches!(err, AttestationChainError::IssuerMismatch(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §6.1.2: "(j) working_issuer_name: ... The working_issuer_name is
+/// initialized to the trusted issuer name provided in the trust anchor
+/// information", and RFC 5280 §6.1.3: "(4) The certificate issuer name is the
+/// working_issuer_name." A certificate signed by the root's key but naming a
+/// different issuer does not chain to that root.
+#[test]
+fn chain_naming_a_different_root_is_rejected() {
+    let err = validate_spec(&ChainSpec {
+        intermediate: ca_options("Test Intermediate", "Not The Root"),
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §6.1.3 (a)(4): issuer name must equal the trust anchor's name");
+    assert!(
+        matches!(err, AttestationChainError::UntrustedRoot),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §4.2: "A certificate-using system MUST reject the certificate if
+/// it encounters a critical extension it does not recognize or a critical
+/// extension that contains information that it cannot process."
+#[test]
+fn unrecognized_critical_extension_is_rejected() {
+    let on_leaf = validate_spec(&ChainSpec {
+        leaf: CertOptions {
+            unknown_extension_critical: Some(true),
+            ..ChainSpec::default().leaf
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §4.2: unknown critical extension on the leaf");
+    assert!(
+        matches!(
+            on_leaf,
+            AttestationChainError::UnrecognizedCriticalExtension(_)
+        ),
+        "got {on_leaf:?}"
+    );
+
+    let on_intermediate = validate_spec(&ChainSpec {
+        intermediate: CertOptions {
+            unknown_extension_critical: Some(true),
+            ..ca_options("Test Intermediate", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §4.2: unknown critical extension on an intermediate");
+    assert!(
+        matches!(
+            on_intermediate,
+            AttestationChainError::UnrecognizedCriticalExtension(_)
+        ),
+        "got {on_intermediate:?}"
+    );
+}
+
+/// RFC 5280 §4.2: "A non-critical extension MAY be ignored if it is not
+/// recognized". Yubico leaves carry several vendor extensions, all
+/// non-critical, so ignoring them is what keeps real hardware registering.
+#[test]
+fn unrecognized_non_critical_extension_is_ignored() {
+    validate_spec(&ChainSpec {
+        leaf: CertOptions {
+            unknown_extension_critical: Some(false),
+            ..ChainSpec::default().leaf
+        },
+        ..ChainSpec::default()
+    })
+    .expect("RFC 5280 §4.2: an unknown non-critical extension is ignorable");
+}
+
+/// RFC 5280 §4.1.1.2, of the outer `signatureAlgorithm`: "This field MUST
+/// contain the same algorithm identifier as the signature field in the
+/// sequence tbsCertificate (Section 4.1.2.3)." The inner field is the one the
+/// signature covers, so a certificate whose two fields disagree is refused
+/// rather than verified under the unsigned one.
+#[test]
+fn mismatched_signature_algorithm_fields_are_rejected() {
+    let err = validate_spec(&ChainSpec {
+        leaf: CertOptions {
+            mismatched_tbs_signature_alg: true,
+            ..ChainSpec::default().leaf
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("RFC 5280 §4.1.1.2: the two algorithm identifiers must be the same");
+    assert!(
+        matches!(err, AttestationChainError::SignatureAlgorithmMismatch(_)),
+        "got {err:?}"
+    );
+}
+
+/// RFC 5280 §6.1.4: "(l) If the certificate was not self-issued, verify that
+/// max_path_length is greater than zero and decrement max_path_length by 1.
+/// (m) If pathLenConstraint is present in the certificate and is less than
+/// max_path_length, set max_path_length to the value of pathLenConstraint."
+/// A CA limited to `pathLenConstraint` 0 may issue end-entity certificates
+/// only; a further CA below it breaks the path.
+#[test]
+fn path_length_constraint_is_enforced() {
+    let root_key = new_key();
+    let upper_key = new_key();
+    let lower_key = new_key();
+    let leaf_key = new_key();
+    let root = build_cert(&root_key, &root_key, &ca_options("Test Root", "Test Root"));
+    let root = Certificate::from_der(&root).expect("root parses");
+    let lower = build_cert(&lower_key, &upper_key, &ca_options("Lower CA", "Upper CA"));
+    let leaf = build_cert(
+        &leaf_key,
+        &lower_key,
+        &CertOptions {
+            subject_cn: "Test Leaf",
+            issuer_cn: "Lower CA",
+            ..CertOptions::default()
+        },
+    );
+    let upper = |path_len| {
+        build_cert(
+            &upper_key,
+            &root_key,
+            &CertOptions {
+                path_len,
+                ..ca_options("Upper CA", "Test Root")
+            },
+        )
+    };
+
+    let chain = [leaf.clone(), lower.clone(), upper(Some(1))];
+    validate_chain_with_roots(&chain, None, test_now(), std::slice::from_ref(&root))
+        .expect("pathLenConstraint 1 allows one CA below it");
+
+    let chain = [leaf, lower, upper(Some(0))];
+    let err = validate_chain_with_roots(&chain, None, test_now(), std::slice::from_ref(&root))
+        .expect_err("RFC 5280 §6.1.4 (l): pathLenConstraint 0 allows no CA below it");
+    assert!(
+        matches!(err, AttestationChainError::PathLengthExceeded(_)),
+        "got {err:?}"
+    );
+}
+
+/// Two of the three pinned Yubico roots carry `pathLenConstraint` 0. RFC 5280
+/// §6.1 takes a trust anchor as a name and a key and does not require its
+/// certificate's constraints to be applied; honoring the constraint anyway is
+/// a local decision, and the stricter one: under such a root, no intermediate
+/// is accepted at all.
+#[test]
+fn trust_anchor_path_length_constraint_is_honored() {
+    let err = validate_spec(&ChainSpec {
+        root: CertOptions {
+            path_len: Some(0),
+            ..ca_options("Test Root", "Test Root")
+        },
+        ..ChainSpec::default()
+    })
+    .expect_err("a root limited to pathLenConstraint 0 admits no intermediate");
+    assert!(
+        matches!(err, AttestationChainError::PathLengthExceeded(_)),
+        "got {err:?}"
+    );
+}
+
+// ============================================================================
 // Certificate fixtures
 // ============================================================================
 
@@ -338,7 +761,32 @@ struct CertOptions {
     repeat_basic_constraints: bool,
     /// Emit an `id-fido-gen-ce-aaguid` extension.
     aaguid: Option<AaguidExt>,
+    /// Common name in the subject field.
+    subject_cn: &'static str,
+    /// Common name in the issuer field.
+    issuer_cn: &'static str,
+    /// `notBefore`, as the contents of a UTCTime (`YYMMDDHHMMSSZ`).
+    not_before: &'static str,
+    /// `notAfter`, as the contents of a UTCTime (`YYMMDDHHMMSSZ`).
+    not_after: &'static str,
+    /// `pathLenConstraint` in the Basic Constraints extension. Only emitted
+    /// alongside `basic_constraints_ca: Some(true)`.
+    path_len: Option<u8>,
+    /// Emit a critical Key Usage extension holding these BIT STRING contents
+    /// (unused-bit count, then the bits). See [`KU_KEY_CERT_SIGN`].
+    key_usage: Option<&'static [u8]>,
+    /// Emit an extension under a private OID nothing recognizes, with this
+    /// criticality.
+    unknown_extension_critical: Option<bool>,
+    /// Put sha384WithRSAEncryption in `tbsCertificate.signature` while the
+    /// outer `signatureAlgorithm` (and the actual signature) stay SHA-256.
+    mismatched_tbs_signature_alg: bool,
 }
+
+/// Key Usage with only `keyCertSign` (bit 5) asserted.
+const KU_KEY_CERT_SIGN: &[u8] = &[0x02, 0x04];
+/// Key Usage with only `digitalSignature` (bit 0) asserted.
+const KU_DIGITAL_SIGNATURE: &[u8] = &[0x07, 0x80];
 
 impl Default for CertOptions {
     fn default() -> Self {
@@ -347,6 +795,14 @@ impl Default for CertOptions {
             basic_constraints_ca: None,
             repeat_basic_constraints: false,
             aaguid: None,
+            subject_cn: "Test",
+            issuer_cn: "Test",
+            not_before: "240101000000Z",
+            not_after: "490101000000Z",
+            path_len: None,
+            key_usage: None,
+            unknown_extension_critical: None,
+            mismatched_tbs_signature_alg: false,
         }
     }
 }
@@ -373,6 +829,15 @@ fn build_cert(
     ];
     let alg_params = &[0x05, 0x00];
     let alg_id = der_sequence(&[alg_oid, alg_params]);
+    // sha384WithRSAEncryption, for a deliberately inconsistent inner field.
+    let sha384_alg_oid = &[
+        0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c,
+    ];
+    let tbs_alg_id = if opts.mismatched_tbs_signature_alg {
+        der_sequence(&[sha384_alg_oid, alg_params])
+    } else {
+        alg_id.clone()
+    };
 
     // Version (v3 = 2, explicit tag [0]). A v1 certificate omits the field.
     let version: &[u8] = if opts.version_v3 {
@@ -383,18 +848,14 @@ fn build_cert(
 
     let serial = der_integer(&[0x01]);
 
-    // Issuer/Subject: CN=Test
-    let cn_oid = &[0x06, 0x03, 0x55, 0x04, 0x03];
-    let cn_value = &[0x0c, 0x04, b'T', b'e', b's', b't'];
-    let attr_type_and_value = der_sequence(&[cn_oid, cn_value]);
-    let rdn_set = der_set(&[&attr_type_and_value]);
-    let name = der_sequence(&[&rdn_set]);
+    let issuer = der_name(opts.issuer_cn);
+    let subject = der_name(opts.subject_cn);
 
     // Validity: not before/not after (UTCTime)
     // UTCTime: years 00-49 → 2000-2049, years 50-99 → 1950-1999
-    let not_before: &[u8] = b"\x17\x0d240101000000Z";
-    let not_after: &[u8] = b"\x17\x0d490101000000Z";
-    let validity = der_sequence(&[not_before, not_after]);
+    let not_before = der_wrap(0x17, opts.not_before.as_bytes());
+    let not_after = der_wrap(0x17, opts.not_after.as_bytes());
+    let validity = der_sequence(&[&not_before, &not_after]);
 
     let pk_der = subject_key.public_key().as_ref();
     let spki = der_sequence(&[&alg_id, &der_bit_string(pk_der)]);
@@ -404,10 +865,10 @@ fn build_cert(
     let tbs = der_sequence(&[
         version,
         &serial,
-        &alg_id,
-        &name, // issuer
+        &tbs_alg_id,
+        &issuer,
         &validity,
-        &name, // subject
+        &subject,
         &spki,
         &extensions,
     ]);
@@ -437,7 +898,10 @@ fn build_extensions(opts: &CertOptions) -> Vec<u8> {
         // DER omits a field at its default, so `cA = false` is an empty
         // SEQUENCE.
         let value = if ca {
-            der_sequence(&[&[0x01, 0x01, 0xff]])
+            match opts.path_len {
+                Some(len) => der_sequence(&[&[0x01, 0x01, 0xff], &der_integer(&[len])]),
+                None => der_sequence(&[&[0x01, 0x01, 0xff]]),
+            }
         } else {
             der_sequence(&[])
         };
@@ -463,12 +927,46 @@ fn build_extensions(opts: &CertOptions) -> Vec<u8> {
         items.push(der_sequence(&refs));
     }
 
+    if let Some(bits) = opts.key_usage {
+        // id-ce-keyUsage (2.5.29.15), marked critical.
+        let oid = &[0x06, 0x03, 0x55, 0x1d, 0x0f];
+        let value = der_wrap(0x03, bits);
+        items.push(der_sequence(&[
+            oid,
+            &[0x01, 0x01, 0xff],
+            &der_wrap(0x04, &value),
+        ]));
+    }
+
+    if let Some(critical) = opts.unknown_extension_critical {
+        // 1.3.6.1.4.1.99999.1 — a private arc no validator knows, carrying NULL.
+        let oid = &[
+            0x06, 0x09, 0x2b, 0x06, 0x01, 0x04, 0x01, 0x86, 0x8d, 0x1f, 0x01,
+        ];
+        let mut fields: Vec<Vec<u8>> = vec![oid.to_vec()];
+        if critical {
+            fields.push(vec![0x01, 0x01, 0xff]);
+        }
+        fields.push(der_wrap(0x04, &[0x05, 0x00]));
+        let refs: Vec<&[u8]> = fields.iter().map(Vec::as_slice).collect();
+        items.push(der_sequence(&refs));
+    }
+
     if items.is_empty() {
         return Vec::new();
     }
 
     let refs: Vec<&[u8]> = items.iter().map(Vec::as_slice).collect();
     der_wrap(0xa3, &der_sequence(&refs))
+}
+
+/// A Name holding a single `CN` attribute.
+fn der_name(cn: &str) -> Vec<u8> {
+    let cn_oid = &[0x06, 0x03, 0x55, 0x04, 0x03];
+    let cn_value = der_wrap(0x0c, cn.as_bytes());
+    let attr_type_and_value = der_sequence(&[cn_oid, &cn_value]);
+    let rdn_set = der_set(&[&attr_type_and_value]);
+    der_sequence(&[&rdn_set])
 }
 
 fn der_sequence(items: &[&[u8]]) -> Vec<u8> {
@@ -579,7 +1077,7 @@ fn real_yubikey_chain_validates_against_a_pinned_root() {
         "fixture authData AAGUID drifted"
     );
 
-    let proof = validate_attestation_chain(&certs, Some(&auth_data_aaguid))
+    let proof = validate_attestation_chain(&certs, Some(&auth_data_aaguid), test_now())
         .expect("a genuine YubiKey chain must validate against the pinned roots");
 
     assert_eq!(
@@ -599,11 +1097,49 @@ fn real_yubikey_chain_rejects_mismatched_auth_data_aaguid() {
     let forged = "73bb0cd4-e502-49b8-9c6f-b59445bf720b";
     assert_ne!(forged, FIXTURE_AAGUID);
 
-    let err = validate_attestation_chain(&certs, Some(forged))
+    let err = validate_attestation_chain(&certs, Some(forged), test_now())
         .expect_err("an authData AAGUID the certificate does not vouch for must be rejected");
 
     assert!(
         matches!(err, AttestationChainError::AaguidMismatch { .. }),
         "expected AaguidMismatch, got {err:?}"
+    );
+}
+
+/// The pinned root itself, appended to x5c, is still a valid chain: it is
+/// self-issued, so it neither fails name chaining nor consumes path length
+/// (RFC 5280 §6.1.4 (l) decrements only "If the certificate was not
+/// self-issued").
+#[test]
+fn real_yubikey_chain_with_the_root_appended_validates() {
+    let (mut certs, auth_data_aaguid) = real_attestation_fixture();
+    let root = Certificate::from_pem(YUBICO_FIDO_CA_1_PEM).expect("pinned root parses");
+    certs.push(der::Encode::to_der(&root).expect("pinned root encodes"));
+
+    validate_attestation_chain(&certs, Some(&auth_data_aaguid), test_now())
+        .expect("a chain that includes its own pinned root must validate");
+}
+
+/// YubiKeys with firmware 5.7.4 and later chain to `yubico-ca-1.pem` through
+/// two intermediates. The two here are Yubico's published
+/// `Yubico Attestation Intermediate B 1` and `Yubico FIDO Attestation B 1`
+/// (see `fixtures/README.md`). Both mark Basic Constraints and Key Usage
+/// critical, and the lower one has `pathLenConstraint` 0, so this is the
+/// evidence that the RFC 5280 checks accept the real intermediate hierarchy
+/// and not only the synthetic one.
+#[test]
+fn real_yubico_intermediates_form_a_valid_path() {
+    let lower = Certificate::from_pem(include_str!("fixtures/yubico-fido-attestation-b-1.pem"))
+        .expect("fixture parses");
+    let upper = Certificate::from_pem(include_str!(
+        "fixtures/yubico-attestation-intermediate-b-1.pem"
+    ))
+    .expect("fixture parses");
+
+    let root = validate_path(&[lower, upper], &PINNED_ROOTS, test_now())
+        .expect("Yubico's published intermediates must validate against the pinned root");
+    assert_eq!(
+        root.tbs_certificate().subject().to_string(),
+        "CN=Yubico Attestation Root 1"
     );
 }

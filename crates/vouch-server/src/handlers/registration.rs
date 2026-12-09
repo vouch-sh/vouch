@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! WebAuthn registration attestation validation.
 
+use crate::arrival::ArrivalTime;
 use crate::attestation::{self, extract_aaguid_from_attestation, validate_hardware_attestation};
 use crate::crypto::attestation_chain;
 use crate::error::ServiceError;
@@ -72,6 +73,7 @@ const ZERO_AAGUID: &str = "00000000-0000-0000-0000-000000000000";
 pub(crate) fn validate_registration_attestation(
     attestation_object: &[u8],
     policy: &vouch_common::AaguidPolicy,
+    arrival: ArrivalTime,
 ) -> Result<ValidatedAttestation, ServiceError> {
     // Validate attestation format - reject software passkeys and platform authenticators
     let validation = validate_hardware_attestation(attestation_object);
@@ -119,19 +121,21 @@ pub(crate) fn validate_registration_attestation(
     let claimed_aaguid =
         extract_aaguid_from_attestation(attestation_object).filter(|a| a != ZERO_AAGUID);
 
-    let attestation =
-        attestation_chain::validate_attestation_chain(&certs, claimed_aaguid.as_deref()).map_err(
-            |e| {
-                tracing::warn!("Rejected registration: x5c chain validation failed: {e}");
-                ServiceError::api(
-                    StatusCode::BAD_REQUEST,
-                    "attestation_chain_invalid",
-                    "Attestation certificate chain could not be verified \
+    let attestation = attestation_chain::validate_attestation_chain(
+        &certs,
+        claimed_aaguid.as_deref(),
+        arrival.timestamp(),
+    )
+    .map_err(|e| {
+        tracing::warn!("Rejected registration: x5c chain validation failed: {e}");
+        ServiceError::api(
+            StatusCode::BAD_REQUEST,
+            "attestation_chain_invalid",
+            "Attestation certificate chain could not be verified \
              against trusted roots. Only genuine hardware \
              authenticators with valid attestation chains are accepted.",
-                )
-            },
-        )?;
+        )
+    })?;
 
     // The model identity comes from the verified certificate. A chain that
     // validates without the `id-fido-gen-ce-aaguid` extension proves the key
@@ -204,6 +208,7 @@ pub(crate) fn validate_registration_attestation(
 )]
 mod tests {
     use super::*;
+    use crate::test_utils::test_arrival;
     use ciborium::Value;
     use std::collections::HashSet;
     use vouch_common::AaguidPolicy;
@@ -307,19 +312,23 @@ mod tests {
     #[test]
     fn test_validate_rejects_software_passkey() {
         let att = build_attestation("none", None, None);
-        assert!(validate_registration_attestation(&att, &AaguidPolicy::Any).is_err());
+        assert!(
+            validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival()).is_err()
+        );
     }
 
     #[test]
     fn test_validate_rejects_platform_authenticator() {
         let att = build_attestation("apple", None, None);
-        assert!(validate_registration_attestation(&att, &AaguidPolicy::Any).is_err());
+        assert!(
+            validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival()).is_err()
+        );
     }
 
     #[test]
     fn test_validate_rejects_unknown_format() {
         let att = build_attestation("acme-custom", Some(YUBIKEY_5_NFC_AAGUID), None);
-        let err = validate_registration_attestation(&att, &AaguidPolicy::Any)
+        let err = validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival())
             .expect_err("an unrecognized attestation format must be rejected");
         assert!(
             error_code(&err).contains("unknown_attestation_format"),
@@ -342,7 +351,7 @@ mod tests {
         // Issue #1111: this registration used to be accepted, and its
         // client-chosen AAGUID went on to become the hardware_aaguid claim.
         let att = build_attestation("packed", Some(YUBIKEY_5_NFC_AAGUID), None);
-        let err = validate_registration_attestation(&att, &AaguidPolicy::Any)
+        let err = validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival())
             .expect_err("self-attestation must be rejected even with no AAGUID policy");
         assert!(
             error_code(&err).contains("attestation_cert_required"),
@@ -370,7 +379,7 @@ mod tests {
             vouch_common::AaguidPolicy::FipsOnly,
             allowlist_of(FIXTURE_AAGUID),
         ] {
-            let err = validate_registration_attestation(&att, &policy)
+            let err = validate_registration_attestation(&att, &policy, test_arrival())
                 .expect_err("a forged AAGUID must never be registrable");
             assert!(
                 error_code(&err).contains("attestation_cert_required"),
@@ -386,7 +395,7 @@ mod tests {
             Some(YUBIKEY_5_NFC_AAGUID),
             Some(vec![vec![0xDE, 0xAD, 0xBE, 0xEF]]),
         );
-        let err = validate_registration_attestation(&att, &AaguidPolicy::Any)
+        let err = validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival())
             .expect_err("an x5c chain that does not validate must be rejected");
         assert!(
             error_code(&err).contains("attestation_chain_invalid"),
@@ -422,7 +431,7 @@ mod tests {
         let mut att = Vec::new();
         ciborium::into_writer(&value, &mut att).expect("CBOR serialization");
 
-        let err = validate_registration_attestation(&att, &AaguidPolicy::Any)
+        let err = validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival())
             .expect_err("an x5c with a non-byte-string element must be rejected");
         assert!(
             error_code(&err).contains("attestation_chain_invalid"),
@@ -436,8 +445,12 @@ mod tests {
 
     #[test]
     fn test_real_chain_is_accepted_and_names_the_model() {
-        let validated = validate_registration_attestation(&real_attestation(), &AaguidPolicy::Any)
-            .expect("a genuine YubiKey attestation must be accepted");
+        let validated = validate_registration_attestation(
+            &real_attestation(),
+            &AaguidPolicy::Any,
+            test_arrival(),
+        )
+        .expect("a genuine YubiKey attestation must be accepted");
         assert_eq!(validated.aaguid.as_deref(), Some(FIXTURE_AAGUID));
         assert_eq!(validated.device_name, "YubiKey 5C Nano FIPS (Enterprise)");
     }
@@ -454,7 +467,7 @@ mod tests {
             "the fixture's authData AAGUID should now be all zeros"
         );
 
-        let validated = validate_registration_attestation(&att, &AaguidPolicy::Any)
+        let validated = validate_registration_attestation(&att, &AaguidPolicy::Any, test_arrival())
             .expect("a valid chain with no authData AAGUID is still acceptable");
         assert_eq!(validated.aaguid.as_deref(), Some(FIXTURE_AAGUID));
     }
@@ -465,16 +478,24 @@ mod tests {
 
     #[test]
     fn test_allowlist_permits_listed_aaguid() {
-        let validated =
-            validate_registration_attestation(&real_attestation(), &allowlist_of(FIXTURE_AAGUID))
-                .expect("a chain-verified AAGUID on the allowlist is accepted");
+        let validated = validate_registration_attestation(
+            &real_attestation(),
+            &allowlist_of(FIXTURE_AAGUID),
+            test_arrival(),
+        )
+        .expect("a chain-verified AAGUID on the allowlist is accepted");
         assert_eq!(validated.aaguid.as_deref(), Some(FIXTURE_AAGUID));
     }
 
     #[test]
     fn test_fips_only_permits_a_real_fips_key() {
         assert!(
-            validate_registration_attestation(&real_attestation(), &AaguidPolicy::FipsOnly).is_ok()
+            validate_registration_attestation(
+                &real_attestation(),
+                &AaguidPolicy::FipsOnly,
+                test_arrival()
+            )
+            .is_ok()
         );
     }
 
@@ -483,6 +504,7 @@ mod tests {
         let err = validate_registration_attestation(
             &real_attestation(),
             &allowlist_of("00000000-0000-0000-0000-000000000001"),
+            test_arrival(),
         )
         .expect_err("an unlisted AAGUID is rejected even with a verified chain");
         assert!(

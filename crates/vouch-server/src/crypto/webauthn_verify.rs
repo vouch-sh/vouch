@@ -591,6 +591,11 @@ pub struct RegistrationParams<'a> {
     pub require_user_verification: bool,
     /// Whether loopback origin variations are tolerated.
     pub origin_policy: OriginPolicy,
+    /// The instant the attestation certificates' validity periods are judged
+    /// against. The crypto layer takes the instant rather than
+    /// [`crate::arrival::ArrivalTime`], which lives above it; callers on the
+    /// request path pass the request's arrival instant.
+    pub now: jiff::Timestamp,
 }
 
 /// Verify a WebAuthn registration (attestation) response.
@@ -631,6 +636,7 @@ pub fn verify_registration_with_verifier<V: CoseVerifier>(
         expected_origin,
         require_user_verification,
         origin_policy,
+        now,
     } = params;
 
     // 1. Parse attestation_object CBOR
@@ -772,6 +778,7 @@ pub fn verify_registration_with_verifier<V: CoseVerifier>(
                     &cose_key_bytes,
                     aaguid.as_deref(),
                     verifier,
+                    now,
                 )?;
                 if let Some(result) = packed_result {
                     // If the chain provided a cert AAGUID, prefer it
@@ -930,6 +937,7 @@ fn verify_packed_attestation<V: CoseVerifier>(
     cose_key_bytes: &[u8],
     auth_data_aaguid: Option<&str>,
     verifier: &V,
+    now: jiff::Timestamp,
 ) -> Result<Option<AttestationProof>, VerifyError> {
     // Extract the x5c certificate chain if present. Extraction is strict: an
     // x5c member that is not a non-empty array of byte strings is rejected
@@ -967,7 +975,7 @@ fn verify_packed_attestation<V: CoseVerifier>(
 
         // Validate the certificate chain against pinned Yubico roots
         let chain_result =
-            super::attestation_chain::validate_attestation_chain(&certs, auth_data_aaguid)
+            super::attestation_chain::validate_attestation_chain(&certs, auth_data_aaguid, now)
                 .map_err(|e| VerifyError::AttestationChainInvalid(e.to_string()))?;
 
         tracing::info!(
