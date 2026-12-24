@@ -17,13 +17,13 @@ workflows:
         - 'docker/build-push-action@v7.4.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'embarkstudios/cargo-deny-action@v2.1.5'
-        - 'github/codeql-action@v4.39.5'
+        - 'github/codeql-action@v4.39.6'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.0'
-        - 'taiki-e/install-action@v2.90.16'
+        - 'taiki-e/install-action@v2.91.1'
     '.github/workflows/helm.yml':
         - 'actions/checkout@v7.0.1'
         - 'azure/setup-helm@v5.1.0'
@@ -37,7 +37,7 @@ workflows:
         - 'docker/bake-action@v7.5.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'embarkstudios/cargo-deny-action@v2.1.5'
-        - 'softprops/action-gh-release@v3.0.5'
+        - 'softprops/action-gh-release@v3.0.6'
     '.github/workflows/reusable-build.yml':
         - 'actions/attest@v4.2.2'
         - 'actions/cache@v6.1.0'
@@ -50,7 +50,7 @@ workflows:
         - 'docker/login-action@v4.8.0'
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
-        - 'skeeto/aas-sign@v1.1.1'
+        - 'skeeto/aas-sign@v1.2.1'
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/scim-conformance.yml':
         - 'actions/checkout@v7.0.1'
@@ -161,9 +161,9 @@ dependencies:
         commit: 'sha1-bb119f768ea239e765aeaef5769558d4f21213aa'
         owner_id: 44887257
         repo_id: 228054692
-    'github/codeql-action@v4.39.5':
-        ref: 'v4.39.5'
-        commit: 'sha1-915412ff23e8b7659517e607487dbeae018f2934'
+    'github/codeql-action@v4.39.6':
+        ref: 'v4.39.6'
+        commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
         owner_id: 9919
         repo_id: 259445878
     'helm/chart-testing-action@v2.9.0':
@@ -179,14 +179,14 @@ dependencies:
         commit: 'sha1-6f9f17788090df1f26f669e9d70d6ae9567deba6'
         owner_id: 71096353
         repo_id: 351211695
-    'skeeto/aas-sign@v1.1.1':
-        ref: 'v1.1.1'
-        commit: 'sha1-058700fb89886acfce8d1cc511d69a11eb8f9862'
+    'skeeto/aas-sign@v1.2.1':
+        ref: 'v1.2.1'
+        commit: 'sha1-787f9e9b861e6e86e3667b33ea6bc1c021b151d9'
         owner_id: 29988
         repo_id: 1213024231
-    'softprops/action-gh-release@v3.0.5':
-        ref: 'v3.0.5'
-        commit: 'sha1-88b783939ccdbabad21b9a37510aed7fad5f2e60'
+    'softprops/action-gh-release@v3.0.6':
+        ref: 'v3.0.6'
+        commit: 'sha1-76df9a0d4636bcedaa4271df5a97749b18adabf5'
         owner_id: 2242
         repo_id: 204253808
     'swatinem/rust-cache@v2.9.3':
@@ -194,8 +194,8 @@ dependencies:
         commit: 'sha1-d1527c8f67ef9af357290475d4af4b0fab8f12e0'
         owner_id: 580492
         repo_id: 298565987
-    'taiki-e/install-action@v2.90.16':
-        ref: 'v2.90.16'
-        commit: 'sha1-ba5e746c23a7afe3397118297613968c6e2d46e6'
+    'taiki-e/install-action@v2.91.1':
+        ref: 'v2.91.1'
+        commit: 'sha1-062d82859d20a0f57c83c675991076a8024f2d02'
         owner_id: 43724913
         repo_id: 442947557

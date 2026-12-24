@@ -388,7 +388,7 @@ jobs:
 
       - name: Code sign Windows binaries
         if: runner.os == 'Windows'
-        uses: skeeto/aas-sign@v1.1.1
+        uses: skeeto/aas-sign@v1.2.1
         with:
           version: v1.1.0
           endpoint: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
