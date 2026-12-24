@@ -96,9 +96,13 @@ fn client_connection() -> ClientConnection {
     let cert = CertificateDer::from_pem_slice(TEST_CERT_PEM.as_bytes()).expect("parse test cert");
     roots.add(cert).expect("add root");
 
-    let config = rustls::ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("configure TLS versions")
+    .with_root_certificates(roots)
+    .with_no_client_auth();
 
     let server_name = ServerName::try_from("localhost").expect("server name");
     ClientConnection::new(Arc::new(config), server_name).expect("client connection")
