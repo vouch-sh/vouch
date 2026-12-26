@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
 
       - name: Install mdBook
-        uses: taiki-e/install-action@v2.91.1
+        uses: taiki-e/install-action@v2.91.10
         with:
           tool: mdbook
 
@@ -31,7 +31,7 @@ jobs:
         run: cd docs && mdbook build
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: docs/book
 

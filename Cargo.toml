@@ -161,7 +161,7 @@ ciborium = { version = "=0.2.2", default-features = false }
 clap = { version = "=4.6.10", default-features = false }
 clap_complete = { version = "=4.6.12", default-features = false }
 const-oid = { version = "=0.10.3", default-features = false }
-ctap-hid-fido2 = { version = "=3.6.1", default-features = false }
+ctap-hid-fido2 = { version = "=3.7.0", default-features = false }
 der = { version = "=0.8.3", default-features = false }
 dirs = { version = "=7.0.0", default-features = false }
 dogwood-language = { version = "=1.2.1", default-features = false }
@@ -183,7 +183,7 @@ idna = { version = "=1.1.0", default-features = false }
 inquire = { version = "=0.9.5", default-features = false }
 jiff = { version = "=1.1.1", default-features = false }
 jsonwebtoken = { version = "=12.0.0", default-features = false }
-keyring-core = { version = "=1.1.0", default-features = false }
+keyring-core = { version = "=1.1.1", default-features = false }
 libc = { version = "=0.2.192", default-features = false }
 linux-keyutils-keyring-store = { version = "=1.0.0", default-features = false }
 maxminddb = { version = "=0.34.1", default-features = false }
@@ -211,7 +211,7 @@ secrecy = { version = "=0.10.3", default-features = false }
 serde = { version = "=1.0.230", default-features = false }
 serde_json = { version = "=1.0.157", default-features = false }
 serde_urlencoded = { version = "=0.7.1", default-features = false }
-serde-saphyr = { version = "=3.1.0", default-features = false }
+serde-saphyr = { version = "=3.2.0", default-features = false }
 sqlx = { version = "=0.9.1", default-features = false }
 signature = { version = "=3.0.0", default-features = false }
 spki = { version = "=0.8.1", default-features = false }
