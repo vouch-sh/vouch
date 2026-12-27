@@ -323,8 +323,9 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: cargo cyclonedx --target "${TARGET}" --format json
 
-      # vouch-infra's github root makes the certificate's key and sets every
-      # APPLE_* secret. The G2 intermediate completes the certificate's chain.
+      # vouch-infra's apple root makes the certificate's key, and its github root
+      # sets every APPLE_* secret. The G2 intermediate completes the
+      # certificate's chain.
       - name: Import Apple Developer Certificate
         if: runner.os == 'macOS'
         env:
