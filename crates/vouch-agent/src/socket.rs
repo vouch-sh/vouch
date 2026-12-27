@@ -2,6 +2,8 @@
 //! Socket path, lifecycle, and peer-authorization utilities.
 
 use crate::audit::{self, AuditEvent};
+#[cfg(target_os = "macos")]
+use crate::code_signature;
 use crate::error::{AgentError, Result};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -174,6 +176,35 @@ impl AuthorizedStream {
     }
 }
 
+/// What a peer must prove beyond sharing this process's UID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PeerRequirement {
+    /// Nothing more.
+    SameUser,
+    /// Its running code satisfies this code signing requirement.
+    #[cfg(target_os = "macos")]
+    SignedAs(&'static str),
+}
+
+impl PeerRequirement {
+    /// The requirement for IPC clients. A release build of the agent, signed
+    /// by our team, serves only a `vouch` signed by our team: any program of
+    /// the same user could otherwise ask for the session token, or for a
+    /// credential cached for the person rather than for an AI agent.
+    ///
+    /// Development builds, Linux and Windows have no signature to check.
+    ///
+    /// Call this once at startup. An upgrade replaces the agent's file on
+    /// disk, after which its own signature no longer validates.
+    pub(crate) fn for_ipc_clients() -> Self {
+        #[cfg(target_os = "macos")]
+        if code_signature::self_is_release_build() {
+            return Self::SignedAs(code_signature::VOUCH_CLI);
+        }
+        Self::SameUser
+    }
+}
+
 /// Why a peer failed [`authorize_peer`].
 #[derive(Debug)]
 enum PeerRejection {
@@ -181,22 +212,35 @@ enum PeerRejection {
     UidMismatch(PeerCredentials),
     /// Peer credentials could not be retrieved (fail closed).
     CredentialsUnavailable(AgentError),
+    /// Peer's code signature is missing, invalid or not the required one.
+    #[cfg(target_os = "macos")]
+    SignatureMismatch(PeerCredentials, String),
 }
 
-/// Verify that the connecting peer's UID matches `expected_uid`.
+/// Verify that the connecting peer's UID matches `expected_uid` and that it
+/// meets `requirement`.
 fn authorize_peer(
     stream: &UnixStream,
     expected_uid: u32,
+    requirement: PeerRequirement,
 ) -> std::result::Result<PeerCredentials, PeerRejection> {
     let peer = get_peer_credentials(stream).map_err(PeerRejection::CredentialsUnavailable)?;
     if peer.uid != expected_uid {
         return Err(PeerRejection::UidMismatch(peer));
     }
+    match requirement {
+        PeerRequirement::SameUser => {}
+        #[cfg(target_os = "macos")]
+        PeerRequirement::SignedAs(requirement) => {
+            code_signature::check_peer(stream, requirement)
+                .map_err(|e| PeerRejection::SignatureMismatch(peer, e))?;
+        }
+    }
     Ok(peer)
 }
 
 /// Accept one connection on `listener` and verify the peer's UID matches this
-/// process (like gpg-agent/libassuan). The 0600 socket mode is the primary
+/// process (like gpg-agent/libassuan), and that it meets `requirement`. The 0600 socket mode is the primary
 /// gate; the UID check is the defense-in-depth layer against permission
 /// misconfiguration, so credential-retrieval failure fails closed.
 ///
@@ -208,6 +252,7 @@ fn authorize_peer(
 pub(crate) async fn accept_authorized(
     listener: &UnixListener,
     kind: SocketKind,
+    requirement: PeerRequirement,
 ) -> Option<AuthorizedStream> {
     let stream = match listener.accept().await {
         Ok((stream, _addr)) => stream,
@@ -216,7 +261,7 @@ pub(crate) async fn accept_authorized(
             return None;
         }
     };
-    match authorize_peer(&stream, current_uid()) {
+    match authorize_peer(&stream, current_uid(), requirement) {
         Ok(_peer) => Some(AuthorizedStream(stream)),
         Err(PeerRejection::UidMismatch(peer)) => {
             warn!(
@@ -247,6 +292,22 @@ pub(crate) async fn accept_authorized(
             });
             None
         }
+        #[cfg(target_os = "macos")]
+        Err(PeerRejection::SignatureMismatch(peer, e)) => {
+            warn!(
+                socket = kind.as_str(),
+                peer_uid = peer.uid,
+                peer_pid = peer.pid,
+                "Rejecting connection: not a release-signed vouch: {e}"
+            );
+            audit::log_event(AuditEvent::ConnectionRejected {
+                socket: kind,
+                peer_uid: peer.uid,
+                peer_pid: peer.pid,
+                reason: "code signature mismatch".to_string(),
+            });
+            None
+        }
     }
 }
 
@@ -271,16 +332,51 @@ mod tests {
     #[tokio::test]
     async fn authorize_peer_accepts_same_uid() {
         let (a, _b) = UnixStream::pair().expect("socketpair");
-        let peer = authorize_peer(&a, current_uid()).expect("same-UID peer is authorized");
+        let peer = authorize_peer(&a, current_uid(), PeerRequirement::SameUser)
+            .expect("same-UID peer is authorized");
         assert_eq!(peer.uid, current_uid());
     }
 
     #[tokio::test]
     async fn authorize_peer_rejects_uid_mismatch() {
         let (a, _b) = UnixStream::pair().expect("socketpair");
-        match authorize_peer(&a, current_uid().wrapping_add(1)) {
+        match authorize_peer(&a, current_uid().wrapping_add(1), PeerRequirement::SameUser) {
             Err(PeerRejection::UidMismatch(peer)) => assert_eq!(peer.uid, current_uid()),
             other => panic!("expected UidMismatch, got {other:?}"),
         }
+    }
+
+    /// Both ends of the pair are this test binary, which Apple did not sign.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn authorize_peer_enforces_the_code_requirement() {
+        let (a, _b) = UnixStream::pair().expect("socketpair");
+        authorize_peer(
+            &a,
+            current_uid(),
+            PeerRequirement::SignedAs("!(anchor apple)"),
+        )
+        .expect("peer meets the requirement");
+        for refused in [
+            "anchor apple",
+            code_signature::VOUCH_CLI,
+            "not a requirement",
+        ] {
+            match authorize_peer(&a, current_uid(), PeerRequirement::SignedAs(refused)) {
+                Err(PeerRejection::SignatureMismatch(peer, _)) => {
+                    assert_eq!(peer.uid, current_uid());
+                }
+                other => panic!("expected SignatureMismatch for {refused}, got {other:?}"),
+            }
+        }
+    }
+
+    /// Unsigned development and test builds keep the UID check alone.
+    #[test]
+    fn development_builds_require_only_the_same_user() {
+        assert_eq!(
+            PeerRequirement::for_ipc_clients(),
+            PeerRequirement::SameUser
+        );
     }
 }

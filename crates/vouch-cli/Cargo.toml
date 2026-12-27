@@ -81,10 +81,13 @@ ctap-hid-fido2 = { workspace = true, features = ["aws-lc-rs"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = { workspace = true }
 windows = { workspace = true, features = [
+    "Wdk_System_Threading",
     "Win32_Foundation",
     "Win32_Networking_WindowsWebServices",
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
 ] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]

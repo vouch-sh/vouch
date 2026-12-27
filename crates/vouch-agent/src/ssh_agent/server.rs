@@ -2,7 +2,9 @@
 //! SSH Agent server.
 
 use crate::error::{AgentError, Result};
-use crate::socket::{AuthorizedStream, SocketKind, accept_authorized, bind_socket};
+use crate::socket::{
+    AuthorizedStream, PeerRequirement, SocketKind, accept_authorized, bind_socket,
+};
 use crate::wire;
 use std::sync::Arc;
 use std::time::Duration;
@@ -72,7 +74,7 @@ impl SshAgentServer {
 
         loop {
             tokio::select! {
-                conn = accept_authorized(&listener, SocketKind::SshAgent) => {
+                conn = accept_authorized(&listener, SocketKind::SshAgent, PeerRequirement::SameUser) => {
                     let Some(conn) = conn else { continue };
                     let permit = match Arc::clone(&semaphore).try_acquire_owned() {
                         Ok(permit) => permit,
@@ -242,7 +244,9 @@ mod tests {
 
         let (_shutdown_tx, shutdown_rx) = watch::channel(false);
         let server = tokio::spawn(async move {
-            if let Some(conn) = accept_authorized(&listener, SocketKind::SshAgent).await {
+            if let Some(conn) =
+                accept_authorized(&listener, SocketKind::SshAgent, PeerRequirement::SameUser).await
+            {
                 let _connection = handle_ssh_connection(conn, state, shutdown_rx).await;
             }
         });
@@ -277,7 +281,9 @@ mod tests {
 
         let (_shutdown_tx, shutdown_rx) = watch::channel(false);
         let server = tokio::spawn(async move {
-            if let Some(conn) = accept_authorized(&listener, SocketKind::SshAgent).await {
+            if let Some(conn) =
+                accept_authorized(&listener, SocketKind::SshAgent, PeerRequirement::SameUser).await
+            {
                 let _connection = handle_ssh_connection(conn, state, shutdown_rx).await;
             }
         });

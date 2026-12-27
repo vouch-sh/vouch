@@ -1710,6 +1710,21 @@ mod tests {
         assert_eq!(got.evidence, AgentEvidence::Process);
     }
 
+    /// An agent installed as a script runs as its interpreter; the script's
+    /// name identifies it. Ordinary scripts and shells do not.
+    #[test]
+    fn test_detect_agent_hosted_by_an_interpreter() {
+        for (names, want) in [
+            (["zsh", "node", "codex"], Some("codex")),
+            (["zsh", "Python", "goose"], Some("goose")),
+            (["zsh", "node", "server.js"], None),
+        ] {
+            let got = detect_agent_from(env(&[]), &ancestors(&names));
+            assert_eq!(got.as_ref().map(|a| a.name.as_str()), want, "{names:?}");
+            assert!(got.is_none_or(|a| a.evidence == AgentEvidence::Process));
+        }
+    }
+
     /// `AGENT=amp` and `AMP_THREAD_ID` both name Amp; the thread ID is its
     /// session.
     #[test]

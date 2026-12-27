@@ -161,6 +161,7 @@ ciborium = { version = "=0.2.2", default-features = false }
 clap = { version = "=4.6.10", default-features = false }
 clap_complete = { version = "=4.6.12", default-features = false }
 const-oid = { version = "=0.10.3", default-features = false }
+core-foundation = { version = "=0.10.1", default-features = false }
 ctap-hid-fido2 = { version = "=3.7.0", default-features = false }
 der = { version = "=0.8.3", default-features = false }
 dirs = { version = "=7.0.0", default-features = false }
@@ -206,6 +207,7 @@ rust-ini = { version = "=0.21.3", default-features = false }
 rustls = { version = "=0.23.49", default-features = false }
 sea-query = { version = "=1.0.2", default-features = false }
 sea-query-sqlx = { version = "=0.9.1", default-features = false }
+security-framework = { version = "=3.7.0", default-features = false }
 sha2 = { version = "=0.11.3", default-features = false }
 secrecy = { version = "=0.10.3", default-features = false }
 serde = { version = "=1.0.230", default-features = false }
