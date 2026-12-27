@@ -3,15 +3,17 @@
 
 use crate::audit::{self, AuditEvent};
 use crate::error::Result;
+use crate::paths::socket_path;
 use crate::protocol::{
-    CacheCredentialParams, GetCachedCredentialParams, INTERNAL_ERROR, JSONRPC_VERSION, Method,
-    PARSE_ERROR, Request, Response, StoreMode, StoreSessionParams, StoreSshCredentialsParams,
+    CacheCredentialParams, CachedCredential, GetCachedCredentialParams, INTERNAL_ERROR,
+    JSONRPC_VERSION, Method, PARSE_ERROR, Request, Response, StoreMode, StoreSessionParams,
+    StoreSshCredentialsParams,
 };
 use crate::socket::{
-    AuthorizedStream, PeerRequirement, SocketKind, accept_authorized, bind_socket, socket_path,
+    AuthorizedStream, PeerRequirement, SocketKind, accept_authorized, bind_socket,
 };
 use crate::ssh_agent::SshCredentials;
-use crate::state::{AgentState, CacheRefusal, CachedCredential, Session, SshStoreRefusal};
+use crate::state::{AgentState, CacheRefusal, Session, SshStoreRefusal};
 use crate::wire;
 use serde::de::DeserializeOwned;
 

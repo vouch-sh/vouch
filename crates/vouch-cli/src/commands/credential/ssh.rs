@@ -9,7 +9,6 @@ use ssh_key::{
     LineEnding, PrivateKey, PublicKey, certificate::Certificate, private::Ed25519Keypair,
 };
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
 use vouch_agent::AgentClient;
 use vouch_cli::{tr, tr_args, tr_println};
 use vouch_common::{SshCertificateRequest, SshCertificateResponse};
@@ -327,17 +326,12 @@ pub(crate) async fn provision_ssh_certificate(
 pub(crate) async fn auto_provision(
     server: &ServerUrl,
     email: &str,
-    #[cfg_attr(
-        not(unix),
-        expect(unused_variables, reason = "parameter consumed only under cfg(unix)")
-    )]
     expires_at: &str,
     fapi_key: Option<ClientKey>,
 ) -> bool {
     match provision_ssh_certificate(server, Some(email), None, fapi_key, false).await {
         Ok(result) => {
-            // Store in agent with session linkage (Unix only)
-            #[cfg(unix)]
+            // Store in agent with session linkage
             if let Ok(mut agent) = AgentClient::connect().await {
                 // Best-effort agent push; SSH cert is already on disk.
                 let _stored = agent
@@ -394,23 +388,10 @@ pub(crate) async fn auto_provision(
 /// The email of the agent's live session, when that session is for
 /// `server`. `None` when the agent is not running, has no session, or holds
 /// one for another server, in which case no on-disk certificate is reused.
-async fn agent_session_email(
-    #[cfg_attr(
-        not(unix),
-        expect(unused_variables, reason = "parameter consumed only under cfg(unix)")
-    )]
-    server: &str,
-) -> Option<String> {
-    #[cfg(unix)]
-    {
-        let mut agent = AgentClient::connect().await.ok()?;
-        let info = agent.get_session().await.ok()?;
-        (info.server_url.as_deref() == Some(server)).then_some(info.user_email)
-    }
-    #[cfg(not(unix))]
-    {
-        None
-    }
+async fn agent_session_email(server: &str) -> Option<String> {
+    let mut agent = AgentClient::connect().await.ok()?;
+    let info = agent.get_session().await.ok()?;
+    (info.server_url.as_deref() == Some(server)).then_some(info.user_email)
 }
 
 /// Run the SSH credential command.
@@ -430,7 +411,6 @@ pub(crate) async fn run(server: &ServerUrl, key_path: Option<&str>, force: bool)
         // `run()` is invoked standalone and has no session context.
         // The agent's lazy-load and background refresh handle session
         // association independently.
-        #[cfg(unix)]
         if let Ok(mut agent_client) = AgentClient::connect().await {
             let key_str = result.key_path.to_string_lossy().to_string();
             let cert_str = result.cert_path.to_string_lossy().to_string();
@@ -471,40 +451,28 @@ pub(crate) async fn run(server: &ServerUrl, key_path: Option<&str>, force: bool)
         valid_for = format_duration(result.response.valid_for_seconds),
     );
 
-    // Try to store credentials in the agent (Unix only)
-    #[cfg(unix)]
-    {
-        if let Ok(mut agent_client) = AgentClient::connect().await {
-            let key_str = result.key_path.to_string_lossy().to_string();
-            let cert_str = result.cert_path.to_string_lossy().to_string();
-            if agent_client
-                .store_ssh_credentials(&key_str, &cert_str)
-                .await
-                .is_ok()
-            {
-                println!();
-                // Compute the actual XDG socket path for the hint message.
-                // If resolution fails (no home/cache dir) we skip the hint
-                // rather than printing a stale legacy path.
-                if let Ok(socket_path) = vouch_agent::ssh_agent_socket_path() {
-                    let socket_str = socket_path.display().to_string();
-                    tr_println!(
-                        "credential-ssh-agent-loaded",
-                        socket_path = socket_str.as_str(),
-                    );
-                }
-            }
-        } else {
+    // Try to store credentials in the agent
+    if let Ok(mut agent_client) = AgentClient::connect().await {
+        let key_str = result.key_path.to_string_lossy().to_string();
+        let cert_str = result.cert_path.to_string_lossy().to_string();
+        if agent_client
+            .store_ssh_credentials(&key_str, &cert_str)
+            .await
+            .is_ok()
+        {
             println!();
-            tr_println!(
-                "credential-ssh-hint-add-config",
-                key_path = result.key_path.display().to_string(),
-                cert_path = result.cert_path.display().to_string(),
-            );
+            // Compute the actual XDG socket path for the hint message.
+            // If resolution fails (no home/cache dir) we skip the hint
+            // rather than printing a stale legacy path.
+            if let Ok(socket_path) = vouch_agent::ssh_agent_socket_path() {
+                let socket_str = socket_path.display().to_string();
+                tr_println!(
+                    "credential-ssh-agent-loaded",
+                    socket_path = socket_str.as_str(),
+                );
+            }
         }
-    }
-    #[cfg(not(unix))]
-    {
+    } else {
         println!();
         tr_println!(
             "credential-ssh-hint-add-config",

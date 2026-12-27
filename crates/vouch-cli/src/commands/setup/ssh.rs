@@ -13,7 +13,7 @@ use crate::client::VouchClient;
 use crate::exit_code::CliError;
 use crate::server_url::ServerUrl;
 use crate::utils::ensure_secure_dir;
-use vouch_common::fs::{atomic_write, atomic_write_secure};
+use vouch_common::fs::{atomic_write, atomic_write_secure, restrict_file};
 use vouch_common::paths;
 
 /// Get the SSH config path (~/.ssh/config).
@@ -118,10 +118,6 @@ pub(crate) async fn run(server: &ServerUrl, hosts: Option<&str>) -> Result<()> {
 ///
 /// Deliberately narrow: a stray mention of the path in a comment or unrelated
 /// directive does not match, so it cannot trigger a spurious rewrite.
-///
-/// All production callers are behind `#[cfg(unix)]`; compiled for tests on
-/// every platform so the string logic stays covered.
-#[cfg(any(unix, test))]
 fn is_stale_identity_agent_line(line: &str) -> bool {
     let trimmed = line.trim_start();
     trimmed.starts_with("IdentityAgent") && trimmed.contains(".vouch/ssh-agent.sock")
@@ -137,13 +133,11 @@ fn configure_ssh_config(hosts: Option<&str>) -> Result<()> {
     let config_path = ssh_config_path()?;
     let key_path = default_key_path()?;
     let cert_path = PathBuf::from(format!("{}-cert.pub", key_path.display()));
-    // The SSH agent socket is Unix-only: vouch-agent exposes a Unix domain socket
-    // for SSH agent forwarding, which has no equivalent on other platforms. Resolve
-    // it lazily, only on the paths that actually need it, and propagate the error
-    // rather than writing a fallback literal — resolving eagerly would make an
-    // already-configured host fail just because the socket can't be resolved.
-    // On non-Unix no IdentityAgent directive is emitted at all.
-    #[cfg(unix)]
+    // Resolve the agent socket lazily, only on the paths that actually need it,
+    // and propagate the error rather than writing a fallback literal — resolving
+    // eagerly would make an already-configured host fail just because the socket
+    // can't be resolved. Where the agent does not run there is no socket, so no
+    // IdentityAgent directive is written or rewritten.
     let resolve_agent_socket = || -> Result<String> {
         vouch_agent::ssh_agent_socket_path()
             .map(|p| p.display().to_string())
@@ -167,10 +161,10 @@ fn configure_ssh_config(hosts: Option<&str>) -> Result<()> {
     // directive is rewritten (not a stray mention in a comment), and we fall
     // through to the normal setup path afterwards rather than returning early —
     // so a first run that also needs the IdentityFile/CertificateFile block
-    // still gets it. Unix-only; elsewhere there is no IdentityAgent to rewrite.
-    #[cfg(unix)]
+    // still gets it.
     let existing = {
-        let has_stale_identity_agent = existing.lines().any(is_stale_identity_agent_line);
+        let has_stale_identity_agent =
+            vouch_agent::SUPPORTED && existing.lines().any(is_stale_identity_agent_line);
         if has_stale_identity_agent {
             let agent_socket = resolve_agent_socket()?;
             let mut rewritten = existing
@@ -207,17 +201,15 @@ fn configure_ssh_config(hosts: Option<&str>) -> Result<()> {
     };
 
     // Check if Vouch config already exists.
-    // On Unix, also treat a config that already references the agent socket as
+    // Also treat a config that already references the agent socket as
     // configured so we don't duplicate it. Resolving the socket here is
     // best-effort: an unresolvable socket still lets a comment-marked config
     // short-circuit instead of erroring.
-    #[cfg(unix)]
     let already_configured = existing.contains("# Vouch SSH Configuration")
-        || resolve_agent_socket()
-            .ok()
-            .is_some_and(|socket| existing.contains(&socket));
-    #[cfg(not(unix))]
-    let already_configured = existing.contains("# Vouch SSH Configuration");
+        || (vouch_agent::SUPPORTED
+            && resolve_agent_socket()
+                .ok()
+                .is_some_and(|socket| existing.contains(&socket)));
 
     if already_configured {
         tr_println!("setup-ssh-already-configured");
@@ -225,17 +217,17 @@ fn configure_ssh_config(hosts: Option<&str>) -> Result<()> {
     }
 
     // Build the config block.
-    // With --hosts, emit a host-scoped block. On Unix it also carries
-    // IdentityAgent so the vouch SSH agent is used for those connections without
-    // conflicting with other SSH agents (e.g., 1Password). On non-Unix there is
-    // no SSH agent support, so IdentityAgent is omitted, but the host scoping is
-    // still honored.
+    // With --hosts, emit a host-scoped block. It also carries IdentityAgent so
+    // the vouch SSH agent is used for those connections without conflicting with
+    // other SSH agents (e.g., 1Password). Where the agent does not run,
+    // IdentityAgent is omitted, but the host scoping is still honored.
     let host_block = match hosts {
         Some(host_pattern) => {
-            #[cfg(unix)]
-            let identity_agent_line = format!("\n    IdentityAgent {}", resolve_agent_socket()?);
-            #[cfg(not(unix))]
-            let identity_agent_line = String::new();
+            let identity_agent_line = if vouch_agent::SUPPORTED {
+                format!("\n    IdentityAgent {}", resolve_agent_socket()?)
+            } else {
+                String::new()
+            };
             Some(format!(
                 r#"Host {host_pattern}{identity_agent_line}
     IdentityFile {key_path}
@@ -336,12 +328,8 @@ fn add_trusted_ca_to_known_hosts(ca_path: &std::path::Path, host_patterns: &str)
             )
         })?;
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // Best-effort tightening of lock file permissions.
-        let _chmod = fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o600));
-    }
+    // Best-effort tightening of lock file permissions.
+    let _chmod = restrict_file(&lock_path);
 
     lock_file
         .lock()

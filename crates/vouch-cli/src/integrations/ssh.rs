@@ -110,8 +110,7 @@ impl IntegrationCheck for SshIntegration {
 
         details.push(("Serial".to_string(), cert.serial().to_string()));
 
-        // Show SSH agent socket if configured (Unix only)
-        #[cfg(unix)]
+        // Show SSH agent socket if configured
         if let Ok(socket_path) = vouch_agent::ssh_agent_socket_path()
             && socket_path.exists()
         {

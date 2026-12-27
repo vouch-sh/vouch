@@ -6,7 +6,6 @@
 
 use std::process::ExitCode;
 
-#[cfg(unix)]
 use vouch_agent::AgentError;
 
 /// General or unknown error.
@@ -219,7 +218,6 @@ pub(crate) fn classify(err: &anyhow::Error) -> ExitCode {
     }
 
     // 2. Check for agent-specific error types in the chain
-    #[cfg(unix)]
     if let Some(agent_err) = err.downcast_ref::<AgentError>() {
         return match agent_err {
             AgentError::SessionExpired | AgentError::NotAuthenticated => {

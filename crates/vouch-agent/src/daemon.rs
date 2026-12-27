@@ -15,6 +15,7 @@ use vouch_common::fs::atomic_write;
 use vouch_common::paths;
 
 use crate::error::{AgentError, Result};
+use crate::paths::pid_file_path;
 
 /// Result of the daemonize operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,15 +24,6 @@ pub enum DaemonizeResult {
     Parent,
     /// This is the child (daemon) process and should continue.
     Child,
-    /// Daemonization was skipped (e.g., non-Unix platform).
-    Skipped,
-}
-
-/// Get the path to the PID file (`$XDG_CACHE_HOME/vouch/agent.pid`).
-pub fn pid_file_path() -> Result<PathBuf> {
-    let vouch_dir = paths::cache_dir()
-        .ok_or_else(|| AgentError::Config("Could not determine cache directory".to_string()))?;
-    Ok(vouch_dir.join("agent.pid"))
 }
 
 /// Get the path to the log file (`$XDG_CACHE_HOME/vouch/agent.log`).
@@ -80,7 +72,6 @@ pub fn is_running() -> Result<bool> {
 }
 
 /// Check if a process with the given PID is running.
-#[cfg(unix)]
 #[expect(
     unsafe_code,
     reason = "libc::kill(pid, 0) probe; safety documented inline"
@@ -89,12 +80,6 @@ fn is_process_running(pid: i32) -> bool {
     // Send signal 0 to check if process exists
     // SAFETY: kill(pid, 0) is a standard Unix API to check if a process exists
     unsafe { libc::kill(pid, 0) == 0 }
-}
-
-#[cfg(not(unix))]
-fn is_process_running(_pid: i32) -> bool {
-    // On non-Unix systems, assume not running if we can't check
-    false
 }
 
 /// Write the current PID to the PID file atomically.
@@ -127,7 +112,6 @@ pub fn remove_pid_file() -> Result<()> {
 ///
 /// Returns `Ok(DaemonizeResult::Child)` in the daemon process,
 /// `Ok(DaemonizeResult::Parent)` in parent processes (caller should exit with code 0).
-#[cfg(unix)]
 #[expect(
     unsafe_code,
     reason = "POSIX double-fork daemonization; safety documented inline"
@@ -205,12 +189,4 @@ pub fn daemonize() -> Result<DaemonizeResult> {
     write_pid_file()?;
 
     Ok(DaemonizeResult::Child)
-}
-
-/// Daemonize is not supported on non-Unix systems.
-#[cfg(not(unix))]
-pub fn daemonize() -> Result<DaemonizeResult> {
-    // Just write the PID file and continue in foreground
-    write_pid_file()?;
-    Ok(DaemonizeResult::Skipped)
 }

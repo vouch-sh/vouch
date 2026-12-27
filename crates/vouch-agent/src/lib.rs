@@ -43,37 +43,42 @@
     )
 )]
 
-pub mod audit;
-#[cfg(unix)]
+// What the CLI uses to reach the agent. Builds on every OS; where the agent
+// does not run, `AgentClient::connect` reports it as not running.
 pub mod client;
-#[cfg(target_os = "macos")]
-mod code_signature;
-pub mod daemon;
 pub mod error;
-#[cfg(unix)]
-pub mod expiry_monitor;
 pub mod i18n;
+pub mod paths;
 pub mod protocol;
-#[cfg(unix)]
-#[cfg(unix)]
-pub mod server;
-pub mod socket;
-#[cfg(unix)]
-pub mod ssh_agent;
-pub mod state;
 pub mod transport;
 pub mod wire;
 
+// The daemon.
+#[cfg(unix)]
+pub mod audit;
+#[cfg(target_os = "macos")]
+mod code_signature;
+#[cfg(unix)]
+pub mod daemon;
+#[cfg(unix)]
+pub mod expiry_monitor;
+#[cfg(unix)]
+pub mod server;
+#[cfg(unix)]
+pub mod socket;
+#[cfg(unix)]
+pub mod ssh_agent;
+#[cfg(unix)]
+pub mod state;
+
 // Re-export commonly used types
-#[cfg(unix)]
-pub use client::AgentClient;
+pub use client::{AgentClient, SUPPORTED};
 pub use error::{AgentError, Result};
-#[cfg(unix)]
-pub use ssh_agent::ssh_agent_socket_path;
-pub use state::SessionInfo;
+pub use paths::ssh_agent_socket_path;
+pub use protocol::SessionInfo;
 
 #[cfg(any(test, feature = "test-utils"))]
 pub use transport::{TestTransport, TestTransportPair};
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod ipc_tests;

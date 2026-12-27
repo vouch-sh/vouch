@@ -10,7 +10,19 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 use vouch_cli::{tr, tr_args};
+use vouch_common::fs::restrict_dir;
 use vouch_common::paths;
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as os;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as os;
+
+pub(crate) use os::{helper_installed, run_in_place, same_file};
 
 /// Ensure a directory exists with secure permissions (0o700 on Unix).
 ///
@@ -25,11 +37,7 @@ pub(crate) fn ensure_secure_dir(path: &Path) -> Result<()> {
             value = path.display().to_string()
         )
     })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
-    }
+    restrict_dir(path)?;
     Ok(())
 }
 
@@ -67,26 +75,14 @@ pub(crate) fn is_vouch_symlink(path: &Path) -> bool {
 
 /// Create a symlink (Unix) or batch file wrapper (Windows) pointing to the vouch binary.
 ///
-/// On Unix: creates a symlink at `symlink_path` → `vouch_path`, checks PATH.
-/// On Windows: creates a `.bat` wrapper with the given `windows_batch_content`,
-/// checks PATH using `split_paths`.
+/// On Unix: creates a symlink at `symlink_path` → `vouch_path`.
+/// On Windows: creates a `.bat` wrapper with the given `windows_batch_content`.
 ///
 /// Both platforms: ensures the parent directory exists, removes existing files,
 /// and warns if the directory is not in PATH.
 pub(crate) fn create_symlink_with_fallback(
-    #[cfg_attr(
-        not(unix),
-        expect(unused_variables, reason = "parameter consumed only under cfg(unix)")
-    )]
     vouch_path: &Path,
     symlink_path: &Path,
-    #[cfg_attr(
-        not(target_os = "windows"),
-        expect(
-            unused_variables,
-            reason = "parameter consumed only under cfg(windows)"
-        )
-    )]
     windows_batch_content: &str,
 ) -> Result<()> {
     // Ensure parent directory exists
@@ -105,89 +101,15 @@ pub(crate) fn create_symlink_with_fallback(
         );
     }
 
-    #[cfg(unix)]
+    os::install_helper(vouch_path, symlink_path, windows_batch_content)?;
+
+    if let Some(parent) = symlink_path.parent()
+        && let Ok(path_var) = std::env::var("PATH")
+        && !std::env::split_paths(&path_var).any(|p| p == parent)
     {
-        // A relative symlink target is stored verbatim and resolved by the
-        // kernel relative to the symlink's *parent directory*, not via
-        // $PATH lookup. `resolve_install_path()` has a Tier 3 fallback that
-        // returns a bare `"vouch"` when `canonicalize()` fails — that works
-        // for config files that exec via PATH, but produces a dangling
-        // symlink here. Fail fast (#453).
-        if !vouch_path.is_absolute() {
-            anyhow::bail!(
-                "refusing to create symlink at {} with relative target {:?}: \
-                 a symlink stores its target verbatim and is resolved by the \
-                 kernel relative to the symlink's directory, not via $PATH. \
-                 Pass an absolute path to the vouch binary.",
-                symlink_path.display(),
-                vouch_path.display(),
-            );
-        }
-
-        // Remove existing symlink if present
-        if symlink_path.exists() || symlink_path.is_symlink() {
-            fs::remove_file(symlink_path).with_context(|| {
-                tr_args!(
-                    "err-failed-remove-existing-2",
-                    value = symlink_path.display().to_string()
-                )
-            })?;
-        }
-
-        std::os::unix::fs::symlink(vouch_path, symlink_path).with_context(|| {
-            tr_args!(
-                "err-failed-create-symlink",
-                value = symlink_path.display().to_string()
-            )
-        })?;
-
-        crate::tr_println!(
-            "utils-created-symlink",
-            link = symlink_path.display().to_string(),
-            target = vouch_path.display().to_string()
-        );
-
-        // Check if the symlink directory is in PATH
-        if let Some(parent) = symlink_path.parent()
-            && let Ok(path_var) = std::env::var("PATH")
-            && !std::env::split_paths(&path_var).any(|p| p == parent)
-        {
-            println!();
-            crate::tr_println!("utils-path-note", path = parent.display().to_string());
-            crate::tr_println!("utils-path-profile-hint");
-            println!("  export PATH=\"$PATH:{}\"", parent.display());
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        use vouch_common::fs::atomic_write;
-
-        let bat_path = symlink_path.with_extension("bat");
-
-        if bat_path.exists() {
-            fs::remove_file(&bat_path).with_context(|| {
-                tr_args!(
-                    "err-failed-remove-existing-2",
-                    value = bat_path.display().to_string()
-                )
-            })?;
-        }
-
-        atomic_write(&bat_path, windows_batch_content.as_bytes()).with_context(|| {
-            tr_args!("err-failed-create", value = bat_path.display().to_string())
-        })?;
-
-        crate::tr_println!("utils-created-file", path = bat_path.display().to_string());
-
-        if let Some(parent) = bat_path.parent()
-            && let Ok(path_var) = std::env::var("PATH")
-            && !std::env::split_paths(&path_var).any(|p| p == parent)
-        {
-            println!();
-            crate::tr_println!("utils-path-note", path = parent.display().to_string());
-            crate::tr_println!("utils-path-windows-hint");
-        }
+        println!();
+        crate::tr_println!("utils-path-note", path = parent.display().to_string());
+        os::print_path_hint(parent);
     }
 
     Ok(())
@@ -266,119 +188,9 @@ mod tests {
 
     // -- is_vouch_symlink --
 
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_pointing_to_vouch() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let vouch = dir.path().join("vouch");
-        fs::write(&vouch, b"")?;
-        let link = dir.path().join("keyring");
-        std::os::unix::fs::symlink(&vouch, &link)?;
-        assert!(is_vouch_symlink(&link));
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_non_vouch_target() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let other = dir.path().join("keyring-real");
-        fs::write(&other, b"")?;
-        let link = dir.path().join("keyring");
-        std::os::unix::fs::symlink(&other, &link)?;
-        assert!(!is_vouch_symlink(&link));
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_regular_file() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let file = dir.path().join("vouch");
-        fs::write(&file, b"")?;
-        assert!(!is_vouch_symlink(&file));
-        Ok(())
-    }
-
     #[test]
     fn test_is_vouch_symlink_nonexistent_path() {
         let path = Path::new("/tmp/vouch_test_nonexistent_99999");
         assert!(!is_vouch_symlink(path));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_dangling_link_to_vouch() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let link = dir.path().join("keyring");
-        std::os::unix::fs::symlink("/nonexistent/path/vouch", &link)?;
-        assert!(is_vouch_symlink(&link));
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_dangling_link_not_vouch() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let link = dir.path().join("keyring");
-        std::os::unix::fs::symlink("/nonexistent/other-binary", &link)?;
-        assert!(!is_vouch_symlink(&link));
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn test_is_vouch_symlink_target_contains_vouch_not_suffix() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let link = dir.path().join("keyring");
-        std::os::unix::fs::symlink("/opt/vouch-server", &link)?;
-        assert!(!is_vouch_symlink(&link));
-        Ok(())
-    }
-
-    // -- create_symlink_with_fallback --
-
-    /// Regression for #453: a relative target (e.g. bare `"vouch"`) would
-    /// create a dangling symlink because the kernel resolves it relative
-    /// to the symlink's directory, not via $PATH. Fail fast instead.
-    #[cfg(unix)]
-    #[test]
-    fn test_create_symlink_rejects_relative_target() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let link = dir.path().join("keyring");
-        let err = create_symlink_with_fallback(Path::new("vouch"), &link, "")
-            .err()
-            .ok_or_else(|| anyhow::anyhow!("expected error"))?;
-        let msg = format!("{err}");
-        assert!(msg.contains("relative"), "got: {msg}");
-        // No dangling artifact must be left behind.
-        assert!(!link.exists() && !link.is_symlink());
-        Ok(())
-    }
-
-    /// Same guard for multi-segment relative paths (e.g. `bin/vouch`).
-    #[cfg(unix)]
-    #[test]
-    fn test_create_symlink_rejects_relative_nested_target() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let link = dir.path().join("keyring");
-        let result = create_symlink_with_fallback(Path::new("bin/vouch"), &link, "");
-        assert!(result.is_err());
-        assert!(!link.exists() && !link.is_symlink());
-        Ok(())
-    }
-
-    /// Happy path: an absolute target still works.
-    #[cfg(unix)]
-    #[test]
-    fn test_create_symlink_accepts_absolute_target() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let target = dir.path().join("vouch");
-        fs::write(&target, b"")?;
-        let link = dir.path().join("keyring");
-        create_symlink_with_fallback(&target, &link, "")?;
-        assert!(link.is_symlink());
-        assert_eq!(fs::read_link(&link)?, target);
-        Ok(())
     }
 }

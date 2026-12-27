@@ -11,6 +11,8 @@ use toml_edit::{Array, DocumentMut, Item, Table, Value};
 use vouch_cli::{tr, tr_args};
 use vouch_common::{fs, paths};
 
+use crate::utils::same_file;
+
 /// Cargo config file parser and writer.
 ///
 /// Uses toml_edit to properly parse and modify the Cargo config file,
@@ -231,28 +233,6 @@ fn config_path_in(legacy: &Path, modern: &Path) -> ConfigLocation {
     ConfigLocation {
         path: legacy.to_path_buf(),
         ignored,
-    }
-}
-
-/// Whether `a` and `b` refer to the same file.
-///
-/// Follows symlinks. On Unix, `(st_dev, st_ino)` also catches hardlinks;
-/// elsewhere the canonical paths are compared.
-fn same_file(a: &Path, b: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        match (std::fs::metadata(a), std::fs::metadata(b)) {
-            (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
-            _ => false,
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        match (std::fs::metadata(a), std::fs::metadata(b)) {
-            (Ok(_), Ok(_)) => std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok(),
-            _ => false,
-        }
     }
 }
 

@@ -5,37 +5,12 @@ use crate::audit::{self, AuditEvent};
 #[cfg(target_os = "macos")]
 use crate::code_signature;
 use crate::error::{AgentError, Result};
+use crate::paths::{socket_path, vouch_dir};
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tokio::net::{UnixListener, UnixStream};
 use tracing::{error, warn};
-use vouch_common::paths;
-
-/// Default socket filename.
-const SOCKET_FILENAME: &str = "agent.sock";
-
-/// Get the vouch runtime directory (`$XDG_RUNTIME_DIR/vouch`, or a `0700`
-/// cache fallback when `XDG_RUNTIME_DIR` is unset, e.g. on macOS).
-///
-/// Used for Unix sockets, which belong in the runtime directory: a private,
-/// user-owned location cleared on logout.
-///
-/// # Errors
-///
-/// Returns `AgentError::SocketPath` if the directory cannot be determined.
-pub(crate) fn vouch_dir() -> Result<PathBuf> {
-    paths::runtime_dir()
-        .ok_or_else(|| AgentError::SocketPath("could not determine runtime directory".to_string()))
-}
-
-/// Get the socket path (`$XDG_RUNTIME_DIR/vouch/agent.sock`).
-///
-/// # Errors
-///
-/// Returns `AgentError::SocketPath` if the home directory cannot be determined.
-pub fn socket_path() -> Result<PathBuf> {
-    Ok(vouch_dir()?.join(SOCKET_FILENAME))
-}
+use vouch_common::paths::prepare_private_dir;
 
 /// Prepare the vouch runtime directory: validated lstat-first, `0700`, owned
 /// by the current user. Must run once at startup, before either the IPC or
@@ -48,7 +23,7 @@ pub fn socket_path() -> Result<PathBuf> {
 /// fails validation (symlink, foreign owner, not a directory).
 pub fn prepare_vouch_dir() -> Result<()> {
     let dir = vouch_dir()?;
-    paths::prepare_private_dir(&dir)
+    prepare_private_dir(&dir)
         .map_err(|e| AgentError::SocketPath(format!("runtime directory {}: {e}", dir.display())))
 }
 
@@ -192,7 +167,7 @@ impl PeerRequirement {
     /// the same user could otherwise ask for the session token, or for a
     /// credential cached for the person rather than for an AI agent.
     ///
-    /// Development builds, Linux and Windows have no signature to check.
+    /// Development builds and Linux have no signature to check.
     ///
     /// Call this once at startup. An upgrade replaces the agent's file on
     /// disk, after which its own signature no longer validates.
@@ -240,9 +215,10 @@ fn authorize_peer(
 }
 
 /// Accept one connection on `listener` and verify the peer's UID matches this
-/// process (like gpg-agent/libassuan), and that it meets `requirement`. The 0600 socket mode is the primary
-/// gate; the UID check is the defense-in-depth layer against permission
-/// misconfiguration, so credential-retrieval failure fails closed.
+/// process (like gpg-agent/libassuan), and that it meets `requirement`. The
+/// 0600 socket mode is the primary gate; the UID check is the defense-in-depth
+/// layer against permission misconfiguration, so credential-retrieval failure
+/// fails closed.
 ///
 /// Rejections are logged and audited as `connection_rejected`, then yield
 /// `None` (dropping the stream closes it); accept errors are logged and also
@@ -319,15 +295,6 @@ pub(crate) async fn accept_authorized(
 )]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_socket_path() {
-        let path = socket_path();
-        assert!(path.is_ok());
-        let path = path.ok();
-        assert!(path.is_some());
-        assert!(path.is_some_and(|p| p.ends_with("agent.sock")));
-    }
 
     #[tokio::test]
     async fn authorize_peer_accepts_same_uid() {

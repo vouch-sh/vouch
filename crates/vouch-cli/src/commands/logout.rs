@@ -4,7 +4,6 @@
 use crate::server_url::ServerUrl;
 use anyhow::Result;
 use secrecy::ExposeSecret;
-#[cfg(unix)]
 use vouch_agent::{AgentClient, AgentError};
 use vouch_cli::fapi::{ClientAssertionBuilder, key_store};
 use vouch_cli::http::ReqwestClient;
@@ -27,10 +26,7 @@ pub(crate) async fn run(server: &ServerUrl) -> Result<()> {
     }
 
     // Clear session from agent (if running)
-    #[cfg(unix)]
     let agent_cleared = clear_session_in_agent().await;
-    #[cfg(not(unix))]
-    let agent_cleared = false;
 
     // Clear token from config
     if had_token {
@@ -129,7 +125,6 @@ async fn revoke_on_server(config: &Config, server: &ServerUrl) {
 }
 
 /// Clear session in the agent (if running).
-#[cfg(unix)]
 async fn clear_session_in_agent() -> bool {
     match AgentClient::connect().await {
         Ok(mut agent) => match agent.clear_session().await {

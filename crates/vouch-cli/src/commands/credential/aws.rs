@@ -6,12 +6,12 @@
 use anyhow::{Context, Result};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
+use vouch_cli::ancestry::process_ancestry;
 use vouch_cli::{tr, tr_args};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-use crate::ancestry;
 use crate::client::VouchClient;
 use crate::config::{AwsIdentityCenter, AwsOrganization, AwsOrgsConfig, Config};
 use crate::exit_code::{self, CliError};
@@ -202,7 +202,7 @@ pub(crate) struct StsRequest<'a> {
 /// agent's own session ID when it exports one. Both are best-effort: an agent
 /// can still forge or hide them, so they serve attribution, not authorization.
 pub(crate) fn detect_agent_source() -> Option<AgentAttribution> {
-    detect_agent_from(|k| std::env::var(k).ok(), &ancestry::process_ancestry())
+    detect_agent_from(|k| std::env::var(k).ok(), &process_ancestry())
 }
 
 /// Agent CLI binaries recognized among this process's ancestors, by file

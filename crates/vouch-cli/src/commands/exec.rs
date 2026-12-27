@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! Exec command - run a command with Vouch-provided credentials in the environment.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use secrecy::{ExposeSecret, SecretString};
 use std::process::Command;
 use vouch_cli::{tr, tr_args};
@@ -13,6 +13,7 @@ use crate::integrations::aws::codeartifact::CodeArtifactToken;
 use crate::integrations::aws::redshift::RedshiftCredentials;
 use crate::integrations::aws::{RoleTarget, vouch_profile_for_role};
 use crate::server_url::ServerUrl;
+use crate::utils;
 use vouch_common::GitHubTokenRequest;
 
 /// CodeArtifact-specific options for exec/env commands.
@@ -204,38 +205,13 @@ pub(crate) async fn run(
         }
     }
 
-    // On Unix, replace our process so signals propagate correctly.
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        let err = cmd.exec();
-        bail!(tr_args!(
+    utils::run_in_place(&mut cmd).map_err(|e| {
+        anyhow!(tr_args!(
             "exec-err-execute-failed",
             program = program,
-            reason = err.to_string()
-        ));
-    }
-
-    #[cfg(not(unix))]
-    {
-        let status = cmd
-            .status()
-            .with_context(|| tr_args!("exec-err-execute-simple", program = program))?;
-
-        if !status.success() {
-            let code = status.code().unwrap_or(1);
-            // Match Unix `exec()` semantics: the child's exit code becomes
-            // vouch's exit code. Returning an `anyhow::Error` here would lose
-            // the numeric code to `classify()`'s `GENERAL` fallback (exit 1).
-            #[expect(
-                clippy::exit,
-                reason = "propagate child exit code on non-Unix; matches Unix exec()"
-            )]
-            std::process::exit(code);
-        }
-
-        Ok(())
-    }
+            reason = e.to_string()
+        ))
+    })
 }
 
 /// Fetch AWS STS credentials (cache-first) and inject them into the environment.

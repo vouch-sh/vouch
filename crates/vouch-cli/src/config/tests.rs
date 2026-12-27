@@ -1403,6 +1403,32 @@ fn modify_save_failure_reports_write_error_not_load_error() {
     );
 }
 
+/// Concurrent `modify_at` calls each keep their change: the lock covers the
+/// whole load-modify-save cycle, on every OS.
+#[test]
+fn modify_at_keeps_concurrent_changes() {
+    const WRITERS: usize = 16;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let cfg_path = tmp.path().join("vouch").join("config.json");
+    let start = std::sync::Barrier::new(WRITERS);
+
+    std::thread::scope(|scope| {
+        for n in 0..WRITERS {
+            let (cfg_path, start) = (&cfg_path, &start);
+            scope.spawn(move || {
+                start.wait();
+                Config::modify_at(cfg_path, |cfg| {
+                    cfg.set_server_url(&format!("https://vouch{n}.example.com"));
+                })
+                .expect("modify");
+            });
+        }
+    });
+
+    let config = Config::load_from(&cfg_path).expect("load");
+    assert_eq!(config.servers.len(), WRITERS);
+}
+
 /// A load-phase failure inside `modify_at` must surface the parse context
 /// from `load_from` itself; callers need no wrapper of their own.
 #[test]

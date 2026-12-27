@@ -19,6 +19,7 @@ use secrecy::ExposeSecret;
 use vouch_cli::{tr, tr_args};
 
 use crate::commands::credential::git_protocol::read_credential_input;
+use crate::exit_code::CliError;
 use crate::integrations::aws::codecommit::{
     extract_region_from_hostname, hostname_for_region, is_codecommit_host, parse_codecommit_url,
     sign_request,
@@ -29,6 +30,7 @@ use crate::integrations::aws::{
 };
 use crate::server_url::{InsecureOptIn, ServerUrlError};
 use crate::session;
+use crate::utils;
 
 /// Run the git credential helper for CodeCommit.
 ///
@@ -317,43 +319,18 @@ fn percent_encode(input: &str) -> String {
 
 /// Execute `git remote-http` with the signed URL.
 ///
-/// On Unix, this replaces the current process using `exec`.
-/// On other platforms, it spawns a subprocess and waits.
+/// Returns only on failure, or on Windows when git succeeds.
 fn exec_git_remote_http(remote_name: &str, signed_url: &str) -> Result<()> {
     let mut cmd = std::process::Command::new("git");
     cmd.args(["remote-http", remote_name, signed_url]);
 
-    #[cfg(unix)]
-    {
-        use crate::exit_code::CliError;
-        use std::os::unix::process::CommandExt;
-        // exec replaces this process — only returns on error
-        let err = cmd.exec();
-        Err(CliError::ConfigError(tr_args!(
+    utils::run_in_place(&mut cmd).map_err(|e| {
+        CliError::ConfigError(tr_args!(
             "credential-codecommit-err-exec-git",
-            error = err.to_string()
+            error = e.to_string()
         ))
-        .into())
-    }
-
-    #[cfg(not(unix))]
-    {
-        let status = cmd
-            .status()
-            .context(tr!("err-failed-run-git-remote-http"))?;
-        if !status.success() {
-            let code = status.code().unwrap_or(1);
-            // Match Unix `exec()` semantics: the child's exit code becomes
-            // vouch's exit code. Returning an `anyhow::Error` here would lose
-            // the numeric code to `classify()`'s `GENERAL` fallback (exit 1).
-            #[expect(
-                clippy::exit,
-                reason = "propagate child exit code on non-Unix; matches Unix exec()"
-            )]
-            std::process::exit(code);
-        }
-        Ok(())
-    }
+        .into()
+    })
 }
 
 #[cfg(test)]

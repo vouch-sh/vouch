@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use vouch_cli::{tr, tr_args};
 use vouch_common::dns::{DohConfigSerde, NetworkConfig};
-use vouch_common::fs::atomic_write_secure;
+use vouch_common::fs::{atomic_write_secure, restrict_file};
 use vouch_common::paths;
 
 /// Minimal legacy SSO session record.
@@ -451,7 +451,6 @@ impl Config {
     /// This prevents concurrent processes from clobbering each
     /// other's changes. The lock is held for the entire
     /// load-modify-save cycle.
-    #[cfg(unix)]
     pub(crate) fn modify(f: impl FnOnce(&mut Config)) -> Result<()> {
         Self::modify_at(&Self::config_path()?, f)
     }
@@ -460,7 +459,6 @@ impl Config {
     ///
     /// Split from [`Config::modify`] for the same testability reason as
     /// [`Config::load_from`].
-    #[cfg(unix)]
     fn modify_at(path: &Path, f: impl FnOnce(&mut Config)) -> Result<()> {
         let lock_path = path.with_added_extension("lock");
 
@@ -485,13 +483,8 @@ impl Config {
                 )
             })?;
 
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            // Best-effort tightening of lock file permissions.
-            let _chmod =
-                std::fs::set_permissions(&lock_path, std::fs::Permissions::from_mode(0o600));
-        }
+        // Best-effort tightening of lock file permissions.
+        let _chmod = restrict_file(&lock_path);
 
         lock_file
             .lock()
@@ -504,25 +497,6 @@ impl Config {
         drop(lock_file);
 
         Ok(())
-    }
-
-    /// Atomically load, modify, and save the config file.
-    ///
-    /// Non-Unix fallback without advisory locking.
-    #[cfg(not(unix))]
-    pub(crate) fn modify(f: impl FnOnce(&mut Config)) -> Result<()> {
-        Self::modify_at(&Self::config_path()?, f)
-    }
-
-    /// [`Config::modify`] against an explicit config path.
-    ///
-    /// Split from [`Config::modify`] for the same testability reason as
-    /// [`Config::load_from`].
-    #[cfg(not(unix))]
-    fn modify_at(path: &Path, f: impl FnOnce(&mut Config)) -> Result<()> {
-        let mut config = Self::load_from(path)?;
-        f(&mut config);
-        config.save_to(path)
     }
 
     // =====================================================================

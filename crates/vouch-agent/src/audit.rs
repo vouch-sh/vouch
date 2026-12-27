@@ -12,6 +12,7 @@ use serde::Serialize;
 use std::io::Write;
 use std::path::PathBuf;
 use tracing::debug;
+use vouch_common::fs::restrict_file;
 use vouch_common::paths;
 
 use crate::socket::SocketKind;
@@ -135,13 +136,8 @@ fn write_event(record: &AuditRecord) -> std::io::Result<()> {
         .append(true)
         .open(&log_path)?;
 
-    // Set file permissions to 0600 (owner-only) on Unix
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        // Best-effort tightening; if it fails the log still gets written.
-        let _chmod = std::fs::set_permissions(&log_path, std::fs::Permissions::from_mode(0o600));
-    }
+    // Best-effort tightening; if it fails the log still gets written.
+    let _chmod = restrict_file(&log_path);
 
     let json = serde_json::to_string(record)
         .map_err(|e| std::io::Error::other(format!("cannot serialize audit event: {e}")))?;

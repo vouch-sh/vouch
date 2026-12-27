@@ -395,7 +395,8 @@ pub struct DevicePosture {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tty: Option<bool>,
 
-    /// Parent process name (e.g., "bash", "zsh", "node").
+    /// Parent process name (e.g., "bash", "zsh", "node"; on Windows,
+    /// "powershell.exe").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_process: Option<String>,
 

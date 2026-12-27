@@ -29,6 +29,7 @@
 //! [`migrate_legacy_layout`] relocates those files into the directories above
 //! on first run.
 
+use crate::fs::restrict_dir;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -246,7 +247,6 @@ fn validate_private_dir(dir: &Path, metadata: &std::fs::Metadata) -> std::io::Re
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        use std::os::unix::fs::PermissionsExt;
         let dir_uid = metadata.uid();
         let my_uid = current_uid();
         if dir_uid != my_uid {
@@ -255,9 +255,8 @@ fn validate_private_dir(dir: &Path, metadata: &std::fs::Metadata) -> std::io::Re
                 dir.display()
             )));
         }
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    Ok(())
+    restrict_dir(dir)
 }
 
 /// Create `dir` atomically with owner-only permissions (`mkdir(2)` with mode

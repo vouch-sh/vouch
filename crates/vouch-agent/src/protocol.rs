@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! JSON-RPC 2.0 protocol types for agent IPC.
 
-use secrecy::SecretString;
+use jiff::Timestamp;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 /// JSON-RPC protocol version.
 pub const JSONRPC_VERSION: &str = "2.0";
@@ -216,6 +218,130 @@ impl std::fmt::Debug for CacheCredentialParams {
 pub struct GetCachedCredentialParams {
     /// Credential type to retrieve (e.g., "aws", "github").
     pub credential_type: String,
+}
+
+/// Serializable session info for IPC responses.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionInfo {
+    /// User's email address.
+    pub user_email: String,
+    /// ISO 8601 expiration timestamp.
+    pub expires_at: String,
+    /// ISO 8601 authentication timestamp.
+    pub authenticated_at: String,
+    /// Seconds until expiration.
+    pub expires_in_seconds: u64,
+    /// Server URL the session is connected to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_url: Option<String>,
+}
+
+/// Cached credential for non-SSH services (AWS, GitHub, etc.).
+///
+/// Credential data is stored as a [`SecretString`] containing JSON, which is
+/// automatically zeroized when dropped. This prevents sensitive material
+/// (e.g. AWS secret keys, GitHub tokens) from lingering in process memory
+/// after the credential expires or is evicted.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(from = "CachedCredentialWire", into = "CachedCredentialWire")]
+pub struct CachedCredential {
+    /// Credential data as JSON string, zeroized on drop.
+    data: SecretString,
+    /// When the credential expires.
+    expires_at: Timestamp,
+    /// When the credential was cached.
+    cached_at: Timestamp,
+}
+
+/// Wire format for [`CachedCredential`] used in JSON-RPC serialization.
+#[derive(Serialize, Deserialize)]
+struct CachedCredentialWire {
+    data: serde_json::Value,
+    expires_at: String,
+    cached_at: String,
+}
+
+impl From<CachedCredentialWire> for CachedCredential {
+    fn from(wire: CachedCredentialWire) -> Self {
+        let expires_at = wire.expires_at.parse().unwrap_or_else(|e| {
+            warn!(
+                "invalid expires_at timestamp '{}': {e}; treating as expired",
+                wire.expires_at
+            );
+            Timestamp::UNIX_EPOCH
+        });
+        let cached_at = wire.cached_at.parse().unwrap_or_else(|e| {
+            warn!(
+                "invalid cached_at timestamp '{}': {e}; defaulting to epoch",
+                wire.cached_at
+            );
+            Timestamp::UNIX_EPOCH
+        });
+        Self {
+            data: SecretString::from(wire.data.to_string()),
+            expires_at,
+            cached_at,
+        }
+    }
+}
+
+impl From<CachedCredential> for CachedCredentialWire {
+    fn from(cred: CachedCredential) -> Self {
+        let data =
+            serde_json::from_str(cred.data.expose_secret()).unwrap_or(serde_json::Value::Null);
+        Self {
+            data,
+            expires_at: cred.expires_at.to_string(),
+            cached_at: cred.cached_at.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Debug for CachedCredential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CachedCredential")
+            .field("data", &"[REDACTED]")
+            .field("expires_at", &self.expires_at)
+            .field("cached_at", &self.cached_at)
+            .finish()
+    }
+}
+
+impl CachedCredential {
+    /// Create a new cached credential from a JSON value.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent has no request clock; this reads local wall time"
+    )]
+    pub fn new(data: serde_json::Value, expires_at: Timestamp) -> Self {
+        Self {
+            data: SecretString::from(data.to_string()),
+            expires_at,
+            cached_at: Timestamp::now(),
+        }
+    }
+
+    /// Access the credential data as a JSON Value.
+    ///
+    /// Returns `Value::Null` if the stored JSON is somehow invalid (should not
+    /// happen under normal operation since we always store valid JSON).
+    pub fn data(&self) -> serde_json::Value {
+        serde_json::from_str(self.data.expose_secret()).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// Get the expiration timestamp.
+    pub fn expires_at(&self) -> Timestamp {
+        self.expires_at
+    }
+
+    /// Check if this cached credential is still valid (not expired).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent has no request clock; this reads local wall time"
+    )]
+    pub fn is_valid(&self) -> bool {
+        Timestamp::now() < self.expires_at
+    }
 }
 
 #[cfg(test)]
