@@ -203,7 +203,7 @@ tags, all transitive, which CloudTrail records under `principalTags`:
 | `vouch:AccessType` | `ai` |
 | `vouch:Agent` | The agent's name, e.g. `claude-code` |
 | `vouch:AgentSession` | The agent's own session ID (Claude Code's `CLAUDE_CODE_SESSION_ID`, Codex's `CODEX_THREAD_ID`, Amp's `AMP_THREAD_ID`); omitted when the agent exports none |
-| `vouch:AgentEvidence` | `env` (an agent environment variable), `process` (an agent binary among the CLI's parent processes), or `env+process` |
+| `vouch:AgentEvidence` | `env` (an agent environment variable), `process` (an agent among the CLI's parent processes, by its binary or by the script an interpreter such as `node` or `python` runs), or `env+process` |
 
 The nested `vouch` claim carries the same values as `vouch/agent`,
 `vouch/agent_session`, and `vouch/agent_evidence` for an IAM OIDC provider
@@ -211,6 +211,20 @@ that maps trusted identity propagation runtime claims.
 
 Every one of these is the CLI's own assertion. Use them to trace a call back
 to an agent transcript, or to deny agents; never grant access on them.
+
+**`vouch` cannot reach the agent on a Mac**
+
+On macOS, a release build of `vouch-agent` serves only a `vouch` binary signed
+by the same team. It closes any other connection to `agent.sock` and records
+`connection_rejected` with the reason `code signature mismatch` in
+`~/.local/state/vouch/audit.log`. This stops another program run by the same
+user, such as an AI agent, from reading the session token or a credential
+cached for the person.
+
+A `vouch` built from source is refused the same way: run the `vouch-agent`
+from the same build. An agent built from source checks only the user ID, as
+agents on Linux do. The SSH agent socket, `ssh-agent.sock`, also checks only
+the user ID, because `ssh` itself connects to it.
 
 ## Debug Logging
 

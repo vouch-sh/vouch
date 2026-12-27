@@ -7,7 +7,9 @@ use crate::protocol::{
     CacheCredentialParams, GetCachedCredentialParams, INTERNAL_ERROR, JSONRPC_VERSION, Method,
     PARSE_ERROR, Request, Response, StoreMode, StoreSessionParams, StoreSshCredentialsParams,
 };
-use crate::socket::{AuthorizedStream, SocketKind, accept_authorized, bind_socket, socket_path};
+use crate::socket::{
+    AuthorizedStream, PeerRequirement, SocketKind, accept_authorized, bind_socket, socket_path,
+};
 use crate::ssh_agent::SshCredentials;
 use crate::state::{AgentState, CacheRefusal, CachedCredential, Session, SshStoreRefusal};
 use crate::wire;
@@ -40,12 +42,17 @@ const SHUTDOWN_READ_GRACE: Duration = Duration::from_millis(250);
 pub struct AgentServer {
     state: Arc<AgentState>,
     shutdown_rx: watch::Receiver<bool>,
+    peer_requirement: PeerRequirement,
 }
 
 impl AgentServer {
     /// Create a new agent server with a shutdown signal.
     pub fn new(state: Arc<AgentState>, shutdown_rx: watch::Receiver<bool>) -> Self {
-        Self { state, shutdown_rx }
+        Self {
+            state,
+            shutdown_rx,
+            peer_requirement: PeerRequirement::for_ipc_clients(),
+        }
     }
 
     /// Run the server, listening on the Unix socket.
@@ -90,7 +97,7 @@ impl AgentServer {
 
         loop {
             tokio::select! {
-                conn = accept_authorized(&listener, SocketKind::Ipc) => {
+                conn = accept_authorized(&listener, SocketKind::Ipc, self.peer_requirement) => {
                     let Some(conn) = conn else { continue };
                     let permit = match Arc::clone(&semaphore).try_acquire_owned() {
                         Ok(permit) => permit,

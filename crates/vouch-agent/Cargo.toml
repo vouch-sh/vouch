@@ -51,6 +51,11 @@ zeroize = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
+# Checks the code signature of IPC clients (see code_signature.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = { workspace = true }
+security-framework = { workspace = true }
+
 # Only the musl builds install it as the global allocator (see main.rs).
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { workspace = true, features = ["secure"] }

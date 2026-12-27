@@ -46,6 +46,8 @@
 pub mod audit;
 #[cfg(unix)]
 pub mod client;
+#[cfg(target_os = "macos")]
+mod code_signature;
 pub mod daemon;
 pub mod error;
 #[cfg(unix)]
