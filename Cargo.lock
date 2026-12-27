@@ -7484,7 +7484,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-agent"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -7516,7 +7516,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-cli"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -7578,7 +7578,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-common"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -7602,7 +7602,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-httpsig"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -7618,7 +7618,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-i18n"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "fluent-bundle",
@@ -7630,7 +7630,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-server"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -7720,7 +7720,7 @@ dependencies = [
 
 [[package]]
 name = "vouch-tests"
-version = "2026.12.3"
+version = "2027.1.1"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
