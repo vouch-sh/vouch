@@ -22,6 +22,7 @@
         reason = "stdout and stderr are this binary's user interface"
     )
 )]
+pub mod ancestry;
 pub mod fapi;
 pub mod fido2;
 pub mod http;

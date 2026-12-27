@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //! Session utilities for credential commands.
 
-#[cfg(unix)]
 use crate::client::VouchClient;
 use crate::commands::credential::ssh;
 use crate::commands::setup::codeartifact;
@@ -9,16 +8,12 @@ use crate::config::Config;
 use crate::exit_code::CliError;
 use crate::server_url::{InsecureOptIn, ServerUrl};
 use anyhow::{Context, Result};
-#[cfg(unix)]
 use secrecy::ExposeSecret;
 use secrecy::SecretString;
-#[cfg(unix)]
 use vouch_agent::protocol::StoreMode;
-#[cfg(unix)]
 use vouch_agent::{AgentClient, AgentError};
 use vouch_cli::fapi::ClientKey;
 use vouch_cli::tr;
-#[cfg(unix)]
 use vouch_common::SessionStatus;
 
 /// A resolved session: server URL and authentication token.
@@ -33,7 +28,6 @@ pub(crate) struct ResolvedSession {
 ///
 /// Returns `None` if the agent is not running, has no session, or the
 /// session lacks a server URL.
-#[cfg(unix)]
 async fn try_agent_session() -> Option<(String, SecretString)> {
     let mut agent = AgentClient::connect().await.ok()?;
     let session_info = agent.get_session().await.ok()?;
@@ -43,7 +37,6 @@ async fn try_agent_session() -> Option<(String, SecretString)> {
 }
 
 /// Try to get the authentication token from the agent.
-#[cfg(unix)]
 async fn try_agent_token() -> Option<SecretString> {
     let mut agent = AgentClient::connect().await.ok()?;
     agent.get_token().await.ok()
@@ -52,7 +45,7 @@ async fn try_agent_token() -> Option<SecretString> {
 /// Resolve the current session (server URL + token).
 ///
 /// Tries multiple sources in order:
-/// 1. Agent (Unix only) - most reliable, always up-to-date
+/// 1. Agent - most reliable, always up-to-date
 /// 2. Config file - saved during login/enroll
 ///
 /// The server URL is judged by [`ServerUrl::parse`] with this invocation's
@@ -68,19 +61,16 @@ async fn try_agent_token() -> Option<SecretString> {
 /// [`ServerUrlError`](crate::server_url::ServerUrlError), so callers can tell
 /// it from "not configured"), or if `VOUCH_ALLOW_INSECURE` is unreadable.
 pub(crate) async fn resolve_session(opt_in: InsecureOptIn) -> Result<ResolvedSession> {
-    // 1. Try agent first (Unix only)
-    #[cfg(unix)]
-    {
-        if let Some((server_raw, token)) = try_agent_session().await {
-            let server_url = ServerUrl::parse(&server_raw, opt_in.allowed()?)?;
-            return Ok(ResolvedSession { server_url, token });
-        }
-        if std::io::IsTerminal::is_terminal(&std::io::stderr()) {
-            eprintln!(
-                "Hint: Agent not running. Start it for faster \
-                 auth: vouch-agent --foreground"
-            );
-        }
+    // 1. Try agent first
+    if let Some((server_raw, token)) = try_agent_session().await {
+        let server_url = ServerUrl::parse(&server_raw, opt_in.allowed()?)?;
+        return Ok(ResolvedSession { server_url, token });
+    }
+    if vouch_agent::SUPPORTED && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+        eprintln!(
+            "Hint: Agent not running. Start it for faster \
+             auth: vouch-agent --foreground"
+        );
     }
 
     // 2. Fall back to config file
@@ -98,7 +88,6 @@ pub(crate) async fn resolve_session(opt_in: InsecureOptIn) -> Result<ResolvedSes
         server_url: ServerUrl::parse(server_raw, opt_in.allowed()?)?,
         token,
     };
-    #[cfg(unix)]
     restore_agent_session(&session).await;
     Ok(session)
 }
@@ -117,7 +106,6 @@ pub(crate) async fn resolve_session(opt_in: InsecureOptIn) -> Result<ResolvedSes
 /// Returns an error if no session is available, or if it belongs to another
 /// server.
 pub(crate) async fn token_for(server: &ServerUrl) -> Result<SecretString> {
-    #[cfg(unix)]
     if let Some((stored, token)) = try_agent_session().await {
         belongs_to(server, &stored)?;
         return Ok(token);
@@ -132,7 +120,6 @@ pub(crate) async fn token_for(server: &ServerUrl) -> Result<SecretString> {
         .clone();
     // A token stored without its server cannot show where it belongs.
     belongs_to(server, config.server_url().unwrap_or_default())?;
-    #[cfg(unix)]
     restore_agent_session(&ResolvedSession {
         server_url: server.clone(),
         token: token.clone(),
@@ -165,13 +152,12 @@ fn belongs_to(server: &ServerUrl, stored: &str) -> Result<()> {
 /// [`token_for`], which checks the session belongs to that server.
 ///
 /// Tries multiple sources in order:
-/// 1. Agent (Unix only) - most reliable, always up-to-date
+/// 1. Agent - most reliable, always up-to-date
 /// 2. Config file - saved during login/enroll
 ///
 /// Returns an error if no token is available.
 pub(crate) async fn resolve_token() -> Result<SecretString> {
-    // 1. Try agent first (Unix only)
-    #[cfg(unix)]
+    // 1. Try agent first
     if let Some(token) = try_agent_token().await {
         return Ok(token);
     }
@@ -186,7 +172,6 @@ pub(crate) async fn resolve_token() -> Result<SecretString> {
         .clone();
     // Only a server URL this invocation's environment accepts may receive
     // the token; without one the agent is simply not restored.
-    #[cfg(unix)]
     if let Some(server_url) = config
         .server_url()
         .and_then(|raw| ServerUrl::parse(raw, InsecureOptIn::Env.allowed().ok()?).ok())
@@ -210,7 +195,6 @@ pub(crate) async fn resolve_token() -> Result<SecretString> {
 /// the check stores a newer session, which this one must not overwrite.
 /// Best-effort: a failure leaves the agent as it was, and the caller uses the
 /// config session regardless.
-#[cfg(unix)]
 #[expect(
     clippy::disallowed_methods,
     reason = "the CLI has no request clock; this reads local wall time"
@@ -264,7 +248,6 @@ async fn restore_agent_session(session: &ResolvedSession) {
 /// Returns `true` if the agent stored the session, `false` otherwise: with
 /// [`StoreMode::IfNoLiveSession`] the agent keeps a live session it already
 /// holds. This is a best-effort operation — agent not running is not an error.
-#[cfg(unix)]
 pub(crate) async fn store_session_in_agent(
     token: &str,
     email: &str,
@@ -329,23 +312,14 @@ pub(crate) async fn store_and_finalize(
     config.save()?;
 
     // 2. Agent IPC
-    let agent_stored = {
-        #[cfg(unix)]
-        {
-            store_session_in_agent(
-                token,
-                email,
-                expires_at_str,
-                server.as_str(),
-                StoreMode::Replace,
-            )
-            .await
-        }
-        #[cfg(not(unix))]
-        {
-            false
-        }
-    };
+    let agent_stored = store_session_in_agent(
+        token,
+        email,
+        expires_at_str,
+        server.as_str(),
+        StoreMode::Replace,
+    )
+    .await;
 
     // 3. Auto-provision SSH certificate + refresh CodeArtifact in parallel
     let (_, ()) = tokio::join!(
@@ -591,8 +565,9 @@ mod tests {
     ) -> (Option<vouch_agent::SessionInfo>, Vec<(String, bool)>) {
         use std::sync::Arc;
         use tokio::net::{TcpListener, UnixListener};
+        use vouch_agent::paths::socket_path;
         use vouch_agent::server::AgentServer;
-        use vouch_agent::socket::{prepare_vouch_dir, socket_path};
+        use vouch_agent::socket::prepare_vouch_dir;
         use vouch_agent::state::AgentState;
         use vouch_common::paths::client_key_file;
 

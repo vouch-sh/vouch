@@ -11,9 +11,10 @@
 )]
 
 use crate::protocol::{
-    NOT_AUTHENTICATED, Response, StoreMode, StoreSessionParams, StoreSshCredentialsParams,
+    NOT_AUTHENTICATED, Response, SessionInfo, StoreMode, StoreSessionParams,
+    StoreSshCredentialsParams,
 };
-use crate::state::{AgentState, Session, SessionInfo};
+use crate::state::{AgentState, Session};
 
 use jiff::Timestamp;
 use secrecy::{ExposeSecret, SecretString};

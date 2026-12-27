@@ -14,10 +14,6 @@ mod protocol;
 mod provisioning;
 mod server;
 
-use crate::error::Result;
-use crate::socket::vouch_dir;
-use std::path::PathBuf;
-
 // Re-export public types
 pub use credentials::{CertificateMetadata, SshCredentials};
 pub use server::SshAgentServer;
@@ -32,25 +28,3 @@ pub(crate) const SSH_AGENT_SIGN_RESPONSE: u8 = 14;
 
 /// Default SSH key path for lazy disk loading.
 pub(crate) const DEFAULT_KEY_NAME: &str = "id_ed25519_vouch";
-
-/// Get the SSH agent socket path (`$XDG_RUNTIME_DIR/vouch/ssh-agent.sock`).
-pub fn ssh_agent_socket_path() -> Result<PathBuf> {
-    Ok(vouch_dir()?.join("ssh-agent.sock"))
-}
-
-#[cfg(test)]
-#[expect(
-    clippy::unwrap_used,
-    reason = "test code: panic on assertion failure is acceptable"
-)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_ssh_agent_socket_path() {
-        let path = ssh_agent_socket_path();
-        assert!(path.is_ok());
-        let path = path.unwrap();
-        assert!(path.ends_with("ssh-agent.sock"));
-    }
-}

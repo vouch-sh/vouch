@@ -9,9 +9,7 @@ use std::future::Future;
 
 use crate::exit_code::{self, NETWORK_ERROR};
 use anyhow::Result;
-#[cfg(unix)]
 use tracing::debug;
-#[cfg(unix)]
 use vouch_agent::AgentClient;
 
 /// Try to retrieve a cached credential from the agent.
@@ -19,22 +17,13 @@ use vouch_agent::AgentClient;
 /// Returns the credential data as a JSON value, or `None` if the agent is
 /// unreachable, the cache key is missing, or the cached credential has expired.
 pub(crate) async fn get(cache_key: &str) -> Option<serde_json::Value> {
-    #[cfg(not(unix))]
-    {
-        let _ = cache_key;
-        None
-    }
-
-    #[cfg(unix)]
-    {
-        let mut client = AgentClient::connect().await.ok()?;
-        match client.get_cached_credential(cache_key).await {
-            Ok(Some(cached)) => Some(cached.data()),
-            Ok(None) => None,
-            Err(e) => {
-                debug!("credential cache miss for {cache_key}: {e}");
-                None
-            }
+    let mut client = AgentClient::connect().await.ok()?;
+    match client.get_cached_credential(cache_key).await {
+        Ok(Some(cached)) => Some(cached.data()),
+        Ok(None) => None,
+        Err(e) => {
+            debug!("credential cache miss for {cache_key}: {e}");
+            None
         }
     }
 }
@@ -43,18 +32,10 @@ pub(crate) async fn get(cache_key: &str) -> Option<serde_json::Value> {
 ///
 /// Does nothing if the agent is unreachable.
 pub(crate) async fn store(cache_key: &str, data: serde_json::Value, expires_at: &str) {
-    #[cfg(not(unix))]
+    if let Ok(mut client) = AgentClient::connect().await
+        && let Err(e) = client.cache_credential(cache_key, data, expires_at).await
     {
-        let _ = (cache_key, data, expires_at);
-    }
-
-    #[cfg(unix)]
-    {
-        if let Ok(mut client) = AgentClient::connect().await
-            && let Err(e) = client.cache_credential(cache_key, data, expires_at).await
-        {
-            debug!("failed to cache credential {cache_key}: {e}");
-        }
+        debug!("failed to cache credential {cache_key}: {e}");
     }
 }
 

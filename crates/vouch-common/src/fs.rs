@@ -7,7 +7,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use crate::paths;
+mod unix;
+#[cfg(unix)]
+use unix as os;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as os;
+
+pub use os::{restrict_dir, restrict_file};
 
 /// Unix file permission mode for atomic writes.
 ///
@@ -53,38 +61,7 @@ fn atomic_write_impl(path: &Path, content: &[u8], mode: FileMode) -> Result<()> 
     let mut tmp = tempfile::NamedTempFile::new_in(parent)
         .with_context(|| format!("failed to create temp file in {}", parent.display()))?;
 
-    #[cfg(unix)]
-    if let Ok(old) = fs::metadata(&target) {
-        use std::os::unix::fs::{MetadataExt, fchown};
-        let new = tmp.as_file().metadata()?;
-        if (old.uid(), old.gid()) != (new.uid(), new.gid()) {
-            match fchown(tmp.as_file(), Some(old.uid()), Some(old.gid())) {
-                Ok(()) => {}
-                // A non-root user cannot give a file away, so it keeps the
-                // writer's ownership.
-                Err(e)
-                    if e.kind() == std::io::ErrorKind::Unsupported
-                        || (paths::current_uid() != 0
-                            && matches!(
-                                e.kind(),
-                                std::io::ErrorKind::PermissionDenied
-                                    | std::io::ErrorKind::InvalidInput
-                            )) => {}
-                Err(e) => {
-                    return Err(e).with_context(|| {
-                        format!("failed to copy the owner of {}", target.display())
-                    });
-                }
-            }
-        }
-        // After the chown, which clears setuid and setgid bits.
-        if let FileMode::Default = mode {
-            fs::set_permissions(tmp.path(), old.permissions())?;
-        }
-    }
-
-    #[cfg(not(unix))]
-    let _ = mode;
+    os::take_owner_and_mode(&tmp, &target, mode)?;
 
     tmp.write_all(content)
         .with_context(|| format!("failed to write temp file for {}", path.display()))?;

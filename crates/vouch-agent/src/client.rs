@@ -3,17 +3,27 @@
 
 use crate::error::{AgentError, Result};
 use crate::protocol::{
-    CACHE_MISS, CacheCredentialParams, GetCachedCredentialParams, JSONRPC_VERSION, Method,
-    NOT_AUTHENTICATED, Request, Response, RpcError, SESSION_EXPIRED, StoreMode, StoreSessionParams,
-    StoreSshCredentialsParams,
+    CACHE_MISS, CacheCredentialParams, CachedCredential, GetCachedCredentialParams,
+    JSONRPC_VERSION, Method, NOT_AUTHENTICATED, Request, Response, RpcError, SESSION_EXPIRED,
+    SessionInfo, StoreMode, StoreSessionParams, StoreSshCredentialsParams,
 };
-use crate::socket::socket_path;
-use crate::state::CachedCredential;
-use crate::state::SessionInfo;
 use crate::wire;
 
 use secrecy::SecretString;
-use tokio::net::UnixStream;
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as os;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as os;
+
+/// Whether the agent runs on this OS. Where it does not, connecting reports
+/// [`AgentError::NotRunning`], and there is no point in telling anyone to
+/// start it.
+pub const SUPPORTED: bool = os::SUPPORTED;
 
 /// Map a JSON-RPC auth-related error code to the appropriate `AgentError`.
 fn check_auth_error(error: &RpcError) -> AgentError {
@@ -26,7 +36,7 @@ fn check_auth_error(error: &RpcError) -> AgentError {
 
 /// Client for communicating with the agent.
 pub struct AgentClient {
-    stream: UnixStream,
+    stream: os::Stream,
     next_id: u64,
 }
 
@@ -38,18 +48,7 @@ impl AgentClient {
     /// Returns `AgentError::NotRunning` if the agent is not running.
     /// Returns `AgentError::Connection` for other socket errors.
     pub async fn connect() -> Result<Self> {
-        let path = socket_path()?;
-
-        let stream = UnixStream::connect(&path).await.map_err(|e| {
-            if e.kind() == std::io::ErrorKind::ConnectionRefused
-                || e.kind() == std::io::ErrorKind::NotFound
-            {
-                AgentError::NotRunning
-            } else {
-                AgentError::Connection(e)
-            }
-        })?;
-
+        let stream = os::connect().await?;
         Ok(Self { stream, next_id: 1 })
     }
 

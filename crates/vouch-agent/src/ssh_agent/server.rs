@@ -2,6 +2,7 @@
 //! SSH Agent server.
 
 use crate::error::{AgentError, Result};
+use crate::paths::ssh_agent_socket_path;
 use crate::socket::{
     AuthorizedStream, PeerRequirement, SocketKind, accept_authorized, bind_socket,
 };
@@ -29,10 +30,7 @@ const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_READ_GRACE: Duration = Duration::from_millis(250);
 
 use super::provisioning::{handle_request_identities, handle_sign_request};
-use super::{
-    SSH_AGENT_FAILURE, SSH_AGENTC_REQUEST_IDENTITIES, SSH_AGENTC_SIGN_REQUEST,
-    ssh_agent_socket_path,
-};
+use super::{SSH_AGENT_FAILURE, SSH_AGENTC_REQUEST_IDENTITIES, SSH_AGENTC_SIGN_REQUEST};
 use crate::state::AgentState;
 
 /// SSH Agent server with graceful shutdown support.

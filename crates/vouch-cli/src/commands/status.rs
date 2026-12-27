@@ -3,7 +3,6 @@
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
-#[cfg(unix)]
 use vouch_agent::{AgentClient, AgentError, SessionInfo};
 use vouch_common::SessionStatus;
 
@@ -94,14 +93,10 @@ pub(crate) async fn run(
     opt_in: InsecureOptIn,
     mode: OutputFormat,
 ) -> Result<()> {
-    // First, try to get status from the agent (Unix only)
-    #[cfg(unix)]
+    // First, try to get status from the agent
     if agent_status(server, opt_in, mode).await? {
         return Ok(());
     }
-    // Only the agent path reads stored server URLs that need the opt-in.
-    #[cfg(not(unix))]
-    let _ = opt_in;
 
     server_status(server, mode).await
 }
@@ -140,7 +135,6 @@ fn report_unauthenticated(
 /// Returns `true` when the agent gave a definitive answer (authenticated,
 /// not authenticated, or expired) and `false` when the caller should fall
 /// back to the config/server check.
-#[cfg(unix)]
 async fn agent_status(
     server: &ServerUrl,
     opt_in: InsecureOptIn,
@@ -304,14 +298,12 @@ async fn print_server_session(server: &ServerUrl, status: &SessionStatus) -> Res
 }
 
 /// Get session from the agent.
-#[cfg(unix)]
 async fn get_session_from_agent() -> vouch_agent::Result<SessionInfo> {
     let mut agent = AgentClient::connect().await?;
     agent.get_session().await
 }
 
 /// Print session info from agent.
-#[cfg(unix)]
 fn print_agent_session(server: &str, session: &SessionInfo) -> Result<()> {
     println!(
         "{} ({server})",

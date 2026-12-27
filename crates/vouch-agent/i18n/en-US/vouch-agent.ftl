@@ -18,4 +18,3 @@ agent-stop-signal-sent = Sent stop signal to agent (PID { $pid })
 agent-stopped = Agent stopped
 agent-shutting-down = Agent is shutting down...
 agent-stop-signal-failed = Failed to send signal to agent (PID { $pid })
-agent-stop-unsupported = Stop command not supported on this platform

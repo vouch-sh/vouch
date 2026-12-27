@@ -7,8 +7,8 @@ use anyhow::{Result, bail};
 #[cfg(not(target_os = "windows"))]
 use ctap_hid_fido2::{Cfg, FidoKeyHidFactory};
 use serde::Serialize;
-#[cfg(unix)]
 use vouch_agent::AgentClient;
+use vouch_agent::paths::{pid_file_path, socket_path};
 use vouch_cli::http::{self, CLOCK_SKEW_THRESHOLD_SECS};
 use vouch_common::dns::DohResolver;
 use vouch_common::{dns, paths};
@@ -124,9 +124,8 @@ async fn run_checks(server: &ServerUrl, suppress: bool) -> Vec<CheckResult> {
     }
     checks.push(yubikey_result);
 
-    // Check 2: Agent running (Unix only — agent requires Unix sockets)
-    #[cfg(unix)]
-    {
+    // Check 2: Agent running
+    if vouch_agent::SUPPORTED {
         if !suppress {
             print!("{} ", tr!("doctor-check-agent-label"));
         }
@@ -277,17 +276,14 @@ fn check_yubikey() -> CheckResult {
 }
 
 /// Check if the agent is running.
-#[cfg(unix)]
 async fn check_agent() -> CheckResult {
-    use vouch_agent::{daemon, socket};
-
     match AgentClient::connect().await {
         Ok(mut client) => {
             // Try to ping the agent
             match client.ping().await {
                 Ok(_) => {
                     // Try to read PID from pid file for extra diagnostic info
-                    let pid_info = daemon::pid_file_path()
+                    let pid_info = pid_file_path()
                         .ok()
                         .and_then(|p| std::fs::read_to_string(p).ok())
                         .and_then(|s| s.trim().parse::<u32>().ok());
@@ -307,7 +303,7 @@ async fn check_agent() -> CheckResult {
         }
         Err(e) => {
             // Check if socket exists
-            if let Ok(socket_path) = socket::socket_path()
+            if let Ok(socket_path) = socket_path()
                 && socket_path.exists()
             {
                 return CheckResult::fail(
@@ -447,8 +443,7 @@ async fn check_doh(resolver: &DohResolver, server: &str) -> CheckResult {
 
 /// Check if there's a valid session.
 async fn check_session() -> CheckResult {
-    // Try agent first (Unix only — agent requires Unix sockets)
-    #[cfg(unix)]
+    // Try agent first
     if let Ok(mut client) = AgentClient::connect().await {
         return match client.get_session().await {
             Ok(session) => {

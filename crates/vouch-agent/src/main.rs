@@ -22,9 +22,10 @@ use tracing_subscriber::EnvFilter;
 use vouch_agent::daemon;
 use vouch_agent::expiry_monitor;
 use vouch_agent::i18n;
+use vouch_agent::paths::{pid_file_path, ssh_agent_socket_path};
 use vouch_agent::server::AgentServer;
 use vouch_agent::socket::{prepare_vouch_dir, remove_socket};
-use vouch_agent::ssh_agent::{SshAgentServer, ssh_agent_socket_path};
+use vouch_agent::ssh_agent::SshAgentServer;
 use vouch_agent::state::AgentState;
 #[expect(
     unused_imports,
@@ -136,14 +137,6 @@ fn main() -> ExitCode {
             Ok(daemon::DaemonizeResult::Parent) => {
                 // Parent process after fork - exit successfully
                 return ExitCode::SUCCESS;
-            }
-            Ok(daemon::DaemonizeResult::Skipped) => {
-                // Daemonization skipped (non-Unix)
-                tracing_subscriber::fmt()
-                    .with_env_filter(filter)
-                    .with_target(false)
-                    .init();
-                info!("Running in foreground mode (daemonization not available)");
             }
             Err(e) => {
                 tr_eprintln!("agent-daemonize-err", reason = format!("{e:#}"));
@@ -310,7 +303,7 @@ async fn run_agent_server(enable_ssh_agent: bool) -> ExitCode {
 )]
 fn stop_agent() -> ExitCode {
     // Read PID file
-    let pid_path = match daemon::pid_file_path() {
+    let pid_path = match pid_file_path() {
         Ok(p) => p,
         Err(e) => {
             tr_eprintln!("agent-pid-file-err", reason = format!("{e:#}"));
@@ -342,39 +335,30 @@ fn stop_agent() -> ExitCode {
     };
 
     // Send SIGTERM to the process
-    #[cfg(unix)]
-    {
-        // SAFETY: kill() is a standard Unix API for sending signals to processes
-        if unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
-            tr_println!("agent-stop-signal-sent", pid = pid.to_string());
+    // SAFETY: kill() is a standard Unix API for sending signals to processes
+    if unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
+        tr_println!("agent-stop-signal-sent", pid = pid.to_string());
 
-            // Wait a bit and check if it stopped
-            std::thread::sleep(std::time::Duration::from_millis(500));
+        // Wait a bit and check if it stopped
+        std::thread::sleep(std::time::Duration::from_millis(500));
 
-            // SAFETY: kill(pid, 0) checks if process exists
-            if unsafe { libc::kill(pid, 0) } != 0 {
-                tr_println!("agent-stopped");
-                // Best-effort cleanup of the PID file.
-                let _removed = daemon::remove_pid_file();
-            } else {
-                tr_println!("agent-shutting-down");
-            }
-            ExitCode::SUCCESS
+        // SAFETY: kill(pid, 0) checks if process exists
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            tr_println!("agent-stopped");
+            // Best-effort cleanup of the PID file.
+            let _removed = daemon::remove_pid_file();
         } else {
-            tr_eprintln!("agent-stop-signal-failed", pid = pid.to_string());
-            // Remove stale PID file if process doesn't exist
-            // SAFETY: kill(pid, 0) checks if process exists
-            if unsafe { libc::kill(pid, 0) } != 0 {
-                // Best-effort cleanup of the stale PID file.
-                let _removed = daemon::remove_pid_file();
-            }
-            ExitCode::FAILURE
+            tr_println!("agent-shutting-down");
         }
-    }
-
-    #[cfg(not(unix))]
-    {
-        tr_eprintln!("agent-stop-unsupported");
+        ExitCode::SUCCESS
+    } else {
+        tr_eprintln!("agent-stop-signal-failed", pid = pid.to_string());
+        // Remove stale PID file if process doesn't exist
+        // SAFETY: kill(pid, 0) checks if process exists
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            // Best-effort cleanup of the stale PID file.
+            let _removed = daemon::remove_pid_file();
+        }
         ExitCode::FAILURE
     }
 }
