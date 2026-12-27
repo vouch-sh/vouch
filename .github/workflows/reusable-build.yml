@@ -14,19 +14,19 @@ on:
         required: true
         type: string
     secrets:
-      APPLE_CERTIFICATE_P12_BASE64:
+      APPLE_APPLICATION_CERTIFICATE_PEM:
         required: true
-      APPLE_CERTIFICATE_PASSWORD:
+      APPLE_APPLICATION_KEY_PEM:
         required: true
-      MACOS_KEYCHAIN_PASSWORD:
+      APPLE_APPLICATION_IDENTITY:
         required: true
-      APPLE_CERTIFICATE_NAME:
+      APPLE_KEYCHAIN_PASSWORD:
         required: true
-      APPLE_ID:
+      APPLE_NOTARY_KEY_ID:
         required: true
-      APPLE_ID_PASSWORD:
+      APPLE_NOTARY_ISSUER_ID:
         required: true
-      APPLE_TEAM_ID:
+      APPLE_NOTARY_KEY:
         required: true
       TRUSTED_SIGNING_ENDPOINT:
         required: true
@@ -323,35 +323,50 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: cargo cyclonedx --target "${TARGET}" --format json
 
+      # vouch-infra's apple root makes the certificate's key, and its github root
+      # sets every APPLE_* secret. The G2 intermediate completes the
+      # certificate's chain.
       - name: Import Apple Developer Certificate
         if: runner.os == 'macOS'
         env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APPLE_APPLICATION_CERTIFICATE_PEM: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PEM }}
+          APPLE_APPLICATION_KEY_PEM: ${{ secrets.APPLE_APPLICATION_KEY_PEM }}
+          APPLE_KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+          # https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer, valid to 2031-09-17.
+          INTERMEDIATE_SHA256: f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
         run: |
-          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > certificate.p12
-          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" build.keychain
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf "${work}"' EXIT
+          security create-keychain -p "$APPLE_KEYCHAIN_PASSWORD" build.keychain
           security default-keychain -s build.keychain
-          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" build.keychain
-          security import certificate.p12 -k build.keychain \
-            -P "$APPLE_CERTIFICATE_PASSWORD" \
+          security unlock-keychain -p "$APPLE_KEYCHAIN_PASSWORD" build.keychain
+          curl -fsSL -o "${work}/DeveloperIDG2CA.cer" \
+            https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          echo "${INTERMEDIATE_SHA256}  ${work}/DeveloperIDG2CA.cer" | shasum -a 256 -c -
+          security import "${work}/DeveloperIDG2CA.cer" -k build.keychain
+          printf '%s\n' "$APPLE_APPLICATION_CERTIFICATE_PEM" > "${work}/application.crt"
+          printf '%s\n' "$APPLE_APPLICATION_KEY_PEM" > "${work}/application.key"
+          /usr/bin/openssl pkcs12 -export \
+            -inkey "${work}/application.key" -in "${work}/application.crt" \
+            -out "${work}/application.p12" -passout env:APPLE_KEYCHAIN_PASSWORD
+          security import "${work}/application.p12" -k build.keychain \
+            -P "$APPLE_KEYCHAIN_PASSWORD" \
             -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: \
-            -s -k "$MACOS_KEYCHAIN_PASSWORD" build.keychain
-          rm certificate.p12
+            -s -k "$APPLE_KEYCHAIN_PASSWORD" build.keychain > /dev/null
 
       - name: Code sign macOS binaries
         if: runner.os == 'macOS'
         env:
-          APPLE_CERTIFICATE_NAME: ${{ secrets.APPLE_CERTIFICATE_NAME }}
+          APPLE_APPLICATION_IDENTITY: ${{ secrets.APPLE_APPLICATION_IDENTITY }}
           TARGET: ${{ matrix.target }}
           BINS: ${{ matrix.bins }}
         run: |
           for bin in ${BINS}; do
             echo "Signing ${bin}..."
             /usr/bin/codesign --force \
-              --sign "$APPLE_CERTIFICATE_NAME" \
+              --sign "$APPLE_APPLICATION_IDENTITY" \
               --options runtime \
               --timestamp \
               "target/${TARGET}/release/${bin}"
@@ -361,17 +376,16 @@ jobs:
       - name: Notarize macOS binaries
         if: runner.os == 'macOS'
         env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
           TARGET: ${{ matrix.target }}
           VERSION: ${{ inputs.version }}
           BINS: ${{ matrix.bins }}
         run: |
-          xcrun notarytool store-credentials "notarytool-profile" \
-            --apple-id "$APPLE_ID" \
-            --team-id "$APPLE_TEAM_ID" \
-            --password "$APPLE_ID_PASSWORD"
+          key="${RUNNER_TEMP}/notary.p8"
+          trap 'rm -f "${key}"' EXIT
+          (umask 077 && printf '%s\n' "$APPLE_NOTARY_KEY" > "${key}")
 
           NOTARIZE_ZIP="vouch-notarize-${VERSION}.zip"
           mkdir -p notarize-staging
@@ -380,9 +394,13 @@ jobs:
           done
           ditto -c -k --keepParent notarize-staging "$NOTARIZE_ZIP"
 
-          xcrun notarytool submit "$NOTARIZE_ZIP" \
-            --keychain-profile "notarytool-profile" \
-            --wait
+          # notarytool exits 0 for a submission Apple rejected, so read the status.
+          xcrun notarytool submit "$NOTARIZE_ZIP" --wait --output-format json \
+            --key "${key}" \
+            --key-id "$APPLE_NOTARY_KEY_ID" \
+            --issuer "$APPLE_NOTARY_ISSUER_ID" \
+            | tee "${RUNNER_TEMP}/notarize.json"
+          jq -e '.status == "Accepted"' "${RUNNER_TEMP}/notarize.json"
 
           rm -rf notarize-staging "$NOTARIZE_ZIP"
 
