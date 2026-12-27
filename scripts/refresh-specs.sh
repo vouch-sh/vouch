@@ -99,7 +99,7 @@ validate_body() {
     return 1
   fi
 
-  if head -c 4096 "$body" | LC_ALL=C grep -qi 'http-equiv=.\{0,2\}refresh'; then
+  if LC_ALL=C grep -qi 'http-equiv=.\{0,2\}refresh' < <(head -c 4096 "$body"); then
     log "  rejected: body is a meta-refresh stub, not the specification"
     return 1
   fi

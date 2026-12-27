@@ -21,6 +21,7 @@
     reason = "integration test code: panics, unwraps, and indexing are acceptable in tests"
 )]
 
+use std::io::ErrorKind;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
 use tempfile::TempDir;
@@ -95,6 +96,25 @@ async fn wait_for_socket(agent: &AgentProcess) -> std::path::PathBuf {
         }
         if std::time::Instant::now() > deadline {
             panic!("socket {} did not appear within 10 s", socket.display());
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Connect to the IPC socket once the agent is listening (max ~10 s).
+///
+/// The socket file is not a readiness signal: `bind()` creates it, and
+/// connections are refused until the `listen()` call that follows.
+async fn connect_to_agent(agent: &AgentProcess) -> UnixStream {
+    let socket = agent.socket_path();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        match UnixStream::connect(&socket).await {
+            Ok(stream) => return stream,
+            Err(e)
+                if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused)
+                    && std::time::Instant::now() <= deadline => {}
+            Err(e) => panic!("connect to {}: {e}", socket.display()),
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
@@ -187,10 +207,9 @@ fn wait_for_removal(path: &std::path::Path) -> bool {
 #[tokio::test]
 async fn agent_exits_cleanly_on_sigterm() {
     let mut agent = spawn_agent();
-    let socket = wait_for_socket(&agent).await;
 
     // Verify the agent is responsive before signalling.
-    let mut client = UnixStream::connect(&socket).await.expect("connect");
+    let mut client = connect_to_agent(&agent).await;
     client.write_all(&encode_ping()).await.expect("write ping");
     let resp = read_response(&mut client).await;
     assert_eq!(resp["result"], "pong");
@@ -205,10 +224,9 @@ async fn agent_exits_cleanly_on_sigterm() {
 #[tokio::test]
 async fn agent_exits_cleanly_on_sigint() {
     let mut agent = spawn_agent();
-    let socket = wait_for_socket(&agent).await;
 
     // Verify the agent is responsive.
-    let mut client = UnixStream::connect(&socket).await.expect("connect");
+    let mut client = connect_to_agent(&agent).await;
     client.write_all(&encode_ping()).await.expect("write ping");
     let resp = read_response(&mut client).await;
     assert_eq!(resp["result"], "pong");
@@ -224,9 +242,8 @@ async fn agent_exits_cleanly_on_sigint() {
 #[tokio::test]
 async fn inflight_request_completes_on_sigterm() {
     let mut agent = spawn_agent();
-    let socket = wait_for_socket(&agent).await;
 
-    let mut client = UnixStream::connect(&socket).await.expect("connect");
+    let mut client = connect_to_agent(&agent).await;
 
     // Complete one request first. `connect` + `write_all` only place bytes in
     // the kernel buffer; they do not mean the agent has accepted the
