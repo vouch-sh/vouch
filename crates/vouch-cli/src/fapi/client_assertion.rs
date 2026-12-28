@@ -5,12 +5,22 @@
 //! authorization server using a signed JWT instead of a shared secret.
 //! This is required by FAPI 2.0 (RFC 9700).
 
-use jsonwebtoken::{Algorithm, Header};
 use serde::Serialize;
 
 use super::error::FapiError;
 use super::key::ClientKey;
 use vouch_common::protocol::CLIENT_ASSERTION_TYPE_JWT_BEARER;
+
+/// JWT header for a `private_key_jwt` client assertion.
+#[derive(Debug, Serialize)]
+struct ClientAssertionHeader<'a> {
+    /// Token type.
+    typ: &'static str,
+    /// Algorithm — the client key's JWS `alg`.
+    alg: &'static str,
+    /// Key ID the server selects the registered key by.
+    kid: &'a str,
+}
 
 /// JWT claims for a `private_key_jwt` client assertion (RFC 7523 Section 3).
 #[derive(Debug, Serialize)]
@@ -84,8 +94,8 @@ impl ClientAssertionBuilder {
 
     /// Build and sign the client assertion JWT.
     ///
-    /// Uses ES256 (P-256 ECDSA with SHA-256) with a standard JWT header
-    /// that includes the key ID (`kid`). The assertion is valid for 60 seconds.
+    /// The JWT header includes the key ID (`kid`). The assertion is valid for
+    /// 60 seconds.
     ///
     /// # Errors
     ///
@@ -97,8 +107,11 @@ impl ClientAssertionBuilder {
         )]
         let now = jiff::Timestamp::now().as_second();
 
-        let mut header = Header::new(Algorithm::ES256);
-        header.kid = Some(key.kid().to_string());
+        let header = ClientAssertionHeader {
+            typ: "JWT",
+            alg: key.algorithm().jws_alg(),
+            kid: key.kid(),
+        };
 
         let claims = ClientAssertionClaims {
             iss: self.client_id.clone(),
@@ -109,11 +122,8 @@ impl ClientAssertionBuilder {
             exp: now.saturating_add(60),
         };
 
-        let token = jsonwebtoken::encode(&header, &claims, &key.encoding_key())
-            .map_err(|e| FapiError::JwtSigning(e.to_string()))?;
-
         Ok(ClientAssertion {
-            assertion: token.into(),
+            assertion: key.sign_jwt(&header, &claims)?.into(),
             assertion_type: ClientAssertion::TYPE,
         })
     }
@@ -173,6 +183,7 @@ mod tests {
 
         let header = decode_jwt_header(assertion.assertion.expose_secret());
         assert_eq!(header["alg"], "ES256");
+        assert_eq!(header["typ"], "JWT");
         assert_eq!(header["kid"], key.kid());
     }
 

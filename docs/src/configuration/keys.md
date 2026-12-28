@@ -12,7 +12,7 @@ Vouch uses seven kinds of cryptographic keys. This page covers their lifecycle a
 | JWT Secret | HMAC-SHA256 | Signs internal state tokens (authorization codes, WebAuthn state, CSRF) | Env var, S3 config, or KMS |
 | Document Encryption Key | P-384 EC (HPKE) | Encrypts sensitive documents stored alongside S3 config | S3 config (KMS-protected) |
 | TLS Certificate | EC/RSA | HTTPS transport | Env var or S3 config |
-| Client Key (per-CLI) | P-256 EC (ES256) | FAPI 2.0 client auth, DPoP proofs | OS keychain (macOS Keychain, Linux Secret Service, Windows Credential Manager), file fallback |
+| Client Key (per-CLI) | P-256 EC (ES256) | FAPI 2.0 client auth, DPoP proofs | macOS: Secure Enclave, no fallback. Linux Secret Service or Windows Credential Manager, file fallback |
 
 All of these keys use classical (pre-quantum) algorithms. For why that is currently the right
 choice for each of them, and what Vouch already does about quantum resistance, see

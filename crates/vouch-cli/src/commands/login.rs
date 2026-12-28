@@ -366,19 +366,12 @@ async fn run_fapi_login(
 
     let email = fapi_token.email;
 
-    // Reconstruct an owned key for auto-provision (avoids keychain
-    // round-trip that can silently fail on some platforms).
-    let owned_key = fapi_key
-        .to_key_file()
-        .ok()
-        .and_then(|kf| ClientKey::from_key_file(&kf).ok());
-
     let agent_stored = session::store_and_finalize(
         server,
         fapi_token.access_token.expose_secret(),
         &email,
         &expires_at_str,
-        owned_key,
+        Some(fapi_key.clone()),
     )
     .await?;
 
@@ -451,18 +444,12 @@ async fn run_fapi_login_with_nonce(
 
     let email = fapi_token.email;
 
-    // Reconstruct an owned key for auto-provision.
-    let owned_key = fapi_key
-        .to_key_file()
-        .ok()
-        .and_then(|kf| ClientKey::from_key_file(&kf).ok());
-
     let agent_stored = session::store_and_finalize(
         server,
         fapi_token.access_token.expose_secret(),
         &email,
         &expires_at_str,
-        owned_key,
+        Some(fapi_key.clone()),
     )
     .await?;
 

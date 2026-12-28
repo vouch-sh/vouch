@@ -285,7 +285,7 @@ struct ServerConfigFile {
     server_url: Option<String>,
     /// Session token, persisted to `config.json` by design (0600 perms).
     ///
-    /// Stable format: terraform-provider-vouch (`cli_login`) and the Playwright test harness read the
+    /// Stable format: the Playwright test harness reads the
     /// CLI's session from outside this repo as `servers.<hostname>.token`; a test pins it.
     #[serde(
         default,

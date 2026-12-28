@@ -14,13 +14,13 @@ use tracing::warn;
 /// for a Developer ID build by our team. The intermediate and leaf carry the
 /// Developer ID extensions, and the leaf names the team, so a renewed
 /// certificate still satisfies it.
-pub(crate) const VOUCH_CLI: &str = "identifier \"vouch\" and anchor apple generic \
+pub const VOUCH_CLI: &str = "identifier \"sh.vouch.cli\" and anchor apple generic \
      and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
      and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
      and certificate leaf[subject.OU] = V62ZX68ELA";
 
 /// A release build of this agent; see [`VOUCH_CLI`].
-const VOUCH_AGENT: &str = "identifier \"vouch-agent\" and anchor apple generic \
+pub(crate) const VOUCH_AGENT: &str = "identifier \"vouch-agent\" and anchor apple generic \
      and certificate 1[field.1.2.840.113635.100.6.2.6] exists \
      and certificate leaf[field.1.2.840.113635.100.6.1.13] exists \
      and certificate leaf[subject.OU] = V62ZX68ELA";
@@ -32,19 +32,22 @@ const UNSIGNED: i32 = -67062;
 /// requirement(s)".
 const REQUIREMENT_FAILED: i32 = -67050;
 
-/// Whether this process is a release build of the agent.
+/// Whether this process is the release build `requirement` describes:
+/// [`VOUCH_CLI`] or [`VOUCH_AGENT`].
 ///
 /// Only a definite "no" counts as one: any other failure is answered as a
-/// release build, so an error cannot switch the peer check off.
-pub(crate) fn self_is_release_build() -> bool {
-    let checked = VOUCH_AGENT
+/// release build, so an error cannot switch off a protection that depends on
+/// the answer.
+#[must_use]
+pub fn self_is_release_build(requirement: &str) -> bool {
+    let checked = requirement
         .parse::<SecRequirement>()
         .and_then(|req| SecCode::for_self(Flags::NONE)?.check_validity(Flags::NONE, &req));
     match checked {
         Ok(()) => true,
         Err(e) if [UNSIGNED, REQUIREMENT_FAILED].contains(&e.code()) => false,
         Err(e) => {
-            warn!("Could not check this agent's own code signature: {e}");
+            warn!("Could not check this program's own code signature: {e}");
             true
         }
     }
