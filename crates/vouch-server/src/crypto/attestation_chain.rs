@@ -268,7 +268,7 @@ fn validate_chain_with_roots(
 ///   key. Its certificate's `pathLenConstraint` is applied anyway: two of the
 ///   three pinned roots set it to 0, and honoring that means no intermediate
 ///   is accepted under them at all.
-fn validate_path<'r>(
+pub(super) fn validate_path<'r>(
     certs: &[Certificate],
     roots: &'r [Certificate],
     now: Timestamp,
@@ -510,10 +510,28 @@ fn verify_cert_signature(
     }
     let alg_oid = subject.signature_algorithm().oid;
 
-    if alg_oid == oid::signature::ECDSA_SHA256 {
-        let pk = signature::UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_ASN1, pk_bytes);
-        pk.verify(&tbs_bytes, sig_bytes)
-            .map_err(|e| AttestationChainError::SignatureInvalid(format!("ECDSA-SHA256: {e}")))
+    if alg_oid == oid::signature::ECDSA_SHA256 || alg_oid == oid::signature::ECDSA_SHA384 {
+        // The signature algorithm names the digest; the curve is the issuer
+        // key's (RFC 5480 Section 2.1.1).
+        let curve = spki
+            .algorithm
+            .parameters_oid()
+            .map_err(|e| AttestationChainError::CertParse(format!("EC key has no curve: {e}")))?;
+        let algorithm =
+            if alg_oid == oid::signature::ECDSA_SHA256 && curve == oid::curve::PRIME256V1 {
+                &signature::ECDSA_P256_SHA256_ASN1
+            } else if alg_oid == oid::signature::ECDSA_SHA256 && curve == oid::curve::SECP384R1 {
+                &signature::ECDSA_P384_SHA256_ASN1
+            } else if alg_oid == oid::signature::ECDSA_SHA384 && curve == oid::curve::SECP384R1 {
+                &signature::ECDSA_P384_SHA384_ASN1
+            } else {
+                return Err(AttestationChainError::UnsupportedAlgorithm(format!(
+                    "{alg_oid} with curve {curve}"
+                )));
+            };
+        signature::UnparsedPublicKey::new(algorithm, pk_bytes)
+            .verify(&tbs_bytes, sig_bytes)
+            .map_err(|e| AttestationChainError::SignatureInvalid(format!("ECDSA: {e}")))
     } else if alg_oid == oid::signature::RSA_SHA256 {
         verify_rsa_signature(
             &signature::RSA_PKCS1_2048_8192_SHA256,

@@ -260,6 +260,8 @@ mod tests {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         }
     }
 
@@ -306,6 +308,8 @@ mod tests {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         }
     }
 

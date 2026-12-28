@@ -342,6 +342,11 @@ pub struct CredentialAuditEnvelope {
     /// claim; mirrors the `vouch:AgentEvidence` session tag.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_evidence: Option<String>,
+    /// Whether the client that asked was attested
+    /// ([`crate::db::OAuthClient::is_attested`]). Absent when the request came
+    /// from the browser, or for an event with no client.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_attested: Option<bool>,
     pub success: bool,
     #[serde(alias = "ip_address")]
     pub client_ip: Option<String>,
@@ -365,6 +370,7 @@ impl CredentialAuditEnvelope {
             agent: None,
             agent_session: None,
             agent_evidence: None,
+            client_attested: None,
             success: true,
             client_ip: ip.map(|a| a.to_string()),
             user_agent: client.user_agent().map(String::from),

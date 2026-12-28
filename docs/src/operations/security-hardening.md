@@ -89,6 +89,30 @@ A malformed AAGUID extension fails the registration rather than being skipped. W
 also carries an AAGUID, the two are cross-checked and a disagreement fails the registration. There
 is no setting for any of this.
 
+## Client attestation
+
+`vouch` registers itself as an OAuth client the first time it logs in to a server. On macOS it must
+also prove that it is the signed `vouch` release, using Apple App Attest. The server checks Apple's
+certificate chain, the application ID, and that the proof covers the client key being registered.
+There is no setting for this.
+
+| Client | Result |
+|--------|--------|
+| Signed `vouch` release on macOS | Registers with a proof |
+| Unsigned `vouch` build on macOS | Refused, unless `VOUCH_RP_ID` is `localhost` |
+| `vouch` on Linux or Windows | Registers without a proof; these platforms offer none |
+| `vouch` too old to report its platform | Refused until upgraded |
+
+The server stores the result, not Apple's evidence, and reads it again at each login and token
+exchange. Changing the client's keys ends the attestation. Other OAuth clients are unaffected.
+
+- **Macs must reach Apple.** Registration needs `*.appattest.apple.com` on port 443, without TLS
+  inspection. Later logins do not contact Apple unless `vouch` has to register again.
+- **The platform is self-reported.** An imitation of `vouch` can say that it runs on Linux and
+  register without a proof. If everyone uses a Mac, enable the
+  [`client_attestation` policy](../admin/policies.md#preconfigured-policies) to refuse every client
+  without a proof.
+
 ## Rate limiting
 
 Three tiers, applied per resolved client using a GCRA limiter. A client is an IPv4 address, or an

@@ -15,6 +15,7 @@ use vouch_cli::{tr, tr_args};
 use vouch_common::dns::{DohConfigSerde, NetworkConfig};
 use vouch_common::fs::{atomic_write_secure, restrict_file};
 use vouch_common::paths;
+use vouch_common::posture::OperatingSystem;
 
 /// Minimal legacy SSO session record.
 ///
@@ -118,6 +119,9 @@ pub(crate) struct ServerConfig {
     /// Key ID of the DPoP/FAPI client keypair (stored in the OS keychain, or
     /// `$XDG_DATA_HOME/vouch/client_key.json` as a fallback).
     dpop_key_id: Option<String>,
+    /// The platform this client registered with. Absent for a registration by
+    /// an older `vouch`, which the server no longer accepts.
+    registered_platform: Option<OperatingSystem>,
     /// ISO 8601 timestamp of last successful registration verification.
     registration_verified_at: Option<String>,
 }
@@ -307,6 +311,8 @@ struct ServerConfigFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     dpop_key_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    registered_platform: Option<OperatingSystem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     registration_verified_at: Option<String>,
 }
 
@@ -355,6 +361,7 @@ impl std::fmt::Debug for ServerConfig {
             )
             .field("registration_client_uri", &self.registration_client_uri)
             .field("dpop_key_id", &self.dpop_key_id)
+            .field("registered_platform", &self.registered_platform)
             .field("registration_verified_at", &self.registration_verified_at)
             .finish()
     }
@@ -709,6 +716,18 @@ impl Config {
         self.current().and_then(|s| s.client_id.as_deref())
     }
 
+    /// The client ID to reuse with the signing key `kid`: one this version of
+    /// `vouch` registered for that key. `None` means register again.
+    #[must_use]
+    pub(crate) fn registered_client_id(&self, kid: &str) -> Option<&str> {
+        let server = self.current()?;
+        server.registered_platform?;
+        if self.dpop_key_id()? != kid {
+            return None;
+        }
+        server.client_id.as_deref()
+    }
+
     /// Get the registration access token (RFC 7592).
     #[must_use]
     pub(crate) fn registration_access_token(&self) -> Option<&SecretString> {
@@ -757,6 +776,13 @@ impl Config {
         }
     }
 
+    /// Set the platform the client registered with.
+    pub(crate) fn set_registered_platform(&mut self, platform: OperatingSystem) {
+        if let Some(sc) = self.current_mut() {
+            sc.registered_platform = Some(platform);
+        }
+    }
+
     /// Get the timestamp of last successful registration verification.
     #[must_use]
     pub(crate) fn registration_verified_at(&self) -> Option<&str> {
@@ -779,6 +805,7 @@ impl Config {
             sc.registration_access_token = None;
             sc.registration_client_uri = None;
             sc.dpop_key_id = None;
+            sc.registered_platform = None;
             sc.registration_verified_at = None;
         }
     }
@@ -811,6 +838,7 @@ impl From<ConfigFile> for Config {
                 registration_access_token: std::mem::take(&mut file.registration_access_token),
                 registration_client_uri: std::mem::take(&mut file.registration_client_uri),
                 dpop_key_id: std::mem::take(&mut file.dpop_key_id),
+                registered_platform: None,
                 registration_verified_at: None, // field did not exist in legacy format
             };
             current_server = Some(hostname.clone());
@@ -864,6 +892,7 @@ impl From<ServerConfigFile> for ServerConfig {
             registration_access_token: scf.registration_access_token.take(),
             registration_client_uri: scf.registration_client_uri.take(),
             dpop_key_id: scf.dpop_key_id.take(),
+            registered_platform: scf.registered_platform.take(),
             registration_verified_at: scf.registration_verified_at.take(),
         }
     }
@@ -917,6 +946,7 @@ impl From<&ServerConfig> for ServerConfigFile {
             registration_access_token: sc.registration_access_token.clone(),
             registration_client_uri: sc.registration_client_uri.clone(),
             dpop_key_id: sc.dpop_key_id.clone(),
+            registered_platform: sc.registered_platform,
             registration_verified_at: sc.registration_verified_at.clone(),
         }
     }

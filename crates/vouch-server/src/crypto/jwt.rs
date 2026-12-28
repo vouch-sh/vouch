@@ -47,6 +47,8 @@ pub enum JwtType {
     GitHubState,
     /// FIDO2 challenge state for the FIDO2 assertion grant.
     Fido2ChallengeState,
+    /// Challenge for a client attestation at `/oauth/register`.
+    ClientAttestationChallenge,
 }
 
 impl JwtType {
@@ -61,6 +63,7 @@ impl JwtType {
             Self::BrowserAuthenticationState => "vouch-browser-auth+jwt",
             Self::GitHubState => "vouch-github-state+jwt",
             Self::Fido2ChallengeState => "vouch-fido2-challenge+jwt",
+            Self::ClientAttestationChallenge => "vouch-attestation-challenge+jwt",
         }
     }
 }

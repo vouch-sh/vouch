@@ -404,6 +404,28 @@ fn test_set_dpop_key_id() {
 }
 
 #[test]
+fn test_registered_client_id_needs_a_platform_and_the_same_key() {
+    let mut config = Config::default();
+    config.set_server_url("https://example.com");
+    config.set_client_id("c1");
+    config.set_dpop_key_id("k1");
+    assert_eq!(
+        config.registered_client_id("k1"),
+        None,
+        "a registration made before vouch reported its platform is not reused"
+    );
+
+    config.set_registered_platform(OperatingSystem::MacOs);
+    let json = serde_json::to_string(&ConfigFile::from(&config)).unwrap();
+    let mut config = Config::from(serde_json::from_str::<ConfigFile>(&json).unwrap());
+    assert_eq!(config.registered_client_id("k1"), Some("c1"));
+    assert_eq!(config.registered_client_id("k2"), None);
+
+    config.clear_fapi();
+    assert_eq!(config.registered_client_id("k1"), None);
+}
+
+#[test]
 fn test_set_registration_access_token() {
     let mut config = Config::default();
     config.set_server_url("https://example.com");

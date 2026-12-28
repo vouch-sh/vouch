@@ -71,6 +71,7 @@ pub(crate) const SUPPORTED_RESPONSE_TYPES: &[&str] = &[RESPONSE_TYPE_CODE];
 pub mod authorization;
 pub mod authorization_details;
 pub mod claims;
+pub(crate) mod client_attestation;
 pub mod client_credentials;
 pub mod discovery;
 pub mod dpop;

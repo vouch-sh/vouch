@@ -994,6 +994,11 @@ admin-policies-fix-os-recency-macos = Update macOS to a supported version (14 or
 admin-policies-fix-os-recency-linux = Linux is not covered by the built-in OS recency check. Your organization may have a custom policy for your distribution
 admin-policies-fix-os-recency-windows = Update Windows to a supported version (build 26100 or later)
 
+admin-policies-name-client-attestation = Client Attestation
+admin-policies-desc-client-attestation = Require the signed vouch release on macOS. Blocks all Linux and Windows users
+admin-policies-fix-client-attestation = Your organization only allows sign-in from the signed vouch release on macOS
+admin-policies-fix-client-attestation-macos = Install the signed vouch release, then run `vouch login` again
+
 admin-policies-name-issuance-rate-limit = Issuance Rate Limit
 admin-policies-desc-issuance-rate-limit = Deny token issuance after 10 issuances within one hour
 admin-policies-fix-issuance-rate-limit = Too many token issuances in the last hour. Wait and retry

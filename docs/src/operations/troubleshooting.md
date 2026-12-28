@@ -76,6 +76,27 @@ redirect. On Linux, binding below 1024 needs `CAP_NET_BIND_SERVICE`.
 3. Check TLS: `openssl s_client -connect auth.example.com:443`
 4. Check firewall rules (port 443 must be accessible)
 
+### Client Registration Issues
+
+**`This version of vouch is too old` or `vouch_platform is required`**
+
+The CLI does not report its platform. Upgrade `vouch`, then run `vouch login`.
+
+**`this server only accepts the signed vouch release on macOS`**
+
+The Mac runs an unsigned build, such as one compiled from source. Install the signed release.
+Unsigned builds work only when `VOUCH_RP_ID` is `localhost`.
+
+**`Apple App Attest failed` or `Apple App Attest did not answer`**
+
+The Mac cannot reach Apple. Allow `*.appattest.apple.com` on port 443 and exempt it from TLS
+inspection.
+
+**`vouch_attestation was refused`**
+
+Apple's proof did not verify. The server logs the reason at `warn`: search the log for
+`Client attestation refused`.
+
 ### SCIM Provisioning Issues
 
 **User not de-provisioned**

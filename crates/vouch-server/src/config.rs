@@ -1283,6 +1283,17 @@ impl ServerConfig {
             .map(|s| s.expose_secret())
     }
 
+    /// Whether a macOS CLI that cannot attest may register and get tokens.
+    ///
+    /// Only a build signed with Vouch's Developer ID can attest, so this is
+    /// what lets a source build work with a server on the same machine. The
+    /// RP ID is the test because a server reached by anyone else cannot use
+    /// `localhost` as its RP ID.
+    #[must_use]
+    pub fn accepts_unattested_clients(&self) -> bool {
+        self.rp_id == "localhost"
+    }
+
     /// Check if TLS is configured (both cert and key present).
     #[must_use]
     pub fn tls_configured(&self) -> bool {

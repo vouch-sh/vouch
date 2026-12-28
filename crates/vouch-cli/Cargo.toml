@@ -76,7 +76,11 @@ rustls = { workspace = true, features = ["fips"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true, features = ["keychain"] }
-core-foundation = { workspace = true }
+# App Attest has only an Objective-C API: these call it and receive its answers.
+block2 = { workspace = true, features = ["std"] }
+core-foundation = { workspace = true, features = ["link"] }
+objc2-device-check = { workspace = true, features = ["std", "block2", "DCAppAttestService"] }
+objc2-foundation = { workspace = true, features = ["std", "NSData", "NSError", "NSString"] }
 ctap-hid-fido2 = { workspace = true, features = ["aws-lc-rs"] }
 # Converts the Secure Enclave's DER signatures to the form JWS uses.
 p256 = { workspace = true, features = ["ecdsa"] }

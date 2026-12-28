@@ -11,6 +11,11 @@
 // history carries no posture: a temporal predicate over posture is then a
 // schema error at save time, not a policy that silently never matches.
 //
+// `client` is request-only for the same reason: audit history does not carry
+// it. The server determines it, unlike `device`, which the CLI reports.
+// `client.attested` is OAuthClient::is_attested: the client key was attested,
+// at registration, by a signed `vouch` release.
+//
 // History actions (ingested from audit_events as `::response` events, never
 // decision points): Login, Logout, RevokeToken, IssueCredential. IssueToken
 // responses are also ingested as history so aggregation policies can count
@@ -57,6 +62,8 @@ namespace Vouch {
     collected_at: String
   };
 
+  type Client = { attested: Bool };
+
   type IssueTokenInput = { ip: String, client_id: String };
   type ExchangeTokenInput = { audience: String, client_id: String, ip: String };
   type LoginInput = { ip: String, user_agent: String };
@@ -71,7 +78,7 @@ namespace Vouch {
   action "IssueToken" appliesTo {
     principal: [User],
     resource: [Org],
-    context: { input: IssueTokenInput, device: Device }
+    context: { input: IssueTokenInput, device: Device, client: Client }
   };
   action "ExchangeToken" appliesTo {
     principal: [User],

@@ -19,13 +19,15 @@
 //! and as a `Result<_, ServiceError>` so the Bearer-token check runs before a
 //! body failure is reported (see ARCHITECTURE.md "Error paths").
 
+use crate::arrival::ArrivalTime;
 use crate::db::ClientInfo;
 use crate::error::{ErrorDescription, OAuthErrorCode, ServiceError};
 use crate::handlers::extractors::{JsonBody, ValidJson};
 use crate::handlers::session::{AuthenticatedToken, OptionalAuthenticatedToken};
 use crate::services::oidc::registration::{
-    RegistrationRequest, delete_client_configuration, lookup_and_verify_registration_token,
-    read_client_configuration, register_client, update_client_configuration,
+    RegistrationOutcome, RegistrationRequest, delete_client_configuration,
+    lookup_and_verify_registration_token, read_client_configuration, register_client,
+    update_client_configuration,
 };
 use crate::{AppState, http};
 use axum::extract::rejection::JsonRejection;
@@ -53,8 +55,11 @@ use vouch_common::protocol;
 /// becomes the owner of the newly registered client, and must be active. When
 /// absent (open registration), the client is created without user association.
 ///
-/// Returns 201 Created with the client information response.
+/// Returns 201 Created with the client information response, or 400 with a
+/// challenge when the client must attest first (see
+/// [`vouch_common::client_attestation`]).
 pub(crate) async fn register(
+    arrival: ArrivalTime,
     State(state): State<Arc<AppState>>,
     client_info: ClientInfo,
     token: Result<OptionalAuthenticatedToken, ServiceError>,
@@ -88,23 +93,26 @@ pub(crate) async fn register(
     };
 
     // Delegate to service layer
-    let response = match register_client(&state, request, user_id.as_deref(), &client_info).await {
-        Ok(r) => r,
-        Err(e) => return e.into_oauth_response().into_response(),
-    };
+    let outcome = register_client(&state, request, user_id.as_deref(), &client_info, arrival).await;
 
-    // RFC 7591 Section 3.2.1: Respond with 201 Created
     // Cache-Control: no-store, Pragma: no-cache (per RFC 7591 Section 3.2.1)
-    (
-        StatusCode::CREATED,
-        [
-            ("cache-control", "no-cache, no-store, must-revalidate"),
-            ("pragma", "no-cache"),
-            ("expires", "0"),
-        ],
-        Json(response),
-    )
-        .into_response()
+    let no_store = [
+        ("cache-control", "no-cache, no-store, must-revalidate"),
+        ("pragma", "no-cache"),
+        ("expires", "0"),
+    ];
+    match outcome {
+        // RFC 7591 Section 3.2.1: Respond with 201 Created
+        Ok(RegistrationOutcome::Registered(response)) => {
+            (StatusCode::CREATED, no_store, Json(response)).into_response()
+        }
+        // RFC 7591 Section 3.2.2: a registration error is a 400 that "MAY"
+        // carry other members, here the challenge.
+        Ok(RegistrationOutcome::AttestationRequired(required)) => {
+            (StatusCode::BAD_REQUEST, no_store, Json(required)).into_response()
+        }
+        Err(e) => e.into_oauth_response().into_response(),
+    }
 }
 
 /// GET /oauth/register/:client_id — RFC 7592 Client Configuration Endpoint.

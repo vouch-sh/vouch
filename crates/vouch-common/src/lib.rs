@@ -10,6 +10,7 @@ pub mod aaguid;
 pub mod agent;
 pub(crate) mod api;
 pub mod aws;
+pub mod client_attestation;
 pub mod dns;
 pub mod encoding;
 pub mod env;

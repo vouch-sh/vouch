@@ -163,8 +163,12 @@ pub(crate) async fn authenticate_device_client<T: ClientAuthFields>(
             .into_response(),
         ));
     };
-    let client = ValidatedOAuthClient::for_grant(outcome.client, OAuthGrantType::DeviceCode)
-        .map_err(|e| e.into_oauth_response().into_response())?;
+    let client = ValidatedOAuthClient::for_grant(
+        outcome.client,
+        OAuthGrantType::DeviceCode,
+        &state.config(),
+    )
+    .map_err(|e| e.into_oauth_response().into_response())?;
     Ok(DeviceClient {
         client,
         witnesses: outcome.witnesses,

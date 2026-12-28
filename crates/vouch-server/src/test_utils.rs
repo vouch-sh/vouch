@@ -21,6 +21,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 use crate::crypto::alg::JwsAlgorithm;
+use crate::crypto::app_attest::{self, AppAttestTrust};
 use crate::crypto::document_crypto::{HpkeDocumentCrypto, PlaintextDocumentCrypto};
 use crate::db::audit::AuditStore;
 use crate::db::store::DocumentStore;
@@ -57,6 +58,7 @@ use crate::services::oidc::mtls::{CertThumbprint, ClientCertTrust};
 use crate::services::policy;
 use crate::{AppState, crypto, handlers};
 use vouch_common::AaguidPolicy;
+use vouch_common::posture::OperatingSystem;
 use vouch_httpsig::SignatureBuilder;
 use vouch_httpsig::algorithm::ecdsa_p256::EcdsaP256Signer;
 use vouch_httpsig::digest;
@@ -264,6 +266,7 @@ where
         policy: Default::default(),
         idps,
         client_cert_trust: Some(test_client_ca().trust()),
+        app_attest_trust: test_app_attest_ca().trust(),
     })
 }
 
@@ -313,6 +316,7 @@ pub async fn test_app_state_with_rsa_key() -> Arc<AppState> {
         policy: Default::default(),
         idps: Vec::new(),
         client_cert_trust: Some(test_client_ca().trust()),
+        app_attest_trust: test_app_attest_ca().trust(),
     })
 }
 
@@ -408,6 +412,7 @@ pub async fn test_app_state_with_github_app(http_client: reqwest::Client) -> Arc
         policy: Default::default(),
         idps: Vec::new(),
         client_cert_trust: Some(test_client_ca().trust()),
+        app_attest_trust: test_app_attest_ca().trust(),
     })
 }
 
@@ -458,6 +463,7 @@ pub async fn test_app_state_encrypted() -> Arc<AppState> {
         policy: Default::default(),
         idps: Vec::new(),
         client_cert_trust: Some(test_client_ca().trust()),
+        app_attest_trust: test_app_attest_ca().trust(),
     })
 }
 
@@ -611,6 +617,8 @@ async fn register_test_httpsig_client(store: &DocumentStore, base_url: &str) {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
+        platform: None,
+        attested_jkt: None,
     };
     store
         .insert(&doc)
@@ -1099,6 +1107,166 @@ impl TestClientCa {
     /// Trust anchors holding only this CA.
     pub(crate) fn trust(&self) -> ClientCertTrust {
         ClientCertTrust::from_pem(self.pem().as_bytes()).expect("test CA is a valid trust anchor")
+    }
+}
+
+/// Stands in for Apple's App Attest service. Every test `AppState` trusts it.
+pub struct TestAppAttestCa {
+    key: p256::ecdsa::SigningKey,
+    name: x509_cert::name::Name,
+    der: Vec<u8>,
+}
+
+/// The process-wide test App Attest CA.
+pub fn test_app_attest_ca() -> &'static TestAppAttestCa {
+    static CA: std::sync::OnceLock<TestAppAttestCa> = std::sync::OnceLock::new();
+    CA.get_or_init(|| {
+        let key = random_test_key();
+        let name = test_cert_name("Vouch Test App Attest CA");
+        let der = build_test_cert(
+            TestCertProfile::Root {
+                subject: name.clone(),
+            },
+            &key,
+            &key,
+            &[],
+        );
+        TestAppAttestCa { key, name, der }
+    })
+}
+
+/// What an attestation from [`TestAppAttestCa::attest`] says. The default is
+/// what a signed `vouch` release on a fully secured Mac produces.
+pub struct TestAppAttestSpec {
+    /// App ID the authenticator data is made for.
+    pub app_id: String,
+    /// Signature counter.
+    pub counter: u32,
+    /// App Attest environment.
+    pub aaguid: [u8; 16],
+    /// Validation category, or `None` to leave the extension out.
+    pub category: Option<[u8; 4]>,
+    /// Key policy, or `None` to leave the certificate extension out.
+    pub key_policy: Option<Vec<u8>>,
+    /// Credential ID, or `None` for the hash of the attested key.
+    pub credential_id: Option<[u8; 32]>,
+}
+
+impl Default for TestAppAttestSpec {
+    fn default() -> Self {
+        Self {
+            app_id: app_attest::APP_ID.to_string(),
+            counter: 0,
+            aaguid: *app_attest::AAGUID,
+            category: Some(app_attest::DEVELOPER_ID),
+            key_policy: Some(app_attest::MACOS_KEY_POLICY.to_vec()),
+            credential_id: None,
+        }
+    }
+}
+
+impl TestAppAttestCa {
+    /// Make an attestation object over `client_data_hash`.
+    pub fn attest(&self, client_data_hash: &[u8; 32], spec: TestAppAttestSpec) -> Vec<u8> {
+        use aws_lc_rs::digest::{SHA256, digest};
+        use ciborium::Value;
+
+        let key = random_test_key();
+        let public_key = key.verifying_key().to_sec1_point(false);
+        let credential_id = spec.credential_id.map_or_else(
+            || digest(&SHA256, public_key.as_bytes()).as_ref().to_vec(),
+            Vec::from,
+        );
+
+        let mut auth_data = digest(&SHA256, spec.app_id.as_bytes()).as_ref().to_vec();
+        auth_data.push(0xc1);
+        auth_data.extend(spec.counter.to_be_bytes());
+        auth_data.extend(spec.aaguid);
+        auth_data.extend(
+            u16::try_from(credential_id.len())
+                .expect("credential ID length")
+                .to_be_bytes(),
+        );
+        auth_data.extend(credential_id);
+        ciborium::into_writer(&Value::Map(vec![]), &mut auth_data).expect("encode public key");
+        if let Some(category) = spec.category {
+            let extensions = Value::Map(vec![(
+                Value::from(app_attest::VALIDATION_CATEGORY),
+                Value::from(category.to_vec()),
+            )]);
+            ciborium::into_writer(&extensions, &mut auth_data).expect("encode extensions");
+        }
+
+        let mut signed = auth_data.clone();
+        signed.extend(client_data_hash);
+        let nonce = digest(&SHA256, &signed);
+        let mut extensions = vec![apple_extension(
+            crypto::oid::extension::APPLE_ATTEST_NONCE,
+            1,
+            nonce.as_ref(),
+        )];
+        if let Some(policy) = spec.key_policy {
+            extensions.push(apple_extension(
+                crypto::oid::extension::APPLE_ATTEST_KEY_POLICY,
+                3,
+                &policy,
+            ));
+        }
+        let leaf = build_test_cert(
+            TestCertProfile::Leaf {
+                issuer: self.name.clone(),
+                subject: test_cert_name("Vouch Test App Attest Key"),
+            },
+            &key,
+            &self.key,
+            &extensions,
+        );
+
+        let object = Value::Map(vec![
+            (Value::from("fmt"), Value::from("apple-appattest")),
+            (
+                Value::from("attStmt"),
+                Value::Map(vec![(
+                    Value::from("x5c"),
+                    Value::Array(vec![Value::from(leaf)]),
+                )]),
+            ),
+            (Value::from("authData"), Value::from(auth_data)),
+        ]);
+        let mut encoded = Vec::new();
+        ciborium::into_writer(&object, &mut encoded).expect("encode attestation object");
+        encoded
+    }
+
+    /// Trust anchors holding only this CA.
+    pub(crate) fn trust(&self) -> AppAttestTrust {
+        use der::Decode as _;
+
+        AppAttestTrust::for_test(
+            x509_cert::Certificate::from_der(&self.der).expect("test CA certificate"),
+        )
+    }
+}
+
+/// An extension in the shape Apple uses: `SEQUENCE { [tag] OCTET STRING }`.
+fn apple_extension(
+    id: der::oid::ObjectIdentifier,
+    tag: u8,
+    contents: &[u8],
+) -> x509_cert::ext::Extension {
+    let tlv = |tag: u8, contents: &[u8]| {
+        let mut out = vec![
+            tag,
+            u8::try_from(contents.len()).expect("short form length"),
+        ];
+        out.extend_from_slice(contents);
+        out
+    };
+    let value = tlv(0x30, &tlv(0xa0 | tag, &tlv(0x04, contents)));
+    x509_cert::ext::Extension {
+        extn_id: id,
+        critical: false,
+        extn_value: der::asn1::OctetString::new(value).expect("extension value"),
     }
 }
 
@@ -2360,6 +2528,12 @@ pub struct TestClientSpec {
     /// Stored RFC 7591 registration metadata (`logo_uri`, `policy_uri`, ...).
     /// Default: `None`.
     pub registration_metadata: Option<serde_json::Value>,
+    /// Operating system the CLI said it runs on. Default: Linux, which needs
+    /// no attestation; a client with the fido2-assertion grant and no platform
+    /// is refused every grant.
+    pub platform: Option<OperatingSystem>,
+    /// Thumbprint of the attested client key. Default: `None`.
+    pub attested_jkt: Option<String>,
 }
 
 /// Every `grant_type` the token endpoint dispatches (`OAuthGrantType`), as the
@@ -2410,6 +2584,8 @@ impl Default for TestClientSpec {
             post_logout_redirect_uris: vec![],
             registration_access_token_hash: Option::None,
             registration_metadata: Option::None,
+            platform: Some(OperatingSystem::Linux),
+            attested_jkt: Option::None,
         }
     }
 }
@@ -2509,6 +2685,8 @@ pub async fn create_test_client(
             } else {
                 Some(spec.post_logout_redirect_uris.clone())
             },
+            platform: spec.platform,
+            attested_jkt: spec.attested_jkt.as_deref(),
         },
     )
     .await

@@ -1518,6 +1518,7 @@ async fn register_cli_shape_client(app: &axum::Router, grant_types: &[&str]) -> 
         "jwks": { "keys": [jwk] },
         "client_name": "vouch-cli/test",
         "software_id": "vouch-cli",
+        "vouch_platform": "linux",
     });
     let (status, resp) = http_post_json(app, "/oauth/register", &body.to_string(), &[]).await;
     assert_eq!(

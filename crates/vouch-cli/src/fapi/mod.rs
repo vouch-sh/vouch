@@ -15,8 +15,12 @@
 //! - **Keychain storage** ([`key_store`]): OS keychain backend for encrypted-at-rest
 //!   key storage (macOS Keychain, Linux Secret Service, Windows Credential Manager),
 //!   or the Secure Enclave for a macOS release build.
+//! - **App Attest** (`app_attest`): Apple's proof, at registration, that this is
+//!   a genuine macOS release build.
 //! - **Error types** ([`error`]): Typed errors for all FAPI operations.
 
+#[cfg(target_os = "macos")]
+mod app_attest;
 pub mod client_assertion;
 pub mod dpop;
 pub mod error;

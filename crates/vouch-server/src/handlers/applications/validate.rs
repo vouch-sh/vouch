@@ -889,6 +889,8 @@ pub(crate) fn build_create_params<'a>(
             .post_logout_redirect_uris
             .filter(|v| !v.is_empty())
             .map(<[String]>::to_vec),
+        platform: None,
+        attested_jkt: None,
     }
 }
 

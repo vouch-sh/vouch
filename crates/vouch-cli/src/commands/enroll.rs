@@ -249,24 +249,16 @@ async fn register_fapi_client_open(
     base_url: &ServerUrl,
     key: &ClientKey,
 ) -> Result<String> {
-    // Reuse the cached client_id only when it was registered with the *current*
-    // signing key. If the key was rotated or recreated while a stale client_id
+    // Reuse the cached client_id only when this version of vouch registered it
+    // with the *current* signing key. If the key was rotated or recreated while a stale client_id
     // lingers in config, the server JWKS holds the old public key and every
     // signed `/v1/*` request would fail verification. In that case fall through
     // and re-register so the token binds to the key we actually sign with.
     if let Ok(mut config) = Config::load() {
         config.set_server_url(base_url.as_str());
-        if let Some(id) = config.client_id() {
-            let key_matches = config
-                .dpop_key_id()
-                .is_some_and(|stored_kid| stored_kid == key.kid());
-            if key_matches {
-                tracing::debug!("FAPI client already registered: client_id={id}");
-                return Ok(id.to_string());
-            }
-            tracing::debug!(
-                "cached client_id but signing key kid changed; re-registering FAPI client"
-            );
+        if let Some(id) = config.registered_client_id(key.kid()) {
+            tracing::debug!("FAPI client already registered: client_id={id}");
+            return Ok(id.to_string());
         }
     }
 
@@ -294,6 +286,7 @@ async fn register_fapi_client_open(
             config.set_registration_client_uri(uri);
         }
         config.set_dpop_key_id(&result.dpop_key_id);
+        config.set_registered_platform(result.platform);
     }) {
         tracing::warn!("Failed to save FAPI registration to config: {e}");
     }

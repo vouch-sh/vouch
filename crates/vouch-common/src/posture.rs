@@ -26,7 +26,7 @@ pub const POSTURE_TYPE: &str = "device_posture";
 // updating.
 
 /// Operating system identifier.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperatingSystem {
     MacOs,
     Linux,

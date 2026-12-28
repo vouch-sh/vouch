@@ -18,6 +18,7 @@
 //! - <https://www.rfc-editor.org/rfc/rfc7592>
 
 use crate::AppState;
+use crate::arrival::ArrivalTime;
 use crate::crypto::alg::JwsAlgorithm;
 use crate::crypto::hash_token;
 use crate::db::{
@@ -26,12 +27,15 @@ use crate::db::{
 };
 use crate::error::{OAuthErrorCode, ServiceError};
 use crate::services::oidc::SUPPORTED_RESPONSE_TYPES;
+use crate::services::oidc::client_attestation::{self, AttestationOutcome, AttestationRequest};
 use crate::services::oidc::grant_type::OAuthGrantType;
 use axum::http::StatusCode;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
+use vouch_common::client_attestation::{AttestationRequired, ClientAttestation};
+use vouch_common::posture::OperatingSystem;
 use vouch_common::protocol::{GRANT_TYPE_AUTHORIZATION_CODE, GRANT_TYPE_CLIENT_CREDENTIALS};
 use vouch_common::random::random_token;
 
@@ -154,6 +158,12 @@ pub struct RegistrationRequest {
     /// When present, only these URIs are accepted as `post_logout_redirect_uri` in
     /// the end-session request. Absent means no redirect-back after logout.
     pub post_logout_redirect_uris: Option<Vec<String>>,
+    /// The operating system a `vouch` CLI runs on. Required from a client that
+    /// registers for the fido2-assertion grant.
+    pub vouch_platform: Option<OperatingSystem>,
+    /// Proof that the client is a genuine `vouch` build. See
+    /// [`vouch_common::client_attestation`].
+    pub vouch_attestation: Option<ClientAttestation>,
 }
 
 /// Deserialize an optional string, reading an empty value as absent.
@@ -351,6 +361,18 @@ pub struct RegistrationResponse {
     /// RP-Initiated Logout 1.0: Registered post-logout redirect URIs (echoed).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub post_logout_redirect_uris: Option<Vec<String>>,
+    /// The operating system the client registered with (echoed).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vouch_platform: Option<OperatingSystem>,
+}
+
+/// What [`register_client`] did with a valid request.
+#[derive(Debug)]
+pub enum RegistrationOutcome {
+    /// The client exists.
+    Registered(Box<RegistrationResponse>),
+    /// Nothing was created: the client must first attest.
+    AttestationRequired(AttestationRequired),
 }
 
 // Custom Debug that redacts client_secret and registration_access_token to
@@ -423,6 +445,7 @@ impl std::fmt::Debug for RegistrationResponse {
             )
             .field("request_uris", &self.request_uris)
             .field("post_logout_redirect_uris", &self.post_logout_redirect_uris)
+            .field("vouch_platform", &self.vouch_platform)
             .finish()
     }
 }
@@ -449,7 +472,8 @@ pub async fn register_client(
     mut request: RegistrationRequest,
     authenticated_user_id: Option<&str>,
     client_info: &db::ClientInfo,
-) -> Result<RegistrationResponse, ServiceError> {
+    arrival: ArrivalTime,
+) -> Result<RegistrationOutcome, ServiceError> {
     // 1. Validate grant/response types, apply defaults, check consistency
     let validated = validate_grant_and_response_types(&mut request)?;
 
@@ -562,6 +586,26 @@ pub async fn register_client(
     // Build registration metadata JSON (cosmetic fields)
     let registration_metadata = request.registration_metadata();
 
+    // 13. Attestation uses up a single-use challenge, so it runs once nothing
+    // else can refuse the request.
+    let attested_jkt = match client_attestation::check_registration(
+        state,
+        AttestationRequest {
+            platform: request.vouch_platform,
+            attestation: request.vouch_attestation.as_ref(),
+            grant_types: &validated.grant_types,
+            keys: jwks_auth.keys.as_ref(),
+        },
+        arrival,
+    )
+    .await?
+    {
+        AttestationOutcome::Accepted(attested_jkt) => attested_jkt,
+        AttestationOutcome::Required(required) => {
+            return Ok(RegistrationOutcome::AttestationRequired(required));
+        }
+    };
+
     // 14. Generate registration access token
     let reg_token = generate_registration_token()?;
     let reg_token_hash = hash_token(reg_token.expose_secret());
@@ -608,6 +652,8 @@ pub async fn register_client(
             userinfo_signed_response_alg: algs.userinfo,
             request_uris: validated_request_uris.clone(),
             post_logout_redirect_uris: validated_post_logout_redirect_uris.clone(),
+            platform: request.vouch_platform,
+            attested_jkt: attested_jkt.as_deref(),
         },
     )
     .await
@@ -629,6 +675,13 @@ pub async fn register_client(
     // failure must not leave a registered client with no `ClientRegistered`
     // event.
     let base_url = &state.config().base_url;
+    let details = match request.vouch_platform {
+        Some(platform) => format!(
+            "RFC 7591 dynamic registration; platform: {platform}; attested: {}",
+            attested_jkt.is_some()
+        ),
+        None => "RFC 7591 dynamic registration".to_string(),
+    };
     db::record_oauth_event(
         &state.audit,
         &state.store,
@@ -637,7 +690,7 @@ pub async fn register_client(
             event_type: OAuthEventType::ClientRegistered,
             user_id: authenticated_user_id,
             client: client_info,
-            details: Some("RFC 7591 dynamic registration"),
+            details: Some(&details),
             org_domain: db::RecordedOrgDomain::Unresolved,
         },
     )
@@ -674,7 +727,7 @@ pub async fn register_client(
     );
 
     // 18. Build response
-    Ok(RegistrationResponse {
+    let response = RegistrationResponse {
         client_id,
         client_secret: client_secret.clone(),
         client_secret_expires_at: if client_secret.is_some() {
@@ -729,7 +782,9 @@ pub async fn register_client(
         userinfo_signed_response_alg: algs.userinfo.map(|a| a.to_string()),
         request_uris: validated_request_uris,
         post_logout_redirect_uris: validated_post_logout_redirect_uris,
-    })
+        vouch_platform: request.vouch_platform,
+    };
+    Ok(RegistrationOutcome::Registered(Box::new(response)))
 }
 
 // ============================================================================
@@ -1529,7 +1584,7 @@ fn immutable_field_error(field: &str, registered: &str) -> ServiceError {
 
 /// Refuse an RFC 7592 update that tries to change a field fixed at registration.
 ///
-/// These four fix the client's security class rather than describe it:
+/// These fix the client's security class rather than describe it:
 /// `token_endpoint_auth_method` decides how the client proves who it is,
 /// `application_type` decides whether PKCE is mandatory and which redirect URI
 /// schemes are legal, and the two sender-constraining flags are what
@@ -1566,6 +1621,23 @@ fn reject_immutable_changes(
         return Err(immutable_field_error(
             "application_type",
             client.application_type.as_str(),
+        ));
+    }
+
+    // The platform decides whether the client has to attest, and attestation
+    // happens only at registration.
+    if let Some(declared) = request.vouch_platform
+        && Some(declared) != client.platform
+    {
+        return Err(immutable_field_error(
+            "vouch_platform",
+            client.platform.as_ref().map_or("", OperatingSystem::as_str),
+        ));
+    }
+    if request.vouch_attestation.is_some() {
+        return Err(ServiceError::oauth(
+            OAuthErrorCode::InvalidClientMetadata,
+            "vouch_attestation is only accepted when registering; register a new client",
         ));
     }
 
@@ -2361,6 +2433,7 @@ fn build_client_response(client: OAuthClient, base_url: &str) -> RegistrationRes
         userinfo_signed_response_alg: client.userinfo_signed_response_alg.map(|a| a.to_string()),
         request_uris: client.request_uris,
         post_logout_redirect_uris: client.post_logout_redirect_uris,
+        vouch_platform: client.platform,
     }
 }
 

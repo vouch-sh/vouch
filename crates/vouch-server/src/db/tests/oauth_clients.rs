@@ -63,6 +63,8 @@ async fn test_oauth_client_crud() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await
@@ -184,6 +186,8 @@ async fn test_oauth_client_types() {
                 userinfo_signed_response_alg: None,
                 request_uris: None,
                 post_logout_redirect_uris: None,
+                platform: None,
+                attested_jkt: None,
             },
         )
         .await
@@ -249,6 +253,8 @@ async fn test_oauth_client_list_for_user() {
                 userinfo_signed_response_alg: None,
                 request_uris: None,
                 post_logout_redirect_uris: None,
+                platform: None,
+                attested_jkt: None,
             },
         )
         .await
@@ -292,6 +298,8 @@ async fn test_oauth_client_list_for_user() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await
@@ -354,6 +362,8 @@ async fn test_oauth_client_secret_management() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await
@@ -438,6 +448,8 @@ async fn test_oauth_usage_recording() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await
@@ -719,6 +731,8 @@ async fn client_with_redirect_uris(uris: &[&str]) -> OAuthClient {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await

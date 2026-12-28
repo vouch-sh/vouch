@@ -10,10 +10,21 @@
 
 use crate::{tr, tr_args};
 use anyhow::{Context, Result};
+use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "macos")]
+use super::app_attest;
 use super::key::ClientKey;
 use crate::server_url::ServerUrl;
+#[cfg(target_os = "macos")]
+use vouch_agent::code_signature;
+use vouch_common::client_attestation::{
+    AttestationRequired, ClientAttestation, ERROR_ATTESTATION_REQUIRED, client_data_hash,
+};
+use vouch_common::encoding::ConvertEncoding;
+use vouch_common::fido2_types::AttestationObject;
+use vouch_common::posture::OperatingSystem;
 use vouch_common::protocol;
 
 /// RFC 7591 client registration request body.
@@ -38,6 +49,12 @@ struct RegistrationRequest {
     software_id: &'static str,
     /// Version of the Vouch CLI.
     software_version: String,
+    /// Operating system this build is for.
+    vouch_platform: OperatingSystem,
+    /// Proof that this is a genuine `vouch` build. See
+    /// [`vouch_common::client_attestation`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    vouch_attestation: Option<ClientAttestation>,
 }
 
 /// RFC 7591 client registration response.
@@ -119,6 +136,27 @@ pub async fn register_fapi_client(
     token: Option<&str>,
     key: &ClientKey,
 ) -> Result<RegistrationResult> {
+    register_with(
+        http_client,
+        base_url,
+        token,
+        key,
+        declined_attestation(),
+        attest,
+    )
+    .await
+}
+
+/// [`register_fapi_client`], sending `attestation` up front if there is one and
+/// otherwise answering the server's challenge with `attest`.
+async fn register_with(
+    http_client: &reqwest::Client,
+    base_url: &ServerUrl,
+    token: Option<&str>,
+    key: &ClientKey,
+    attestation: Option<ClientAttestation>,
+    attest: impl AsyncFnOnce([u8; 32]) -> Result<Vec<u8>>,
+) -> Result<RegistrationResult> {
     let public_jwk = key
         .public_jwk()
         .context(tr!("err-failed-export-public-key-registration"))?;
@@ -134,7 +172,7 @@ pub async fn register_fapi_client(
         .unwrap_or("unknown")
         .to_string();
 
-    let request = RegistrationRequest {
+    let mut request = RegistrationRequest {
         token_endpoint_auth_method: "private_key_jwt",
         grant_types: REGISTERED_GRANT_TYPES.to_vec(),
         response_types: vec![],
@@ -143,22 +181,31 @@ pub async fn register_fapi_client(
         client_name: format!("vouch-cli/{hostname}"),
         software_id: "vouch-cli",
         software_version: env!("CARGO_PKG_VERSION").to_string(),
+        vouch_platform: OperatingSystem::from_env(),
+        vouch_attestation: attestation,
     };
 
-    let url = format!("{}/oauth/register", base_url.as_str());
-
-    // Build request — add Bearer auth only when a token is provided
-    let mut builder = http_client.post(&url).json(&request);
-    if let Some(t) = token {
-        builder = builder.bearer_auth(t);
+    let mut response = send_registration(http_client, base_url, token, &request).await?;
+    let mut status = response.status();
+    if status == StatusCode::BAD_REQUEST && request.vouch_attestation.is_none() {
+        let body = response.text().await.unwrap_or_default();
+        let Some(required) = attestation_required(&body) else {
+            anyhow::bail!(tr_args!(
+                "err-client-registration-failed-http",
+                status = status.to_string(),
+                body = body
+            ));
+        };
+        let challenge = required.vouch_attestation_challenge;
+        let hash = client_data_hash(&challenge, key.kid());
+        let object = attest(hash).await.context(tr!("err-failed-attest"))?;
+        request.vouch_attestation = Some(ClientAttestation::AppleAppAttest {
+            challenge,
+            object: AttestationObject::from_raw(object).to_base64url(),
+        });
+        response = send_registration(http_client, base_url, token, &request).await?;
+        status = response.status();
     }
-
-    let response = builder
-        .send()
-        .await
-        .context(tr!("err-failed-send-registration-request"))?;
-
-    let status = response.status();
     if !status.is_success() {
         let body = response.text().await.unwrap_or_default();
         anyhow::bail!(tr_args!(
@@ -183,7 +230,57 @@ pub async fn register_fapi_client(
         registration_access_token: reg_response.registration_access_token,
         registration_client_uri: reg_response.registration_client_uri,
         dpop_key_id: key.kid().to_string(),
+        platform: request.vouch_platform,
     })
+}
+
+/// Send `request`, with Bearer auth only when a token is provided.
+async fn send_registration(
+    http_client: &reqwest::Client,
+    base_url: &ServerUrl,
+    token: Option<&str>,
+    request: &RegistrationRequest,
+) -> Result<reqwest::Response> {
+    let mut builder = http_client
+        .post(format!("{}/oauth/register", base_url.as_str()))
+        .json(request);
+    if let Some(t) = token {
+        builder = builder.bearer_auth(t);
+    }
+    builder
+        .send()
+        .await
+        .context(tr!("err-failed-send-registration-request"))
+}
+
+/// The challenge in a registration error that asks for an attestation.
+fn attestation_required(body: &str) -> Option<AttestationRequired> {
+    serde_json::from_str::<AttestationRequired>(body)
+        .ok()
+        .filter(|required| required.error == ERROR_ATTESTATION_REQUIRED)
+}
+
+/// What a build that cannot attest says so with, up front. Apple attests only
+/// to a build signed with Vouch's Developer ID, so a macOS source build is the
+/// one that has to.
+fn declined_attestation() -> Option<ClientAttestation> {
+    #[cfg(target_os = "macos")]
+    if !code_signature::self_is_release_build(code_signature::VOUCH_CLI) {
+        return Some(ClientAttestation::Unavailable);
+    }
+    None
+}
+
+/// Attest to `client_data_hash` with Apple App Attest.
+#[cfg(target_os = "macos")]
+async fn attest(client_data_hash: [u8; 32]) -> Result<Vec<u8>> {
+    tokio::task::spawn_blocking(move || app_attest::attest(&client_data_hash)).await?
+}
+
+/// Only macOS has an attestation, and the server asks no other platform.
+#[cfg(not(target_os = "macos"))]
+async fn attest(_client_data_hash: [u8; 32]) -> Result<Vec<u8>> {
+    anyhow::bail!(tr!("err-app-attest-unsupported"))
 }
 
 /// Check whether a dynamic client registration is still active (RFC 7592).
@@ -229,6 +326,8 @@ pub struct RegistrationResult {
     pub registration_client_uri: Option<String>,
     /// Key ID of the DPoP key used for registration.
     pub dpop_key_id: String,
+    /// Operating system the client registered with.
+    pub platform: OperatingSystem,
 }
 
 // Custom Debug that redacts registration_access_token to prevent accidental
@@ -240,11 +339,17 @@ impl std::fmt::Debug for RegistrationResult {
             .field("registration_access_token", &"[REDACTED]")
             .field("registration_client_uri", &self.registration_client_uri)
             .field("dpop_key_id", &self.dpop_key_id)
+            .field("platform", &self.platform)
             .finish()
     }
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::expect_used,
+    clippy::unreachable,
+    reason = "test code: panics are failures"
+)]
 mod tests {
     use super::*;
 
@@ -254,7 +359,6 @@ mod tests {
     /// the caller registers again instead of leaking the token. The port is
     /// closed, so reaching the network would yield `Err`, not `Ok(false)`.
     #[tokio::test]
-    #[expect(clippy::expect_used, reason = "test fixture URL literal is valid")]
     async fn is_client_registered_does_not_send_the_token_off_server() {
         let server =
             ServerUrl::parse("https://vouch.example.com", false).expect("valid server URL");
@@ -293,5 +397,100 @@ mod tests {
             "token-exchange grant is used by WIF credential commands \
              (`vouch credential openai|anthropic`)"
         );
+    }
+
+    async fn respond(server: &wiremock::MockServer, status: u16, body: serde_json::Value) {
+        wiremock::Mock::given(wiremock::matchers::path("/oauth/register"))
+            .respond_with(wiremock::ResponseTemplate::new(status).set_body_json(body))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(server)
+            .await;
+    }
+
+    fn challenge() -> serde_json::Value {
+        serde_json::json!({
+            "error": "vouch_attestation_required",
+            "error_description": "Register again",
+            "vouch_attestation_challenge": "a-challenge",
+        })
+    }
+
+    /// Register against `server` with a fake attestation, as a build that has
+    /// not declined to attest. Returns the result and the bodies sent.
+    async fn register(
+        server: &wiremock::MockServer,
+        key: &ClientKey,
+    ) -> (Result<RegistrationResult>, Vec<serde_json::Value>) {
+        let base_url = ServerUrl::parse(&server.uri(), true).expect("valid server URL");
+        let result = register_with(
+            &reqwest::Client::new(),
+            &base_url,
+            None,
+            key,
+            None,
+            async |hash| Ok(hash.to_vec()),
+        )
+        .await;
+        let requests = server.received_requests().await.expect("recorded requests");
+        let mut bodies = Vec::new();
+        for request in requests {
+            bodies.push(request.body_json().expect("JSON body"));
+        }
+        (result, bodies)
+    }
+
+    #[tokio::test]
+    async fn answers_an_attestation_challenge() {
+        let server = wiremock::MockServer::start().await;
+        respond(&server, 400, challenge()).await;
+        respond(&server, 201, serde_json::json!({ "client_id": "abc" })).await;
+        let key = ClientKey::generate().expect("generate key");
+
+        let (result, bodies) = register(&server, &key).await;
+        assert_eq!(result.expect("registered").client_id, "abc");
+
+        let [first, second] = bodies.as_slice() else {
+            unreachable!("two requests, got {bodies:?}")
+        };
+        let platform = OperatingSystem::from_env();
+        assert_eq!(first["vouch_platform"], platform.as_str());
+        assert!(first.get("vouch_attestation").is_none());
+        assert_eq!(second["vouch_platform"], platform.as_str());
+        assert_eq!(second["jwks"], first["jwks"]);
+        let hash = client_data_hash(&"a-challenge".to_string().into(), key.kid());
+        let expected = ClientAttestation::AppleAppAttest {
+            challenge: "a-challenge".to_string().into(),
+            object: AttestationObject::from_raw(hash.to_vec()).to_base64url(),
+        };
+        assert_eq!(
+            second["vouch_attestation"],
+            serde_json::to_value(expected).expect("serialize")
+        );
+    }
+
+    #[tokio::test]
+    async fn does_not_retry_after_a_refused_attestation() {
+        let server = wiremock::MockServer::start().await;
+        respond(&server, 400, challenge()).await;
+        respond(&server, 400, challenge()).await;
+        let key = ClientKey::generate().expect("generate key");
+
+        let (result, bodies) = register(&server, &key).await;
+        assert!(result.is_err());
+        assert_eq!(bodies.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn does_not_attest_after_another_error() {
+        let server = wiremock::MockServer::start().await;
+        let error = serde_json::json!({ "error": "invalid_client_metadata" });
+        respond(&server, 400, error).await;
+        let key = ClientKey::generate().expect("generate key");
+
+        let (result, bodies) = register(&server, &key).await;
+        let message = result.expect_err("refused").to_string();
+        assert!(message.contains("invalid_client_metadata"), "{message}");
+        assert_eq!(bodies.len(), 1);
     }
 }

@@ -89,6 +89,7 @@ fn issue_token_request(posture: &DevicePosture, user_id: &str, org_id: &str) -> 
             posture,
             ip: None,
             client_id: "",
+            attested: true,
         },
         user_id,
         org_id,
@@ -211,6 +212,9 @@ pub(crate) struct PolicyTestResult {
 /// empty trace would report a confident pass/fail that says nothing about
 /// the policy's logic, so those results carry an explanatory note.
 ///
+/// The client is taken to be attested, so a rule about the device is not
+/// denied for another reason.
+///
 /// Returns `Err` if the text is invalid.
 pub(crate) fn test_policy_text(
     text: &str,
@@ -226,6 +230,7 @@ pub(crate) fn test_policy_text(
             posture,
             ip: None,
             client_id: "",
+            attested: true,
         },
         catalog::DecisionPoint::ExchangeToken => DecisionKind::ExchangeToken {
             ip: None,
@@ -260,6 +265,8 @@ enum DecisionKind<'a> {
         posture: &'a DevicePosture,
         ip: Option<std::net::IpAddr>,
         client_id: &'a str,
+        /// [`db::OAuthClient::is_attested`].
+        attested: bool,
     },
     ExchangeToken {
         ip: Option<std::net::IpAddr>,
@@ -278,10 +285,12 @@ fn decision_event(kind: &DecisionKind<'_>, user_id: &str, org_id: &str, ts: i64)
             posture,
             ip,
             client_id,
+            attested,
         } => {
             let ip = ip_string(*ip);
             // Posture is request-only (`device` group): audit history
             // carries no posture, so it must not be temporally matchable.
+            // `client` is request-only too, for the same reason.
             // `input` fields go to both bags — the Cedar request context
             // and the logged record temporal predicates match against.
             let builder =
@@ -300,7 +309,8 @@ fn decision_event(kind: &DecisionKind<'_>, user_id: &str, org_id: &str, ts: i64)
                         "input",
                         "client_id",
                         Value::String((*client_id).to_string()),
-                    );
+                    )
+                    .request_context("client", "attested", Value::Bool(*attested));
             with_device_context(builder, posture).build()
         }
         DecisionKind::ExchangeToken {
@@ -680,7 +690,7 @@ pub(crate) async fn evaluate_posture_policies(
     user_id: &str,
     user_email: &str,
     client_ip: Option<std::net::IpAddr>,
-    client_id: &str,
+    client: &db::OAuthClient,
     authorization_details: Option<&serde_json::Value>,
     arrival: ArrivalTime,
 ) -> ServiceResult<()> {
@@ -742,7 +752,8 @@ pub(crate) async fn evaluate_posture_policies(
             kind: DecisionKind::IssueToken {
                 posture: &posture,
                 ip: client_ip,
-                client_id,
+                client_id: &client.client_id,
+                attested: client.is_attested(),
             },
             os: os.as_deref(),
         },
@@ -979,6 +990,7 @@ pub(crate) fn fuzz_evaluate_history(rows: &[(String, String, String, i64)]) {
                     posture: &posture,
                     ip: None,
                     client_id: "fuzz",
+                    attested: true,
                 },
                 "fuzz-user",
                 "fuzz-org",

@@ -78,7 +78,7 @@ Three properties are worth understanding before you enable anything:
 
 ## Preconfigured policies
 
-Seven policies ship built in. Toggle each on or off from `/admin/policies`.
+Eight policies check the device or the CLI. Toggle each on or off from `/admin/policies`.
 
 | Slug | Name | Requires |
 |------|------|----------|
@@ -89,6 +89,7 @@ Seven policies ship built in. Toggle each on or off from `/admin/policies`.
 | `mdm_enrollment` | MDM Enrollment | At least one MDM agent detected (Jamf, Kandji, Intune, …) |
 | `platform_integrity` | Platform Integrity | Secure Boot enabled |
 | `os_recency` | OS Recency | macOS 14.0.0+ or Windows 24H2+. **Denies all Linux devices** — see below |
+| `client_attestation` | Client Attestation | The signed `vouch` release on macOS. **Denies all Linux and Windows devices** — see below |
 
 Six more policies read the user's recent authentication history instead of their device:
 
@@ -143,9 +144,17 @@ if it is macOS 14.0.0 or later, **or** Windows 10.0.26100 (24H2) or later.
 > };
 > ```
 
-Those thresholds are compiled into the server, so they advance when you upgrade Vouch. Read the
+The thresholds in `os_recency` are compiled into the server, so they advance when you upgrade Vouch. Read the
 release notes before upgrading if `os_recency` is active: a raised floor can lock out devices that
 were passing yesterday.
+
+> **`client_attestation` denies every Linux and Windows user.** Only macOS can prove that a client
+> is the signed `vouch` release, so the policy refuses the genuine CLI on the other two platforms
+> as well. Enable it only if everyone in the organization uses a Mac.
+>
+> The policy closes a gap the server cannot close by itself: a client reports its own platform, so
+> an imitation of `vouch` on a Mac can say it runs on Linux and skip the proof. See
+> [Client attestation](../operations/security-hardening.md#client-attestation).
 
 ## Custom policies
 
@@ -219,6 +228,10 @@ unless { context.device.edr_count > 0 && context.device.mdm_count > 0 };
 // Apply a rule only on macOS, passing every other platform
 forbid (principal, action == Vouch::Action::"IssueToken", resource)
 unless { context.device.os != "macos" || context.device.sip_enabled };
+
+// Require the signed macOS release of vouch
+forbid (principal, action == Vouch::Action::"IssueToken", resource)
+unless { context.client.attested };
 ```
 
 That last pattern matters: attributes are populated per platform, so an unqualified rule applies
@@ -325,6 +338,12 @@ missing field. The corollary: **a missing attribute looks identical to a negativ
 **Sets** (default empty)
 
 `edr`, `mdm` — test membership with `context.device.edr.contains("crowdstrike")`
+
+**Client**
+
+`context.client.attested` — `true` if the client proved it is the signed `vouch` release on macOS.
+The server decides this value, not the client. The policy editor tests every rule with it set to
+`true`.
 
 The in-app field reference at the bottom of `/admin/policies` is generated from the same catalog
 that drives the builder, with each field's type and its value on the sample test device.

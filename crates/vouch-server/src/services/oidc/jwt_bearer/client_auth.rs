@@ -572,6 +572,7 @@ mod tests {
             policy: Default::default(),
             idps: Vec::new(),
             client_cert_trust: None,
+            app_attest_trust: Default::default(),
         })
     }
 

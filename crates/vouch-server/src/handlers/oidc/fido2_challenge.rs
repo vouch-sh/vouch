@@ -176,6 +176,7 @@ pub(crate) async fn fido2_challenge(
             let client = match ValidatedOAuthClient::for_grant(
                 authenticated_client,
                 OAuthGrantType::Fido2Assertion,
+                &state.config(),
             ) {
                 Ok(c) => c,
                 Err(e) => return e.into_oauth_response().into_response(),

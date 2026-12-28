@@ -85,6 +85,7 @@ async fn register_attacker_client(harness: &TestHarness) -> (String, Vec<u8>) {
         "token_endpoint_auth_method": "private_key_jwt",
         "jwks": { "keys": [jwk] },
         "client_name": "Attacker Client",
+        "vouch_platform": "linux",
     });
     let resp = harness
         .post_json("/oauth/register", &body)

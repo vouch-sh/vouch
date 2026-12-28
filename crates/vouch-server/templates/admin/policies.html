@@ -171,6 +171,8 @@
                         {{ pi::platform_integrity("w-5 h-5 text-gray-400 shrink-0") }}
                         {% else if policy.slug == "os_recency" %}
                         {{ pi::os_recency("w-5 h-5 text-gray-400 shrink-0") }}
+                        {% else if policy.slug == "client_attestation" %}
+                        {{ pi::client_attestation("w-5 h-5 text-gray-400 shrink-0") }}
                         {% else if policy.slug == "issuance_rate_limit" %}
                         {{ pi::issuance_rate_limit("w-5 h-5 text-gray-400 shrink-0") }}
                         {% else if policy.slug == "exchange_rate_limit" %}

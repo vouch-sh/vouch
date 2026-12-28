@@ -1091,6 +1091,8 @@ pub(super) async fn seed_dynamic_client_with_reg_token(
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
+            platform: None,
+            attested_jkt: None,
         },
     )
     .await
