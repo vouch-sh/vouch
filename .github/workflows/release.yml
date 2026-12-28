@@ -66,6 +66,9 @@ jobs:
       APPLE_APPLICATION_CERTIFICATE_PEM: ${{ secrets.APPLE_APPLICATION_CERTIFICATE_PEM }}
       APPLE_APPLICATION_KEY_PEM: ${{ secrets.APPLE_APPLICATION_KEY_PEM }}
       APPLE_APPLICATION_IDENTITY: ${{ secrets.APPLE_APPLICATION_IDENTITY }}
+      APPLE_INSTALLER_CERTIFICATE_PEM: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PEM }}
+      APPLE_INSTALLER_KEY_PEM: ${{ secrets.APPLE_INSTALLER_KEY_PEM }}
+      APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
       APPLE_KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
       APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
       APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
@@ -454,7 +457,7 @@ jobs:
       - name: Generate consolidated SHA256SUMS
         run: |
           cd artifacts
-          sha256sum -- *.tar.gz *.zip *.deb *.rpm 2>/dev/null > SHA256SUMS.txt || true
+          sha256sum -- *.tar.gz *.zip *.pkg *.deb *.rpm 2>/dev/null > SHA256SUMS.txt || true
 
       - name: Upload release artifacts
         # Pinned action handles draft creation and multi-glob asset upload;
@@ -466,6 +469,7 @@ jobs:
           files: |
             artifacts/*.tar.gz
             artifacts/*.zip
+            artifacts/*.pkg
             artifacts/*.tgz
             artifacts/*.deb
             artifacts/*.rpm
@@ -834,6 +838,12 @@ jobs:
             brew services start vouch
             ```
 
+            ### Installer Package (macOS, for MDM)
+
+            Deploy `vouch-${{ steps.version.outputs.tag }}-aarch64-apple-darwin.pkg` with Jamf,
+            Kandji or another MDM. It installs `Vouch.app` and starts the agent. Do not
+            install it on a Mac that has Vouch from Homebrew.
+
             ### winget (Windows)
 
             ```pwsh
@@ -901,6 +911,7 @@ jobs:
             | Linux | x86_64 | `vouch-${{ steps.version.outputs.tag }}-x86_64-unknown-linux-musl.tar.gz` |
             | Linux | aarch64 | `vouch-${{ steps.version.outputs.tag }}-aarch64-unknown-linux-musl.tar.gz` |
             | macOS | Apple Silicon | `vouch-${{ steps.version.outputs.tag }}-aarch64-apple-darwin.tar.gz` |
+            | macOS (installer) | Apple Silicon | `vouch-${{ steps.version.outputs.tag }}-aarch64-apple-darwin.pkg` |
             | Windows | x86_64 | `vouch-${{ steps.version.outputs.tag }}-x86_64-pc-windows-msvc.zip` |
             | Windows | ARM64 | `vouch-${{ steps.version.outputs.tag }}-aarch64-pc-windows-msvc.zip` |
 

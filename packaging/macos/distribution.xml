@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One component, for the whole Mac, on Apple silicon. package.sh fills in
+     @VERSION@. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Vouch</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="sh.vouch.cli"/>
+    </choices-outline>
+    <choice id="sh.vouch.cli" visible="false">
+        <pkg-ref id="sh.vouch.cli"/>
+    </choice>
+    <pkg-ref id="sh.vouch.cli" version="@VERSION@" onConclusion="none">vouch-component.pkg</pkg-ref>
+</installer-gui-script>
