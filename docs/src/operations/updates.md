@@ -35,7 +35,7 @@ Database migrations run automatically on startup. No manual migration steps are 
 ### Client Update
 
 ```bash
-# macOS
+# macOS (Homebrew); with MDM, deploy the new installer package
 brew upgrade vouch
 
 # Linux

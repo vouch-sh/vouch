@@ -217,6 +217,15 @@ jobs:
       - name: Build # zizmor: ignore[template-injection] — static matrix values
         if: runner.os != 'Linux'
         run: cargo build --profile ${{ matrix.profile }} --locked --target ${{ matrix.target }} ${{ matrix.packages }}
+      # Unsigned here; the release workflow signs the package and runs the same
+      # test.
+      - name: Build and install the macOS package # zizmor: ignore[template-injection] — static matrix value
+        if: runner.os == 'macOS'
+        run: |
+          packaging/macos/package.sh app target/${{ matrix.target }}/release 0.0.1 Vouch.app
+          codesign --force --sign - Vouch.app
+          packaging/macos/package.sh pkg Vouch.app 0.0.1 vouch.pkg
+          packaging/macos/test-package.sh vouch.pkg 0.0.1
       - name: Upload Windows binary
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7.0.2

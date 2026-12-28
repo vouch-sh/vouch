@@ -1,0 +1,28 @@
+#!/bin/sh
+# Links the commands into /usr/local/bin and starts the agent for every user who
+# is logged in. A user who logs in later gets it from /Library/LaunchAgents.
+#
+# The links are made here, not shipped in the payload, so the installer never
+# changes the owner or mode of an existing /usr/local/bin.
+set -eu
+
+target="${3%/}"
+bin="${target}/usr/local/bin"
+mkdir -p "${bin}"
+for tool in vouch vouch-agent; do
+  ln -sfn "/Applications/Vouch.app/Contents/MacOS/${tool}" "${bin}/${tool}"
+done
+
+# Installing on another volume: nothing there is running.
+[ -z "${target}" ] || exit 0
+
+# Each graphical login has a loginwindow process owned by its user; the one at
+# the login screen belongs to root.
+plist=/Library/LaunchAgents/sh.vouch.agent.plist
+ps -axo uid=,comm= | awk '$2 ~ /\/loginwindow$/ && $1 != 0 { print $1 }' | sort -u |
+  while read -r uid; do
+    # Without --wait, bootstrap fails while an old agent is still stopping.
+    launchctl bootout --wait "gui/${uid}/sh.vouch.agent" 2>/dev/null || true
+    launchctl bootstrap "gui/${uid}" "${plist}" ||
+      echo "vouch: could not start the agent for user ${uid}; it starts at the next login"
+  done

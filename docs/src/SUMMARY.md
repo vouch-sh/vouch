@@ -12,6 +12,7 @@
 - [Systemd (RPM/DEB)](install/systemd.md)
 - [Docker](install/docker.md)
 - [Kubernetes (Helm)](install/kubernetes.md)
+- [CLI on Managed Macs (MDM)](install/macos-mdm.md)
 
 # Configuration
 

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The .pkg installs this in /Library/LaunchAgents, so launchd runs one
+         agent for each user who logs in. Homebrew users: use
+         `brew services start vouch` instead. -->
+
+    <key>Label</key>
+    <string>sh.vouch.agent</string>
+
+    <!-- launchd refuses to start a job whose StandardOutPath is relative, and
+         an absolute path cannot name each user's home, so a shell opens the
+         log. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>mkdir -p "$HOME/Library/Logs"; exec /Applications/Vouch.app/Contents/MacOS/vouch-agent --foreground &gt;&gt;"$HOME/Library/Logs/vouch-agent.log" 2&gt;&amp;1</string>
+    </array>
+
+    <!-- System Settings shows this job as Vouch rather than as sh. -->
+    <key>AssociatedBundleIdentifiers</key>
+    <string>sh.vouch.cli</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+</dict>
+</plist>
