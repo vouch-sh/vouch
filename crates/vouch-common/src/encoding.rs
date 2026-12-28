@@ -321,14 +321,6 @@ impl<T> TryFrom<String> for Encoded<T, Base64Url> {
     }
 }
 
-impl<T> TryFrom<&str> for Encoded<T, Base64Url> {
-    type Error = base64::DecodeError;
-
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
-        Self::from_base64url(s)
-    }
-}
-
 impl<T> From<Encoded<T, Base64Url>> for String {
     fn from(encoded: Encoded<T, Base64Url>) -> Self {
         encoded.as_base64url()

@@ -104,8 +104,7 @@ pub(super) fn process_args(pid: u32) -> Option<Vec<String>> {
 fn parse_procargs2(buf: &[u8]) -> Option<Vec<String>> {
     let (argc, rest) = buf.split_first_chunk::<4>()?;
     let argc = usize::try_from(i32::from_ne_bytes(*argc)).ok()?;
-    let path_end = rest.iter().position(|b| *b == 0)?;
-    let padded = rest.get(path_end..)?;
+    let (_path, padded) = rest.split_once(|b| *b == 0)?;
     let args = padded.get(padded.iter().position(|b| *b != 0)?..)?;
     Some(nul_separated(args).take(argc).collect())
 }

@@ -132,13 +132,6 @@ mod tests {
     }
 
     #[test]
-    fn test_tryfrom_str_invalid() {
-        // Test TryFrom<&str> error case
-        let result: Result<Encoded<TestData, Base64Url>, _> = "!!!invalid!!!".try_into();
-        assert!(result.is_err());
-    }
-
-    #[test]
     fn test_tryfrom_string_owned_invalid() {
         // Test TryFrom<String> error case
         let result: Result<Encoded<TestData, Base64Url>, _> = String::from("@#$%^&*").try_into();
