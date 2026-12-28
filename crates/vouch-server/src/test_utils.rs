@@ -148,6 +148,7 @@ pub fn test_config() -> ServerConfig {
         aws_use_fips_endpoint: None,
         jwt_assertion_max_lifetime_seconds: 300,
         allowed_aaguids: AaguidPolicy::Any,
+        require_app_attest: false,
         log_format: LogFormat::Text,
         trusted_proxies: Vec::new(),
         proxy_protocol: false,

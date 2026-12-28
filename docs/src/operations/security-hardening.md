@@ -91,25 +91,37 @@ is no setting for any of this.
 
 ## Client attestation
 
-`vouch` registers itself as an OAuth client the first time it logs in to a server. On macOS it must
-also prove that it is the signed `vouch` release, using Apple App Attest. The server checks Apple's
-certificate chain, the application ID, and that the proof covers the client key being registered.
-There is no setting for this.
+`vouch` registers itself as an OAuth client the first time it logs in to a server. By default the
+server does not check that the client is genuine. Set `VOUCH_REQUIRE_APP_ATTEST=true` to require
+proof from Macs:
 
-| Client | Result |
-|--------|--------|
-| Signed `vouch` release on macOS | Registers with a proof |
-| Unsigned `vouch` build on macOS | Refused, unless `VOUCH_RP_ID` is `localhost` |
-| `vouch` on Linux or Windows | Registers without a proof; these platforms offer none |
-| `vouch` too old to report its platform | Refused until upgraded |
+```bash
+VOUCH_REQUIRE_APP_ATTEST=true
+```
+
+`vouch` on macOS must then prove, using Apple App Attest, that it is the signed release. The server
+checks Apple's certificate chain, the application ID, and that the proof covers the client key being
+registered.
+
+| Client | Off (default) | On |
+|--------|---------------|----|
+| Signed `vouch` release on macOS | Registers without a proof | Registers with a proof |
+| Unsigned `vouch` build on macOS | Registers | Refused |
+| `vouch` on Linux or Windows | Registers | Registers without a proof; these platforms offer none |
+| `vouch` too old to report its platform | Registers | Refused until upgraded |
+
+Turn it on for a server on the public internet. Leave it off on a closed network, where Macs cannot
+reach Apple.
 
 The server stores the result, not Apple's evidence, and reads it again at each login and token
 exchange. Changing the client's keys ends the attestation. Other OAuth clients are unaffected.
 
+- **Turning it on affects Macs that are already registered.** The signed release registers again,
+  with a proof, at the next `vouch login`. Until then the server refuses its token exchanges.
 - **Macs must reach Apple.** Registration needs `*.appattest.apple.com` on port 443, without TLS
   inspection. Later logins do not contact Apple unless `vouch` has to register again.
 - **The platform is self-reported.** An imitation of `vouch` can say that it runs on Linux and
-  register without a proof. If everyone uses a Mac, enable the
+  register without a proof. If everyone uses a Mac, also enable the
   [`client_attestation` policy](../admin/policies.md#preconfigured-policies) to refuse every client
   without a proof.
 
@@ -253,6 +265,7 @@ warning in a production log, treat it as an incident: see the
 - [ ] Client IP preserved if anything fronts the server — `VOUCH_TRUSTED_PROXIES` for a proxy that terminates TLS, or client IP preservation on a TCP-passthrough target group
 - [ ] `VOUCH_CERTIFICATION_TEST_TOKEN` **unset**
 - [ ] `VOUCH_METRICS_BEARER_TOKEN` set to a strong random value if metrics are scraped
+- [ ] `VOUCH_REQUIRE_APP_ATTEST=true` if the server is on the public internet
 - [ ] `VOUCH_ALLOWED_AAGUIDS` set if you restrict enrollment to particular authenticator models
       (verified attestation chains are always required and need no configuration)
 - [ ] TLS terminated in Vouch where possible; HSTS present either way

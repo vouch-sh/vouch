@@ -510,9 +510,18 @@ pub struct Args {
     #[arg(long, env = "VOUCH_ALLOWED_AAGUIDS", default_value = "")]
     pub allowed_aaguids: String,
 
-    /// Require x5c attestation certificates during WebAuthn registration.
+    /// Accept `vouch` on macOS only if it proves with Apple App Attest that it
+    /// is the signed release.
     ///
-    /// When enabled, self-attestation (no certificate chain) is rejected.
+    /// Each Mac must reach Apple when it registers, so leave this off for a
+    /// server whose Macs cannot.
+    #[arg(
+        long,
+        env = "VOUCH_REQUIRE_APP_ATTEST",
+        value_parser = clap::builder::BoolishValueParser::new(),
+    )]
+    pub require_app_attest: bool,
+
     /// Log output format: "text" (default, human-readable) or "json" (structured).
     #[arg(long, env = "VOUCH_LOG_FORMAT", default_value = "text")]
     pub log_format: String,
@@ -996,6 +1005,8 @@ pub struct ServerConfig {
     pub jwt_assertion_max_lifetime_seconds: i64,
     /// AAGUID allowlist policy for WebAuthn registration (default: `Any`).
     pub allowed_aaguids: vouch_common::AaguidPolicy,
+    /// Whether `vouch` on macOS must prove that it is the signed release.
+    pub require_app_attest: bool,
     /// Log output format: `text` or `json`.
     pub log_format: LogFormat,
     /// Trusted proxy CIDRs for X-Forwarded-For parsing.
@@ -1219,6 +1230,7 @@ impl ServerConfig {
             aws_use_fips_endpoint,
             jwt_assertion_max_lifetime_seconds: args.jwt_assertion_max_lifetime,
             allowed_aaguids,
+            require_app_attest: args.require_app_attest,
             log_format,
             trusted_proxies,
             proxy_protocol: args.proxy_protocol,
@@ -1281,17 +1293,6 @@ impl ServerConfig {
         self.github_app_client_secret
             .as_ref()
             .map(|s| s.expose_secret())
-    }
-
-    /// Whether a macOS CLI that cannot attest may register and get tokens.
-    ///
-    /// Only a build signed with Vouch's Developer ID can attest, so this is
-    /// what lets a source build work with a server on the same machine. The
-    /// RP ID is the test because a server reached by anyone else cannot use
-    /// `localhost` as its RP ID.
-    #[must_use]
-    pub fn accepts_unattested_clients(&self) -> bool {
-        self.rp_id == "localhost"
     }
 
     /// Check if TLS is configured (both cert and key present).
@@ -1891,7 +1892,7 @@ mod tests {
 
     /// Parse `argv` with every arg's `env` attachment cleared, so variables
     /// exported in the developer's shell (e.g. a sourced `.env` setting
-    /// `VOUCH_REQUIRE_ATTESTATION_CERT` or `AWS_REGION`) cannot leak into
+    /// `VOUCH_REQUIRE_APP_ATTEST` or `AWS_REGION`) cannot leak into
     /// `value_source` and flip these precedence assertions.
     fn matches_ignoring_process_env(argv: &[&str]) -> clap::ArgMatches {
         let mut command = Args::command();
@@ -2167,6 +2168,22 @@ mod tests {
     // (`https://host//oauth/token`), breaking spec-compliant clients and
     // DPoP `htu` validation.
     // ========================================================================
+
+    // ========================================================================
+    // ServerConfig::from_args — App Attest
+    // ========================================================================
+
+    #[test]
+    fn from_args_app_attest_is_required_only_when_asked() {
+        for (argv, required) in [
+            (vec!["vouch-server"], false),
+            (vec!["vouch-server", "--require-app-attest"], true),
+        ] {
+            let args = Args::try_parse_from(argv).expect("parse");
+            let config = ServerConfig::from_args(args, None).expect("config builds");
+            assert_eq!(config.require_app_attest, required);
+        }
+    }
 
     // ========================================================================
     // ServerConfig::from_args — PROXY protocol

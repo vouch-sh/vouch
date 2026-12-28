@@ -23,24 +23,24 @@ struct Cli {
 type Response = (StatusCode, serde_json::Value);
 
 impl Cli {
+    /// A CLI talking to a server that requires App Attest.
     async fn new() -> Self {
         let (app, state) = test_app().await;
         let (pkcs8, jwk) = generate_es256_signing_key();
-        Self {
+        let cli = Self {
             app,
             state,
             pkcs8,
             jwk,
-        }
+        };
+        cli.require_app_attest(true);
+        cli
     }
 
-    /// A CLI talking to a server on the same machine.
-    async fn on_localhost() -> Self {
-        let cli = Self::new().await;
-        let mut config = (**cli.state.config()).clone();
-        config.rp_id = "localhost".to_string();
-        cli.state.config.store(std::sync::Arc::new(config));
-        cli
+    fn require_app_attest(&self, required: bool) {
+        let mut config = (**self.state.config()).clone();
+        config.require_app_attest = required;
+        self.state.config.store(std::sync::Arc::new(config));
     }
 
     /// The members every CLI sends, plus `extra`.
@@ -219,29 +219,33 @@ async fn other_clients_need_no_platform() {
 }
 
 #[tokio::test]
-async fn unsigned_mac_build_registers_only_on_localhost() {
+async fn nothing_is_asked_of_vouch_unless_the_server_requires_app_attest() {
+    let older_vouch = serde_json::json!({});
+    let signed = serde_json::json!({ "vouch_platform": "macos" });
     let unsigned = serde_json::json!({
         "vouch_platform": "macos", "vouch_attestation": { "format": "none" },
     });
-
     let cli = Cli::new().await;
     assert_refused(
         &cli.register(unsigned.clone()).await,
         "only accepts the signed vouch release",
     );
 
-    let cli = Cli::on_localhost().await;
-    let (status, body) = cli.register(unsigned).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert!(!cli.stored_client(client_id(&body)).await.is_attested());
-    let (status, login) = cli.log_in(client_id(&body)).await;
-    assert_eq!(status, StatusCode::OK, "{login}");
-}
+    for request in [older_vouch, signed, unsigned] {
+        let cli = Cli::new().await;
+        cli.require_app_attest(false);
+        let (status, body) = cli.register(request).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert!(!cli.stored_client(client_id(&body)).await.is_attested());
+        let (status, login) = cli.log_in(client_id(&body)).await;
+        assert_eq!(status, StatusCode::OK, "{login}");
 
-#[tokio::test]
-async fn localhost_still_asks_a_mac_to_attest() {
-    let cli = Cli::on_localhost().await;
-    cli.challenge().await;
+        // Turning the requirement on applies to clients already registered.
+        cli.require_app_attest(true);
+        let (status, login) = cli.log_in(client_id(&body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{login}");
+        assert_eq!(login["error"], "unauthorized_client");
+    }
 }
 
 #[tokio::test]

@@ -80,17 +80,18 @@ redirect. On Linux, binding below 1024 needs `CAP_NET_BIND_SERVICE`.
 
 **`This version of vouch is too old` or `vouch_platform is required`**
 
-The CLI does not report its platform. Upgrade `vouch`, then run `vouch login`.
+`VOUCH_REQUIRE_APP_ATTEST` is on and the CLI does not report its platform. Upgrade `vouch`, then run `vouch login`.
 
 **`this server only accepts the signed vouch release on macOS`**
 
-The Mac runs an unsigned build, such as one compiled from source. Install the signed release.
-Unsigned builds work only when `VOUCH_RP_ID` is `localhost`.
+`VOUCH_REQUIRE_APP_ATTEST` is on and the Mac runs an unsigned build, such as one compiled from
+source, or has not registered since the setting was turned on. Install the signed release, then run
+`vouch login`.
 
 **`Apple App Attest failed` or `Apple App Attest did not answer`**
 
-The Mac cannot reach Apple. Allow `*.appattest.apple.com` on port 443 and exempt it from TLS
-inspection.
+`VOUCH_REQUIRE_APP_ATTEST` is on and the Mac cannot reach Apple. Allow `*.appattest.apple.com` on
+port 443 and exempt it from TLS inspection. On a closed network, turn the setting off.
 
 **`vouch_attestation was refused`**
 

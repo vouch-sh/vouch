@@ -2,8 +2,10 @@
 //! Which `vouch` CLIs may register and get tokens, by the proof they give that
 //! they are genuine.
 //!
-//! A macOS CLI attests to its client key with Apple App Attest when it
-//! registers; the wire format is in [`vouch_common::client_attestation`].
+//! When `VOUCH_REQUIRE_APP_ATTEST` is set, a macOS CLI attests to its client
+//! key with Apple App Attest when it registers; the wire format is in
+//! [`vouch_common::client_attestation`]. When it is not set, the server asks
+//! for no attestation, because a Mac on a closed network cannot reach Apple.
 //! Linux and Windows have no equivalent, so a CLI there registers without
 //! proof. The platform is what the CLI says it is: an organization that needs
 //! proof from every client enables the `client_attestation` policy.
@@ -85,8 +87,9 @@ fn refused(description: impl Into<String>) -> ServiceError {
 ///
 /// # Errors
 ///
-/// `invalid_client_metadata` if the platform is missing from a client that
-/// uses the fido2-assertion grant, or the attestation is not acceptable.
+/// `invalid_client_metadata` if the attestation is not acceptable, or the
+/// server requires one and a client that uses the fido2-assertion grant names
+/// no platform.
 pub(super) async fn check_registration(
     state: &AppState,
     request: AttestationRequest<'_>,
@@ -97,7 +100,7 @@ pub(super) async fn check_registration(
         None if request.attestation.is_some() => {
             return Err(refused("vouch_attestation requires vouch_platform"));
         }
-        None if uses_fido2_grant(request.grant_types) => {
+        None if state.config().require_app_attest && uses_fido2_grant(request.grant_types) => {
             return Err(refused(
                 "vouch_platform is required; upgrade vouch and try again",
             ));
@@ -111,21 +114,20 @@ pub(super) async fn check_registration(
         (OperatingSystem::Linux | OperatingSystem::Windows, Some(_)) => Err(refused(format!(
             "vouch_attestation is not supported on {platform}"
         ))),
+        (OperatingSystem::MacOs, None | Some(ClientAttestation::Unavailable))
+            if !state.config().require_app_attest =>
+        {
+            Ok(AttestationOutcome::Accepted(None))
+        }
         (OperatingSystem::MacOs, None) => {
             // Checked before the challenge is issued, so the CLI does not
             // attest to keys that can never be accepted.
             client_key_thumbprint(request.keys)?;
             Ok(AttestationOutcome::Required(issue_challenge(state).await?))
         }
-        (OperatingSystem::MacOs, Some(ClientAttestation::Unavailable)) => {
-            if state.config().accepts_unattested_clients() {
-                Ok(AttestationOutcome::Accepted(None))
-            } else {
-                Err(refused(
-                    "this server only accepts the signed vouch release on macOS",
-                ))
-            }
-        }
+        (OperatingSystem::MacOs, Some(ClientAttestation::Unavailable)) => Err(refused(
+            "this server only accepts the signed vouch release on macOS",
+        )),
         (OperatingSystem::MacOs, Some(ClientAttestation::AppleAppAttest { challenge, object })) => {
             let jkt = client_key_thumbprint(request.keys)?;
             let claims: ChallengeClaims = state
@@ -165,9 +167,13 @@ pub(super) async fn check_registration(
     }
 }
 
-/// Refuse a registered client that [`check_registration`] would not accept
-/// today: one registered by a `vouch` too old to name its platform, or a macOS
-/// one whose current key is not attested.
+/// On a server that requires App Attest, refuse a registered client that
+/// [`check_registration`] would not accept today: one registered by a `vouch`
+/// too old to name its platform, or a macOS one whose current key is not
+/// attested.
+///
+/// `vouch login` registers again when it gets this error, so genuine clients
+/// recover after an operator turns the requirement on.
 ///
 /// # Errors
 ///
@@ -182,15 +188,17 @@ pub(crate) fn check_registered(
             description,
         ))
     };
+    if !config.require_app_attest {
+        return Ok(());
+    }
     match client.platform {
         None if uses_fido2_grant(client.grant_types.as_deref().unwrap_or_default()) => {
             refused("This version of vouch is too old. Upgrade it, then run: vouch login")
         }
-        Some(OperatingSystem::MacOs)
-            if !client.is_attested() && !config.accepts_unattested_clients() =>
-        {
-            refused("This server only accepts the signed vouch release on macOS")
-        }
+        Some(OperatingSystem::MacOs) if !client.is_attested() => refused(
+            "This server only accepts the signed vouch release on macOS. \
+                 Install it, then run: vouch login",
+        ),
         None | Some(_) => Ok(()),
     }
 }

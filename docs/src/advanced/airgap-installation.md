@@ -439,7 +439,6 @@ Each user:
 
 After enrollment, daily login uses the CLI (`vouch login`) with no browser required.
 
-> **Macs need a route to Apple.** `vouch` on macOS proves that it is the signed release when it
-> first logs in to a server, and Apple's `*.appattest.apple.com` (port 443) issues that proof. A Mac
-> with no route to it cannot log in. Linux and Windows workstations have no such requirement. See
+> **Leave `VOUCH_REQUIRE_APP_ATTEST` off.** It is off by default. When it is on, a Mac must reach
+> Apple's `*.appattest.apple.com` to register, so Macs on an isolated network cannot log in. See
 > [Client attestation](../operations/security-hardening.md#client-attestation).
