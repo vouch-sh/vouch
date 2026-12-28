@@ -13,8 +13,8 @@
 //! - **Interaction tracking** ([`interaction`]): FAPI `x-fapi-interaction-id`
 //!   and `x-fapi-end-user-present` header generation.
 //! - **Keychain storage** ([`key_store`]): OS keychain backend for encrypted-at-rest
-//!   key storage (macOS Keychain, Linux Secret Service, Windows Credential Manager),
-//!   or the Secure Enclave for a macOS release build.
+//!   key storage (macOS Keychain, Linux Secret Service), the Secure Enclave for a
+//!   macOS release build, or the TPM on Windows.
 //! - **App Attest** (`app_attest`): Apple's proof, at registration, that this is
 //!   a genuine macOS release build.
 //! - **Error types** ([`error`]): Typed errors for all FAPI operations.
@@ -29,8 +29,6 @@ pub mod interaction;
 pub mod key;
 pub mod key_store;
 pub mod registration;
-#[cfg(target_os = "macos")]
-mod secure_enclave;
 
 // Re-export the most commonly used types for convenience
 pub use client_assertion::{ClientAssertion, ClientAssertionBuilder};

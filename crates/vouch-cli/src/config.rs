@@ -115,8 +115,8 @@ pub(crate) struct ServerConfig {
     registration_access_token: Option<SecretString>,
     /// URI to manage the dynamic registration (RFC 7592).
     registration_client_uri: Option<String>,
-    /// Key ID of the DPoP/FAPI client keypair (stored in the OS keychain, or
-    /// `$XDG_DATA_HOME/vouch/client_key.json` as a fallback).
+    /// Key ID of the DPoP/FAPI client keypair (see
+    /// `vouch_cli::fapi::key_store` for where it is stored).
     dpop_key_id: Option<String>,
     /// ISO 8601 timestamp of last successful registration verification.
     registration_verified_at: Option<String>,

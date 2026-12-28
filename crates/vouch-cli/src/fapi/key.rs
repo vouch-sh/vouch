@@ -16,10 +16,10 @@
 //! - The `private_key_jwt` + DPoP combination prevents stolen authorization code attacks
 //!
 //! A macOS release build keeps the key in the Secure Enclave, which never
-//! releases it. Other builds hold a software key in the OS keychain when
-//! available (see [`super::key_store`]), falling back to a JSON file on disk
-//! with 0600 permissions. Enterprise deployments can further tighten security
-//! by:
+//! releases it. Windows builds do the same with the TPM. Other builds hold a
+//! software key in the OS keychain when available (see [`super::key_store`]),
+//! falling back to a JSON file on disk with 0600 permissions. Enterprise
+//! deployments can further tighten security by:
 //! 1. Disabling open registration (require MDM-issued software statements)
 //! 2. Binding `client_id` to FIDO2 `credential_id` at first registration
 
@@ -41,7 +41,9 @@ use zeroize::Zeroizing;
 
 use super::error::FapiError;
 #[cfg(target_os = "macos")]
-use super::secure_enclave;
+use super::key_store::macos as secure_enclave;
+#[cfg(target_os = "windows")]
+use super::key_store::windows::TpmKey;
 use vouch_common::fs;
 
 /// The signature algorithm of a [`ClientKey`].
@@ -100,6 +102,14 @@ enum Signer {
         /// Its public key, as an uncompressed point.
         public_point: Vec<u8>,
     },
+    /// A key only the TPM can use.
+    #[cfg(target_os = "windows")]
+    Tpm {
+        /// Handle to the key in the TPM.
+        key: Arc<TpmKey>,
+        /// Its public key, as an uncompressed point.
+        public_point: Vec<u8>,
+    },
 }
 
 impl Signer {
@@ -109,6 +119,8 @@ impl Signer {
             Self::Software { key_pair, .. } => key_pair.public_key().as_ref(),
             #[cfg(target_os = "macos")]
             Self::SecureEnclave { public_point, .. } => public_point,
+            #[cfg(target_os = "windows")]
+            Self::Tpm { public_point, .. } => public_point,
         }
     }
 }
@@ -228,6 +240,18 @@ impl ClientKey {
         )
     }
 
+    /// Wrap a P-256 key held by the TPM.
+    #[cfg(target_os = "windows")]
+    pub(super) fn from_tpm(key: TpmKey, public_point: Vec<u8>) -> Result<Self, FapiError> {
+        Self::new(
+            Signer::Tpm {
+                key: Arc::new(key),
+                public_point,
+            },
+            ClientKeyAlgorithm::Es256,
+        )
+    }
+
     /// Reconstruct a `ClientKey` from a [`ClientKeyFile`].
     ///
     /// Verifies that the stored thumbprint matches the computed thumbprint
@@ -308,8 +332,8 @@ impl ClientKey {
     ///
     /// # Errors
     ///
-    /// Returns [`FapiError::KeySave`] for a Secure Enclave key, whose private
-    /// half cannot be exported.
+    /// Returns [`FapiError::KeySave`] for a Secure Enclave or TPM key, whose
+    /// private half cannot be exported.
     /// Returns [`FapiError::ThumbprintComputation`] if coordinates cannot be extracted.
     pub fn to_key_file(&self) -> Result<ClientKeyFile, FapiError> {
         let der_bytes = match &self.signer {
@@ -318,6 +342,12 @@ impl ClientKey {
             Signer::SecureEnclave { .. } => {
                 return Err(FapiError::KeySave(
                     "a Secure Enclave key cannot be exported".to_string(),
+                ));
+            }
+            #[cfg(target_os = "windows")]
+            Signer::Tpm { .. } => {
+                return Err(FapiError::KeySave(
+                    "a TPM key cannot be exported".to_string(),
                 ));
             }
         };
@@ -403,6 +433,8 @@ impl ClientKey {
                 .map_err(|e| FapiError::JwtSigning(e.to_string())),
             #[cfg(target_os = "macos")]
             Signer::SecureEnclave { key, .. } => secure_enclave::sign(key, data),
+            #[cfg(target_os = "windows")]
+            Signer::Tpm { key, .. } => key.sign(data),
         }
     }
 }

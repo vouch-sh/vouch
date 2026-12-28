@@ -1794,6 +1794,7 @@ err-failed-attest = failed to prove to the server that this is a genuine vouch
 err-app-attest = Apple App Attest failed ({ $error }). Check that this Mac can reach the internet, then try again
 err-app-attest-timeout = Apple App Attest did not answer. Check that this Mac can reach the internet, then try again
 err-app-attest-unsupported = App Attest is not available. This server needs macOS 27 or later, with System Integrity Protection and Full Security on
+err-tpm-client-key = vouch keeps its client key in this PC's TPM, and the TPM did not work. vouch needs TPM 2.0. Run tpm.msc to check it, and turn it on in the UEFI (BIOS) settings if it is off
 err-failed-send-registration-request = failed to send registration request
 err-failed-send-token-request = failed to send token request
 err-failed-send-token-request-nonce-retry = failed to send token request (nonce retry)
