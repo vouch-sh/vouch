@@ -910,6 +910,7 @@ fn test_temporal_policies_ignore_other_principals_history() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1261,6 +1262,7 @@ fn history_needed_at(set: &OrgPolicySet, point: catalog::DecisionPoint) -> bool 
             posture: &posture,
             ip: None,
             client_id: "cli",
+            attested: true,
         },
         catalog::DecisionPoint::ExchangeToken => DecisionKind::ExchangeToken {
             ip: None,
@@ -1669,6 +1671,7 @@ fn test_evaluate_refuses_unmapped_determining_rule() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1687,6 +1690,7 @@ fn test_evaluate_refuses_unmapped_determining_rule() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1831,6 +1835,7 @@ fn test_multi_rule_custom_policy_second_rule_attributed() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1891,6 +1896,7 @@ fn test_multi_rule_custom_policy_first_rule_attributed() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1939,6 +1945,7 @@ fn test_multi_rule_custom_policy_both_rules_attributed() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -1986,6 +1993,7 @@ fn test_multi_rule_custom_policy_allows_when_satisfied() {
                 posture: &posture,
                 ip: None,
                 client_id: "cli",
+                attested: true,
             },
             "user-a",
             "org-1",
@@ -2107,6 +2115,7 @@ async fn test_authorize_decision_records_custom_policy_name_in_audit() {
                 posture: &posture,
                 ip: None,
                 client_id: "test-client",
+                attested: true,
             },
             os: None,
         },
@@ -2154,6 +2163,7 @@ async fn test_authorize_decision_records_preconfigured_slug_in_audit() {
                 posture: &posture,
                 ip: None,
                 client_id: "test-client",
+                attested: true,
             },
             os: None,
         },
@@ -2257,6 +2267,7 @@ async fn test_authorize_decision_multi_rule_custom_policy_name_in_audit() {
                 posture: &posture,
                 ip: None,
                 client_id: "test-client",
+                attested: true,
             },
             os: None,
         },
@@ -2393,6 +2404,7 @@ fn test_evaluation_error_in_forbid_denies() {
         posture: &posture,
         ip: None,
         client_id: "cli",
+        attested: true,
     };
     assert_eq!(
         denied_by(&decide_with_history(
@@ -2412,6 +2424,7 @@ fn test_evaluation_error_in_forbid_denies() {
         posture: &overflowing,
         ip: None,
         client_id: "cli",
+        attested: true,
     };
     assert_eq!(
         denied_by(&decide_with_history(
@@ -2440,6 +2453,7 @@ fn test_count_policies_ignore_events_outside_their_window() {
         posture: &posture,
         ip: None,
         client_id: "cli",
+        attested: true,
     };
 
     // issuance_rate_limit: 10 issuances within 1h.
@@ -2584,4 +2598,56 @@ fn test_malformed_audit_payload_cannot_satisfy_correlation() {
         Some("exchange_ip_consistency".to_string()),
         "a login whose IP cannot be read must not satisfy the pin"
     );
+}
+
+/// `client_attestation` reads only what the server determined: it denies an
+/// unattested client whatever the device reports.
+#[test]
+fn test_client_attestation_requires_an_attested_client() {
+    let posture = sample_posture();
+    for (attested, denied) in [
+        (true, None),
+        (false, Some("client_attestation".to_string())),
+    ] {
+        let kind = DecisionKind::IssueToken {
+            posture: &posture,
+            ip: None,
+            client_id: "cli",
+            attested,
+        };
+        assert_eq!(
+            denied_by(&decide_with_history(
+                &["client_attestation"],
+                &[],
+                &[],
+                &kind
+            )),
+            denied
+        );
+    }
+}
+
+/// Custom policy text can use the same condition.
+#[test]
+fn test_custom_policy_can_read_client_attested() {
+    let policy = custom_policy(
+        "Attested Macs",
+        &requirement("context.device.os != \"macos\" || context.client.attested"),
+    );
+    validate_policy_text(&policy.policy_text).expect("the policy validates");
+}
+
+/// The in-app reference lists the client attribute, spelled as the schema does.
+#[test]
+fn test_field_reference_lists_client_attested() {
+    let paths: Vec<String> = catalog::field_reference_groups()
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .map(|row| row.path)
+        .collect();
+    assert_eq!(paths.len(), catalog::DEVICE_FIELDS.len() + 1);
+    for path in paths.iter().filter(|path| path.contains("client")) {
+        validate_policy_text(&requirement(path)).unwrap();
+    }
+    assert!(paths.contains(&"context.client.attested".to_string()));
 }

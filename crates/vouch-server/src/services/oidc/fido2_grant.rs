@@ -479,7 +479,7 @@ pub(crate) async fn exchange_fido2_assertion(
             &user.id,
             &user.email,
             client_ip,
-            &params.client.client_id,
+            params.client,
             ad_value.as_ref(),
             arrival,
         )

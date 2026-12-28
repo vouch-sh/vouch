@@ -14,6 +14,7 @@ mod helpers;
 
 mod aud_enforcement;
 mod auth_flows;
+mod client_attestation;
 mod dpop_header;
 mod e2e;
 mod fapi2;

@@ -91,6 +91,13 @@ pub(crate) fn remediation_for_slug(slug: PreconfiguredSlug, os: Option<&str>) ->
         }
         (PreconfiguredSlug::OsRecency, _) => Tr::new("admin-policies-fix-os-recency").to_string(),
 
+        (PreconfiguredSlug::ClientAttestation, "macos") => {
+            Tr::new("admin-policies-fix-client-attestation-macos").to_string()
+        }
+        (PreconfiguredSlug::ClientAttestation, _) => {
+            Tr::new("admin-policies-fix-client-attestation").to_string()
+        }
+
         // Temporal policies — the advice is the same on every platform.
         (PreconfiguredSlug::IssuanceRateLimit, _) => {
             Tr::new("admin-policies-fix-issuance-rate-limit").to_string()

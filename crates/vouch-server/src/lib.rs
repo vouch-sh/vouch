@@ -129,6 +129,8 @@ pub struct AppState {
     /// Trust anchors for `tls_client_auth` client certificates, from
     /// `VOUCH_MTLS_CLIENT_CA_CERTS`. `None` disables `tls_client_auth`.
     pub(crate) client_cert_trust: Option<services::oidc::mtls::ClientCertTrust>,
+    /// Trust anchor for client attestations made with Apple App Attest.
+    pub(crate) app_attest_trust: crypto::app_attest::AppAttestTrust,
 }
 
 impl AppState {
@@ -296,6 +298,7 @@ mod redirect_tests {
             aws_use_fips_endpoint: None,
             jwt_assertion_max_lifetime_seconds: 300,
             allowed_aaguids: AaguidPolicy::Any,
+            require_app_attest: false,
             log_format: config::LogFormat::Text,
             trusted_proxies: Vec::new(),
             proxy_protocol: false,
@@ -341,6 +344,7 @@ mod redirect_tests {
             policy: Default::default(),
             idps: Vec::new(),
             client_cert_trust: None,
+            app_attest_trust: Default::default(),
         }
     }
 

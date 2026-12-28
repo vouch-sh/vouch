@@ -88,6 +88,11 @@ the CLI detected it), and `agent_session` (the agent's own session ID, when it
 exports one). These come from the CLI's DPoP proof: they attribute the request,
 and they prove nothing a malicious agent could not forge.
 
+The credential events also record `client_attested`: `true` if the client proved it is the signed
+`vouch` release on macOS, `false` if it did not. Linux and Windows clients are always `false`. The
+field is absent when no registered client made the request. See
+[Client attestation](../operations/security-hardening.md#client-attestation).
+
 ## Retention
 
 Events fall into three retention classes. The class is a property of the event type; it is not

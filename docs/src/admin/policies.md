@@ -44,6 +44,10 @@ itself is a hardware authentication, so requiring a recent login there would alw
 > browser can therefore obtain credentials — including via token exchange — from a device your
 > posture policies would reject at `vouch login`. Treat posture policies as a control on the CLI
 > credential path, not a fleet-wide device gate, until browser enrollment is covered.
+>
+> `client_attestation` is the exception: it also gates `vouch enroll`, and any other app that signs in
+> with a code entered in the browser (the RFC 8628 device grant). A custom policy that reads
+> `context.client.attested` gates only `vouch login`.
 
 If any active policy fails, the token request is rejected with a message naming the failed policy
 plus remediation guidance for the user's operating system. The OAuth error code is `access_denied`
@@ -78,7 +82,7 @@ Three properties are worth understanding before you enable anything:
 
 ## Preconfigured policies
 
-Seven policies ship built in. Toggle each on or off from `/admin/policies`.
+Eight policies check the device or the CLI. Toggle each on or off from `/admin/policies`.
 
 | Slug | Name | Requires |
 |------|------|----------|
@@ -89,6 +93,7 @@ Seven policies ship built in. Toggle each on or off from `/admin/policies`.
 | `mdm_enrollment` | MDM Enrollment | At least one MDM agent detected (Jamf, Kandji, Intune, …) |
 | `platform_integrity` | Platform Integrity | Secure Boot enabled |
 | `os_recency` | OS Recency | macOS 14.0.0+ or Windows 24H2+. **Denies all Linux devices** — see below |
+| `client_attestation` | Client Attestation | The signed `vouch` release on macOS. **Denies all Linux and Windows devices** — see below |
 
 Six more policies read the user's recent authentication history instead of their device:
 
@@ -143,9 +148,24 @@ if it is macOS 14.0.0 or later, **or** Windows 10.0.26100 (24H2) or later.
 > };
 > ```
 
-Those thresholds are compiled into the server, so they advance when you upgrade Vouch. Read the
+The thresholds in `os_recency` are compiled into the server, so they advance when you upgrade Vouch. Read the
 release notes before upgrading if `os_recency` is active: a raised floor can lock out devices that
 were passing yesterday.
+
+> **`client_attestation` denies every Linux and Windows user.** Only macOS can prove that a client
+> is the signed `vouch` release, so the policy refuses the genuine CLI on the other two platforms
+> as well. Enable it only if everyone in the organization uses a Mac.
+>
+> It also denies third-party apps that sign in with a code entered in the browser, and Macs older than
+> macOS 27.
+>
+> Macs prove it only when the server sets `VOUCH_REQUIRE_APP_ATTEST=true`. The policy cannot be turned on
+> while that setting is off. If the operator turns the setting off later, the policy keeps denying every
+> client that has no proof yet.
+>
+> A client reports its own operating system, so without this policy an imitation of `vouch` can say it runs
+> on Linux and skip the proof. Turning the policy on does not end current sessions. See
+> [Client attestation](../operations/security-hardening.md#client-attestation).
 
 ## Custom policies
 
@@ -219,6 +239,10 @@ unless { context.device.edr_count > 0 && context.device.mdm_count > 0 };
 // Apply a rule only on macOS, passing every other platform
 forbid (principal, action == Vouch::Action::"IssueToken", resource)
 unless { context.device.os != "macos" || context.device.sip_enabled };
+
+// Require the signed macOS release of vouch
+forbid (principal, action == Vouch::Action::"IssueToken", resource)
+unless { context.client.attested };
 ```
 
 That last pattern matters: attributes are populated per platform, so an unqualified rule applies
@@ -326,8 +350,15 @@ missing field. The corollary: **a missing attribute looks identical to a negativ
 
 `edr`, `mdm` — test membership with `context.device.edr.contains("crowdstrike")`
 
+**Client**
+
+`context.client.attested` — `true` if the client proved, when it registered, that it is the signed
+`vouch` release on macOS. Written policies can read it; the rule builder does not offer it.
+The server decides this value, not the client. The policy editor tests every rule with it set to
+`true`.
+
 The in-app field reference at the bottom of `/admin/policies` is generated from the same catalog
-that drives the builder, with each field's type and its value on the sample test device.
+that drives the builder, plus the client attribute, with each field's type and its value on the sample test device.
 
 ### Version comparison
 

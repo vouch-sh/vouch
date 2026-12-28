@@ -1037,6 +1037,7 @@ async fn tls_configured_state(
         policy: Default::default(),
         idps: Vec::new(),
         client_cert_trust,
+        app_attest_trust: Default::default(),
     })
 }
 

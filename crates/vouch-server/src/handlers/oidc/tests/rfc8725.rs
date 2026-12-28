@@ -125,6 +125,7 @@ async fn test_rfc8725_hs256_state_tokens_all_rejected_at_resource_endpoints() {
         JwtType::BrowserAuthenticationState,
         JwtType::GitHubState,
         JwtType::Fido2ChallengeState,
+        JwtType::ClientAttestationChallenge,
     ];
 
     for jwt_type in hs256_types {

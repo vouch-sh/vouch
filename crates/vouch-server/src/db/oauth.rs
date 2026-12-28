@@ -20,6 +20,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use vouch_common::jwk::JwkThumbprintKey;
+use vouch_common::posture::OperatingSystem;
 
 /// Maximum number of active (non-revoked, non-expired) secrets per OAuth client.
 ///
@@ -92,6 +94,11 @@ pub struct OAuthClient {
     pub request_uris: Option<Vec<String>>,
     /// RP-Initiated Logout 1.0 Section 2: Registered post-logout redirect URIs.
     pub post_logout_redirect_uris: Option<Vec<String>>,
+    /// The operating system a `vouch` CLI said it runs on.
+    pub os: Option<OperatingSystem>,
+    /// Thumbprint of the attested client key; read through
+    /// [`Self::is_attested`].
+    pub attested_jkt: Option<String>,
 }
 
 impl From<Document<OAuthClientDoc>> for OAuthClient {
@@ -138,6 +145,8 @@ impl From<Document<OAuthClientDoc>> for OAuthClient {
             userinfo_signed_response_alg: doc.data.userinfo_signed_response_alg,
             request_uris: doc.data.request_uris,
             post_logout_redirect_uris: doc.data.post_logout_redirect_uris,
+            os: doc.data.os,
+            attested_jkt: doc.data.attested_jkt,
         }
     }
 }
@@ -254,6 +263,29 @@ impl OAuthClient {
             Some(gts) => gts.iter().any(|g| g == grant),
             None => self.application_type.default_grant_types().contains(&grant),
         }
+    }
+
+    /// Whether a genuine `vouch` build attested to the key this client signs
+    /// with.
+    ///
+    /// Compared with the current keys rather than stored as a flag, so any
+    /// change of keys ends the attested state. A `jwks_uri` is never attested:
+    /// its keys can change without this server knowing.
+    #[must_use]
+    pub fn is_attested(&self) -> bool {
+        let Some(attested) = self.attested_jkt.as_deref() else {
+            return false;
+        };
+        self.keys
+            .as_ref()
+            .and_then(ClientKeys::inline)
+            .is_some_and(|jwks| {
+                !jwks.keys.is_empty()
+                    && jwks
+                        .keys
+                        .iter()
+                        .all(|key| key.thumbprint().as_deref() == Some(attested))
+            })
     }
 
     /// The RFC 6749 §2.1 client type, from the registered auth method.
@@ -873,6 +905,28 @@ impl JwkEntry {
         }
     }
 
+    /// The RFC 7638 thumbprint; `None` if a member it covers is absent.
+    #[must_use]
+    pub fn thumbprint(&self) -> Option<String> {
+        let key = match &self.kty {
+            KeyType::Ec => JwkThumbprintKey::Ec {
+                crv: self.crv.as_deref()?,
+                x: self.x.as_deref()?,
+                y: self.y.as_deref()?,
+            },
+            KeyType::Rsa => JwkThumbprintKey::Rsa {
+                e: self.e.as_deref()?,
+                n: self.n.as_deref()?,
+            },
+            KeyType::Okp => JwkThumbprintKey::Okp {
+                crv: self.crv.as_deref()?,
+                x: self.x.as_deref()?,
+            },
+            KeyType::Other(_) => return None,
+        };
+        Some(key.thumbprint())
+    }
+
     /// Returns `true` when [`Self::decoding_key_for`] succeeds for `alg`.
     #[must_use]
     pub fn is_usable_for(&self, alg: JwsAlgorithm) -> bool {
@@ -994,6 +1048,10 @@ pub struct CreateOAuthClientParams<'a> {
     pub request_uris: Option<Vec<String>>,
     /// RP-Initiated Logout 1.0: Registered post-logout redirect URIs.
     pub post_logout_redirect_uris: Option<Vec<String>>,
+    /// The operating system a `vouch` CLI said it runs on.
+    pub os: Option<OperatingSystem>,
+    /// Thumbprint of the attested client key.
+    pub attested_jkt: Option<&'a str>,
 }
 
 /// Create a new OAuth client application.
@@ -1043,6 +1101,8 @@ pub async fn create_oauth_client(
         userinfo_signed_response_alg: params.userinfo_signed_response_alg,
         request_uris: params.request_uris.clone(),
         post_logout_redirect_uris: params.post_logout_redirect_uris.clone(),
+        os: params.os,
+        attested_jkt: params.attested_jkt.map(String::from),
     };
     doc.set_fapi_profile(params.fapi_profile.unwrap_or_default());
 
@@ -3075,6 +3135,8 @@ mod tests {
                 userinfo_signed_response_alg: None,
                 request_uris: None,
                 post_logout_redirect_uris: None,
+                os: None,
+                attested_jkt: None,
             },
         )
         .await

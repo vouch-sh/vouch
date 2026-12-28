@@ -145,54 +145,32 @@ async fn run_fapi_login(
     );
 
     // Step 1: Ensure the client is registered.
-    let client_id = ensure_client_registered(client, fapi_key).await?;
+    let mut client_id = ensure_client_registered(client, fapi_key).await?;
 
     // Step 2: Obtain a FIDO2 challenge from the server.
     let token_endpoint_url = format!("{server}/oauth/token");
-    let challenge_url = format!("{server}/oauth/fido2/challenge");
-
-    // The challenge endpoint requires `private_key_jwt` client
-    // authentication so the server can bind the issued state JWT to this
-    // client (and reject a state+assertion replayed under a different
-    // client at the token endpoint). FAPI 2.0 §5.3.2.1-8: the assertion
-    // audience is the issuer URL, the same value the token request uses.
-    let challenge_client_assertion = ClientAssertionBuilder::new(&client_id, server.as_str())
-        .build(fapi_key)
-        .context(tr!("err-failed-build-client-assertion-challenge-request"))?;
-
-    let challenge_dpop_proof = DpopProofBuilder::new("POST", &challenge_url)
-        .build(fapi_key)
-        .context(tr!("err-failed-build-dpop-proof-challenge-request"))?;
-
-    let interaction = FapiInteraction::new();
-    let fapi_headers = interaction.headers();
-
-    let challenge_form = serde_urlencoded::to_string(&Fido2ChallengeForm {
-        client_assertion_type: ClientAssertion::TYPE,
-        client_assertion: challenge_client_assertion.assertion,
-    })
-    .context(tr!("err-failed-encode-challenge-request"))?;
-
-    let response = client
-        .raw_client()
-        .post(&challenge_url)
-        .header("Content-Type", protocol::CONTENT_TYPE_FORM_URLENCODED)
-        .header(protocol::HEADER_DPOP, challenge_dpop_proof)
-        .header(fapi_headers[0].0, fapi_headers[0].1)
-        .header(fapi_headers[1].0, fapi_headers[1].1)
-        .body(challenge_form)
-        .send()
-        .await
-        .context(tr!("err-failed-request-fido2-challenge"))?;
-
-    let status = response.status();
-    if !status.is_success() {
-        let body = response.text().await.unwrap_or_default();
-        return Err(CliError::NetworkError(format!(
-            "challenge request failed (HTTP {status}): {body}"
-        ))
-        .into());
+    let mut reply = request_challenge(client, server, &client_id, fapi_key).await?;
+    if reply.is_unauthorized_client() {
+        // The server no longer accepts this registration, for example because
+        // its operator turned on VOUCH_REQUIRE_APP_ATTEST. Register again.
+        tracing::debug!("Client {client_id} is not authorized, re-registering");
+        Config::modify(|config| {
+            config.set_server_url(server.as_str());
+            config.clear_fapi();
+        })
+        .context(tr!("err-failed-save-fapi-registration-config"))?;
+        client_id = ensure_client_registered(client, fapi_key).await?;
+        reply = request_challenge(client, server, &client_id, fapi_key).await?;
     }
+    let response = match reply {
+        ChallengeReply::Issued(response) => response,
+        ChallengeReply::Refused { status, body } => {
+            return Err(CliError::NetworkError(format!(
+                "challenge request failed (HTTP {status}): {body}"
+            ))
+            .into());
+        }
+    };
 
     // RFC 9449 §8.2: Capture DPoP-Nonce from challenge response so we can
     // include it in the token request, avoiding a use_dpop_nonce rejection.
@@ -456,6 +434,75 @@ async fn run_fapi_login_with_nonce(
     finalize_login_output(&email, &expires_at_str, agent_stored);
 
     Ok(())
+}
+
+/// The server's answer to a FIDO2 challenge request.
+enum ChallengeReply {
+    Issued(reqwest::Response),
+    Refused {
+        status: reqwest::StatusCode,
+        body: String,
+    },
+}
+
+impl ChallengeReply {
+    /// Whether the server refused the client's registration itself.
+    fn is_unauthorized_client(&self) -> bool {
+        match self {
+            Self::Issued(_) => false,
+            Self::Refused { body, .. } => serde_json::from_str::<vouch_common::OAuthError>(body)
+                .is_ok_and(|e| e.error == "unauthorized_client"),
+        }
+    }
+}
+
+/// Request a FIDO2 challenge as `client_id`.
+///
+/// The challenge endpoint requires `private_key_jwt` client authentication so
+/// the server can bind the issued state JWT to this client (and reject a
+/// state+assertion replayed under a different client at the token endpoint).
+/// FAPI 2.0 §5.3.2.1-8: the assertion audience is the issuer URL, the same
+/// value the token request uses.
+async fn request_challenge(
+    client: &VouchClient,
+    server: &ServerUrl,
+    client_id: &str,
+    fapi_key: &ClientKey,
+) -> Result<ChallengeReply> {
+    let challenge_url = format!("{server}/oauth/fido2/challenge");
+    let client_assertion = ClientAssertionBuilder::new(client_id, server.as_str())
+        .build(fapi_key)
+        .context(tr!("err-failed-build-client-assertion-challenge-request"))?;
+    let dpop_proof = DpopProofBuilder::new("POST", &challenge_url)
+        .build(fapi_key)
+        .context(tr!("err-failed-build-dpop-proof-challenge-request"))?;
+    let form = serde_urlencoded::to_string(&Fido2ChallengeForm {
+        client_assertion_type: ClientAssertion::TYPE,
+        client_assertion: client_assertion.assertion,
+    })
+    .context(tr!("err-failed-encode-challenge-request"))?;
+    let interaction = FapiInteraction::new();
+    let fapi_headers = interaction.headers();
+
+    let response = client
+        .raw_client()
+        .post(&challenge_url)
+        .header("Content-Type", protocol::CONTENT_TYPE_FORM_URLENCODED)
+        .header(protocol::HEADER_DPOP, dpop_proof)
+        .header(fapi_headers[0].0, fapi_headers[0].1)
+        .header(fapi_headers[1].0, fapi_headers[1].1)
+        .body(form)
+        .send()
+        .await
+        .context(tr!("err-failed-request-fido2-challenge"))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(ChallengeReply::Issued(response));
+    }
+    Ok(ChallengeReply::Refused {
+        status,
+        body: response.text().await.unwrap_or_default(),
+    })
 }
 
 /// Ensure the FAPI client is registered, registering on demand if needed.

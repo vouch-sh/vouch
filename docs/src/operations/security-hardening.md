@@ -89,6 +89,49 @@ A malformed AAGUID extension fails the registration rather than being skipped. W
 also carries an AAGUID, the two are cross-checked and a disagreement fails the registration. There
 is no setting for any of this.
 
+## Client attestation
+
+`vouch` registers itself as an OAuth client the first time it logs in to a server. By default the
+server does not check that the client is genuine. Set `VOUCH_REQUIRE_APP_ATTEST=true` to require
+proof from Macs:
+
+```bash
+VOUCH_REQUIRE_APP_ATTEST=true
+```
+
+`vouch` on macOS must then prove, using Apple App Attest, that it is the signed release. The server
+checks Apple's certificate chain, the application ID, and that the proof covers the client key being
+registered.
+
+| Client | Off (default) | On |
+|--------|---------------|----|
+| Signed `vouch` release on macOS | Registers without a proof | Registers with a proof |
+| Unsigned `vouch` build on macOS | Registers | Refused |
+| `vouch` on Linux or Windows | Registers | Registers without a proof; these platforms offer none |
+| `vouch` too old to report its operating system, on any platform | Registers | Refused until upgraded |
+
+**The setting alone does not keep an imitation of `vouch` out.** The operating system is self-reported,
+so an imitation can say that it runs on Linux and register without a proof. The setting makes Macs
+supply proof; the [`client_attestation` policy](../admin/policies.md#preconfigured-policies) acts on
+it, for each organization that enables it. The policy refuses logins and enrollments from every client
+without a proof, which includes the genuine `vouch` on Linux and Windows.
+
+Turn the setting on if any organization on the server uses the policy. Leave it off on a closed
+network, where Macs cannot reach Apple.
+
+The proof describes the Mac when it registered. The server stores the result, not Apple's evidence, and
+reads it again at each login and token exchange. Changing the client's keys ends the attestation. Other
+OAuth clients are unaffected.
+
+- **Macs need macOS 27 or later**, with System Integrity Protection and Full Security on. Older Macs
+  cannot make the proof and are refused.
+- **Turning it on affects Macs that are already registered.** The signed release registers again,
+  with a proof, at the next `vouch login`. Until then the server refuses its token exchanges, but its
+  current session can still get SSH, AWS, and GitHub credentials until it expires.
+- **Macs must reach Apple.** Registration needs `*.appattest.apple.com` on port 443, without TLS
+  inspection. Later logins do not contact Apple unless `vouch` has to register again.
+- **It does not identify the Mac or its user**, and does not stop malware that runs the genuine `vouch`.
+
 ## Rate limiting
 
 Three tiers, applied per resolved client using a GCRA limiter. A client is an IPv4 address, or an
@@ -229,6 +272,7 @@ warning in a production log, treat it as an incident: see the
 - [ ] Client IP preserved if anything fronts the server — `VOUCH_TRUSTED_PROXIES` for a proxy that terminates TLS, or client IP preservation on a TCP-passthrough target group
 - [ ] `VOUCH_CERTIFICATION_TEST_TOKEN` **unset**
 - [ ] `VOUCH_METRICS_BEARER_TOKEN` set to a strong random value if metrics are scraped
+- [ ] `VOUCH_REQUIRE_APP_ATTEST=true` if an organization uses the `client_attestation` policy
 - [ ] `VOUCH_ALLOWED_AAGUIDS` set if you restrict enrollment to particular authenticator models
       (verified attestation chains are always required and need no configuration)
 - [ ] TLS terminated in Vouch where possible; HSTS present either way

@@ -777,7 +777,8 @@ pub(crate) fn catalog_json() -> String {
 
 /// A row of the generated field-reference table.
 pub(crate) struct FieldRefRow {
-    pub name: &'static str,
+    /// The attribute as policy text spells it.
+    pub path: String,
     pub type_label: String,
     pub sample: String,
 }
@@ -788,10 +789,21 @@ pub(crate) struct FieldRefGroup {
     pub rows: Vec<FieldRefRow>,
 }
 
-/// The reference table, grouped with translated headings, valued from the
+/// The reference table, grouped with translated headings: the device fields and
+/// the client attribute, valued from the
 /// same sample device the playground tests against.
 pub(crate) fn field_reference_groups() -> Vec<FieldRefGroup> {
     let record = super::posture_input::posture_fields(&sample_posture());
+    // Not in DEVICE_FIELDS: the server decides it, and the builder, whose
+    // conditions are all about the device, does not offer it.
+    let client = FieldRefGroup {
+        label: Tr::new("admin-policies-group-client").to_string(),
+        rows: vec![FieldRefRow {
+            path: "context.client.attested".to_string(),
+            type_label: type_label(FieldKind::Bool),
+            sample: render_value(&Value::Bool(true)),
+        }],
+    };
     FieldGroup::ALL
         .iter()
         .map(|group| FieldRefGroup {
@@ -800,12 +812,13 @@ pub(crate) fn field_reference_groups() -> Vec<FieldRefGroup> {
                 .iter()
                 .filter(|f| f.group == *group)
                 .map(|f| FieldRefRow {
-                    name: f.name,
+                    path: format!("context.device.{}", f.name),
                     type_label: type_label(f.kind),
                     sample: record.get(f.name).map_or_default(render_value),
                 })
                 .collect(),
         })
+        .chain(std::iter::once(client))
         .collect()
 }
 

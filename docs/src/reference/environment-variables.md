@@ -228,6 +228,12 @@ These optional variables configure download links displayed in the server UI.
 | `VOUCH_DB_ACQUIRE_TIMEOUT_SECS` | No | `3` | How long a request waits for a free connection before failing. Keep it under 5 so it plus an outbound call (up to 5 seconds) fits inside the 10-second request timeout. |
 | `DSQL_USER` | No | `admin` | **Not `VOUCH_`-prefixed.** Database username for Aurora DSQL when the connection URL carries none. |
 
+## Client Attestation
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `VOUCH_REQUIRE_APP_ATTEST` | No | `false` | Accept `vouch` on macOS only if it proves with Apple App Attest that it is the signed release. Macs then need macOS 27 or later and must reach `*.appattest.apple.com`. Also refuses, on every platform, a `vouch` too old to report its operating system. Needed by the `client_attestation` policy. See [Client attestation](../operations/security-hardening.md#client-attestation). |
+
 ## Authenticator Policy
 
 | Variable | Required | Default | Description |

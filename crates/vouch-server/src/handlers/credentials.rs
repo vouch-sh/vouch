@@ -28,6 +28,18 @@ use crate::redact_email;
 use crate::services::auth::ValidatedResourceToken;
 use vouch_common::aws::Arn;
 
+/// Whether the client `token` was issued to is attested, for the audit log.
+/// `None` if no client is registered: browser sessions have none.
+async fn client_attested(state: &AppState, token: &ValidatedResourceToken) -> Option<bool> {
+    match db::get_oauth_client_by_client_id(&state.store, &token.client_id).await {
+        Ok(client) => client.map(|client| client.is_attested()),
+        Err(e) => {
+            tracing::warn!("Audit event will not record client attestation: {e}");
+            None
+        }
+    }
+}
+
 /// Issue an SSH certificate for the authenticated user.
 ///
 /// POST /v1/credentials/ssh
@@ -145,6 +157,7 @@ pub(crate) async fn issue_ssh_certificate(
             CredentialAuditEnvelope {
                 org_id: user.org_id.clone(),
                 authenticator_id: token.authenticator_id.clone(),
+                client_attested: client_attested(&state, &token).await,
                 ..CredentialAuditEnvelope::succeeded(db::CERTIFICATE_ISSUED, &client_info)
             }
             .attributed_to(token.dpop_source.as_ref()),
@@ -550,6 +563,7 @@ pub(crate) async fn get_aws_token(
             CredentialAuditEnvelope {
                 org_id: ctx.org.as_ref().map(|o| o.id.clone()),
                 authenticator_id: ctx.token.authenticator_id.clone(),
+                client_attested: client_attested(&state, &ctx.token).await,
                 ..CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, &client_info)
             }
             .attributed_to(ctx.token.dpop_source.as_ref()),
@@ -788,6 +802,7 @@ pub(crate) async fn get_github_token(
             CredentialAuditEnvelope {
                 org_id: Some(org_id.to_string()),
                 authenticator_id: token.authenticator_id.clone(),
+                client_attested: client_attested(&state, &token).await,
                 ..CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, &client_info)
             }
             .attributed_to(token.dpop_source.as_ref()),
@@ -1403,6 +1418,81 @@ mod tests {
              both are anchored on the request's arrival instant",
             token_expires_at.as_second(),
         );
+    }
+
+    /// The audit event says whether the client was attested, and says nothing
+    /// for a session that no registered client holds.
+    #[tokio::test]
+    async fn test_aws_token_audit_records_client_attestation() {
+        let state = test_app_state_with_rsa_key().await;
+        let config = state.config();
+        let app = router::build_app(state.clone(), &config).expect("build app");
+        let user = create_test_user(&state.store, "aws-attested@example.com").await;
+        let auth_id = create_test_authenticator(&state.store, &user.id).await;
+
+        // Both clients register the key the test harness signs with; only the
+        // second attested to it.
+        let mut client_ids = Vec::new();
+        let mut attested_jkt = None;
+        for _ in 0..2 {
+            let client = create_test_client(
+                &state.store,
+                &user.id,
+                TestClientSpec {
+                    jwks: TestJwks::Shared,
+                    attested_jkt: attested_jkt.take(),
+                    ..Default::default()
+                },
+            )
+            .await;
+            attested_jkt = db::get_oauth_client_by_client_id(&state.store, &client.client_id)
+                .await
+                .expect("query client")
+                .and_then(|client| client.keys)
+                .and_then(|keys| keys.inline()?.keys.first()?.thumbprint());
+            assert!(
+                attested_jkt.is_some(),
+                "the shared test key has a thumbprint"
+            );
+            client_ids.push(client.client_id);
+        }
+
+        let mut recorded = Vec::new();
+        for client_id in &client_ids {
+            let token = create_test_session_with(
+                &state,
+                TestSessionSpec {
+                    user_id: &user.id,
+                    email: &user.email,
+                    auth_id: Some(&auth_id),
+                    client_id: Some(client_id),
+                    ..Default::default()
+                },
+            )
+            .await;
+            let (status, body) = http_get(
+                &app,
+                "/v1/credentials/aws/token",
+                &[("Authorization", &format!("Bearer {token}"))],
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            let events = state
+                .audit
+                .query_events(&AuditEventFilter {
+                    event_types: Some(vec!["aws_credential".to_string()]),
+                    ..Default::default()
+                })
+                .await
+                .expect("query audit events");
+            let newest = events
+                .iter()
+                .max_by_key(|event| event.id.clone())
+                .expect("an audit event");
+            let data: serde_json::Value = serde_json::from_str(&newest.data).expect("event data");
+            recorded.push(data.get("client_attested").cloned());
+        }
+        assert_eq!(recorded, [Some(false.into()), Some(true.into())]);
     }
 
     /// Generate an EC P-256 DPoP key pair and return the signer + public JWK.

@@ -55,6 +55,7 @@ pub(crate) enum PreconfiguredSlug {
     MdmEnrollment,
     PlatformIntegrity,
     OsRecency,
+    ClientAttestation,
     IssuanceRateLimit,
     ExchangeRateLimit,
     FailedLoginBurst,
@@ -75,6 +76,7 @@ impl PreconfiguredSlug {
             Self::MdmEnrollment => "mdm_enrollment",
             Self::PlatformIntegrity => "platform_integrity",
             Self::OsRecency => "os_recency",
+            Self::ClientAttestation => "client_attestation",
             Self::IssuanceRateLimit => "issuance_rate_limit",
             Self::ExchangeRateLimit => "exchange_rate_limit",
             Self::FailedLoginBurst => "failed_login_burst",
@@ -99,6 +101,9 @@ impl PreconfiguredSlug {
                 Tr::new("admin-policies-name-platform-integrity").to_string()
             }
             Self::OsRecency => Tr::new("admin-policies-name-os-recency").to_string(),
+            Self::ClientAttestation => {
+                Tr::new("admin-policies-name-client-attestation").to_string()
+            }
             Self::IssuanceRateLimit => {
                 Tr::new("admin-policies-name-issuance-rate-limit").to_string()
             }
@@ -133,6 +138,9 @@ impl PreconfiguredSlug {
                 Tr::new("admin-policies-desc-platform-integrity").to_string()
             }
             Self::OsRecency => Tr::new("admin-policies-desc-os-recency").to_string(),
+            Self::ClientAttestation => {
+                Tr::new("admin-policies-desc-client-attestation").to_string()
+            }
             Self::IssuanceRateLimit => {
                 Tr::new("admin-policies-desc-issuance-rate-limit").to_string()
             }
@@ -165,6 +173,7 @@ impl std::str::FromStr for PreconfiguredSlug {
             "mdm_enrollment" => Ok(Self::MdmEnrollment),
             "platform_integrity" => Ok(Self::PlatformIntegrity),
             "os_recency" => Ok(Self::OsRecency),
+            "client_attestation" => Ok(Self::ClientAttestation),
             "issuance_rate_limit" => Ok(Self::IssuanceRateLimit),
             "exchange_rate_limit" => Ok(Self::ExchangeRateLimit),
             "failed_login_burst" => Ok(Self::FailedLoginBurst),
@@ -219,6 +228,10 @@ pub(crate) const PRECONFIGURED_POLICIES: &[PreconfiguredPolicy] = &[
     PreconfiguredPolicy {
         slug: PreconfiguredSlug::OsRecency,
         policy_text: include_str!("policies/os_recency.dw"),
+    },
+    PreconfiguredPolicy {
+        slug: PreconfiguredSlug::ClientAttestation,
+        policy_text: include_str!("policies/client_attestation.dw"),
     },
     // ── Temporal policies (event-history conditions) ─────────────────
     PreconfiguredPolicy {

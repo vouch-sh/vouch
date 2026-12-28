@@ -49,6 +49,10 @@ pub(crate) mod signature {
     pub(crate) const ECDSA_SHA256: ObjectIdentifier =
         ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
 
+    /// `ecdsa-with-SHA384` — RFC 5758 Section 3.2.
+    pub(crate) const ECDSA_SHA384: ObjectIdentifier =
+        ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+
     /// `sha256WithRSAEncryption` — RFC 4055 Section 5.
     pub(crate) const RSA_SHA256: ObjectIdentifier =
         ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11");
@@ -69,6 +73,9 @@ pub(crate) mod curve {
     /// `prime256v1` / P-256 — RFC 5480 Section 2.1.1.1.
     pub(crate) const PRIME256V1: ObjectIdentifier =
         ObjectIdentifier::new_unwrap("1.2.840.10045.3.1.7");
+
+    /// `secp384r1` / P-384 — RFC 5480 Section 2.1.1.1.
+    pub(crate) const SECP384R1: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.3.132.0.34");
 }
 
 /// X.509 extensions this server reads.
@@ -80,6 +87,14 @@ pub(crate) mod extension {
     /// Carries the authenticator's AAGUID, wrapped in two OCTET STRINGs.
     pub(crate) const FIDO_GEN_CE_AAGUID: ObjectIdentifier =
         ObjectIdentifier::new_unwrap("1.3.6.1.4.1.45724.1.1.4");
+
+    /// Apple App Attest: the nonce the attestation covers.
+    pub(crate) const APPLE_ATTEST_NONCE: ObjectIdentifier =
+        ObjectIdentifier::new_unwrap("1.2.840.113635.100.8.2");
+
+    /// Apple App Attest: the access policy of the attested key.
+    pub(crate) const APPLE_ATTEST_KEY_POLICY: ObjectIdentifier =
+        ObjectIdentifier::new_unwrap("1.2.840.113635.100.8.6");
 }
 
 #[cfg(test)]
@@ -96,10 +111,12 @@ mod tests {
         assert_eq!(public_key::RSA.to_string(), "1.2.840.113549.1.1.1");
         assert_eq!(public_key::ED25519.to_string(), "1.3.101.112");
         assert_eq!(signature::ECDSA_SHA256.to_string(), "1.2.840.10045.4.3.2");
+        assert_eq!(signature::ECDSA_SHA384.to_string(), "1.2.840.10045.4.3.3");
         assert_eq!(signature::RSA_SHA256.to_string(), "1.2.840.113549.1.1.11");
         assert_eq!(signature::RSA_SHA384.to_string(), "1.2.840.113549.1.1.12");
         assert_eq!(signature::RSA_SHA512.to_string(), "1.2.840.113549.1.1.13");
         assert_eq!(curve::PRIME256V1.to_string(), "1.2.840.10045.3.1.7");
+        assert_eq!(curve::SECP384R1.to_string(), "1.3.132.0.34");
         assert_eq!(
             extension::FIDO_GEN_CE_AAGUID.to_string(),
             "1.3.6.1.4.1.45724.1.1.4"
@@ -114,6 +131,7 @@ mod tests {
         let public_keys = [public_key::EC, public_key::RSA];
         let signatures = [
             signature::ECDSA_SHA256,
+            signature::ECDSA_SHA384,
             signature::RSA_SHA256,
             signature::RSA_SHA384,
             signature::RSA_SHA512,

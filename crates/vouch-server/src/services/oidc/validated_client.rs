@@ -15,9 +15,11 @@
 
 use std::ops::Deref;
 
+use crate::config::ServerConfig;
 use crate::db::OAuthClient;
 use crate::error::{OAuthErrorCode, ServiceError};
 use crate::services::oidc::RESPONSE_TYPE_CODE;
+use crate::services::oidc::client_attestation;
 use crate::services::oidc::grant_type::OAuthGrantType;
 
 /// An [`OAuthClient`] checked against the operation it is about to perform.
@@ -40,7 +42,9 @@ pub struct AuthorizeRejection {
 
 impl ValidatedOAuthClient {
     /// Token endpoint: the handler has authenticated `client`; this checks
-    /// its registered `grant_types` (RFC 7591 §2) for `grant`.
+    /// its registered `grant_types` (RFC 7591 §2) for `grant`, and that a
+    /// `vouch` CLI still meets the attestation rules it registered under (see
+    /// [`client_attestation::check_registered`]).
     ///
     /// # Errors
     /// RFC 6749 §5.2 `unauthorized_client`: "The authenticated client is not
@@ -48,15 +52,16 @@ impl ValidatedOAuthClient {
     pub(crate) fn for_grant(
         client: OAuthClient,
         grant: OAuthGrantType,
+        config: &ServerConfig,
     ) -> Result<Self, ServiceError> {
-        if client.is_authorized_for_grant(grant.as_str()) {
-            Ok(Self { client })
-        } else {
-            Err(ServiceError::oauth(
+        if !client.is_authorized_for_grant(grant.as_str()) {
+            return Err(ServiceError::oauth(
                 OAuthErrorCode::UnauthorizedClient,
                 format!("Client is not authorized for {} grant", grant.as_str()),
-            ))
+            ));
         }
+        client_attestation::check_registered(&client, config)?;
+        Ok(Self { client })
     }
 
     /// Authorization endpoint: RFC 7591 §2 defines `response_types` as the

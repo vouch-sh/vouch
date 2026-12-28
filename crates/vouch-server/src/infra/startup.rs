@@ -671,6 +671,7 @@ async fn build_app_state(
         policy: Default::default(),
         idps,
         client_cert_trust,
+        app_attest_trust: Default::default(),
     });
 
     // Per-org issuer signing keys exist only when the document store encrypts

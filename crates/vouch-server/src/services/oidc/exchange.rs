@@ -831,6 +831,7 @@ pub(crate) async fn exchange_token(
             &subject_session.user_id,
             subject_email,
             db::CredentialAuditEnvelope {
+                client_attested: Some(params.client.is_attested()),
                 ..db::CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, params.client_info)
             },
             &db::TokenExchangeDetails {
@@ -1001,6 +1002,7 @@ async fn issue_id_token(
             &subject_session.user_id,
             ctx.email,
             db::CredentialAuditEnvelope {
+                client_attested: Some(ctx.client.is_attested()),
                 ..db::CredentialAuditEnvelope::succeeded(db::TOKEN_ISSUED, ctx.client_info)
             },
             &db::TokenExchangeDetails {

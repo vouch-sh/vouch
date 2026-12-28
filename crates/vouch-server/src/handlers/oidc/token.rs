@@ -810,6 +810,7 @@ async fn handle_authorization_code_grant(
     let authenticated_client = match ValidatedOAuthClient::for_grant(
         authenticated_client,
         OAuthGrantType::AuthorizationCode,
+        &state.config(),
     ) {
         Ok(client) => client,
         Err(e) => return e.into_oauth_response().into_response(),
@@ -955,6 +956,7 @@ async fn handle_client_credentials_grant(
     let authenticated_client = match ValidatedOAuthClient::for_grant(
         authenticated_client,
         OAuthGrantType::ClientCredentials,
+        &state.config(),
     ) {
         Ok(client) => client,
         Err(e) => return e.into_oauth_response().into_response(),
@@ -1319,6 +1321,7 @@ async fn handle_token_exchange_grant(
     let authenticated_client = match ValidatedOAuthClient::for_grant(
         authenticated_client,
         OAuthGrantType::TokenExchange,
+        &state.config(),
     ) {
         Ok(client) => client,
         Err(e) => return e.into_oauth_response().into_response(),
@@ -1524,11 +1527,14 @@ async fn handle_fido2_assertion_grant(
     // (`vouch-cli/src/fapi/registration.rs`); this enforces that contract. The
     // response omits the `WWW-Authenticate` challenge — `unauthorized_client`
     // is a grant-authorization failure, not a client-authentication failure.
-    let jwt_authenticated =
-        match ValidatedOAuthClient::for_grant(jwt_authenticated, OAuthGrantType::Fido2Assertion) {
-            Ok(client) => client,
-            Err(e) => return e.into_oauth_response().into_response(),
-        };
+    let jwt_authenticated = match ValidatedOAuthClient::for_grant(
+        jwt_authenticated,
+        OAuthGrantType::Fido2Assertion,
+        &state.config(),
+    ) {
+        Ok(client) => client,
+        Err(e) => return e.into_oauth_response().into_response(),
+    };
 
     let audience = match resolve_token_audience(None, resource.as_deref(), &jwt_authenticated) {
         Ok(aud) => aud,

@@ -69,7 +69,7 @@ Three things regularly surprise operators here:
 | `/oauth/par` | POST | Client auth | Authentication |
 | `/oauth/fido2/challenge` | POST | None | Authentication |
 | `/oauth/device` | POST | Client auth (RFC 8628 §3.1); enrolling requires CLI 2026.9.4 or later | Authentication |
-| `/oauth/register` | POST | None (RFC 7591) | Authentication |
+| `/oauth/register` | POST | None (RFC 7591); `vouch` on macOS [proves it is the signed release](../operations/security-hardening.md#client-attestation) if `VOUCH_REQUIRE_APP_ATTEST` is on | Authentication |
 | `/oauth/register/{client_id}` | GET/PUT/DELETE | Registration access token | Authentication |
 | `/oauth/authorize` | GET | Session | General |
 | `/oauth/introspect` | POST | Client auth | General |

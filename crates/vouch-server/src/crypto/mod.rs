@@ -6,6 +6,7 @@
 //! NitroTPM-attested KMS decryption, and encoding utilities.
 
 pub mod alg;
+pub(crate) mod app_attest;
 pub mod attestation_chain;
 pub(crate) mod cose;
 pub(crate) mod document_crypto;

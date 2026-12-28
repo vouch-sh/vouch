@@ -438,3 +438,7 @@ Each user:
 3. Registers their YubiKey through the browser's WebAuthn prompt (touch + PIN)
 
 After enrollment, daily login uses the CLI (`vouch login`) with no browser required.
+
+> **Leave `VOUCH_REQUIRE_APP_ATTEST` off.** It is off by default. When it is on, a Mac must reach
+> Apple's `*.appattest.apple.com` to register, so Macs on an isolated network cannot log in. See
+> [Client attestation](../operations/security-hardening.md#client-attestation).
