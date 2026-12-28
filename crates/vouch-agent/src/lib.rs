@@ -57,7 +57,7 @@ pub mod wire;
 #[cfg(unix)]
 pub mod audit;
 #[cfg(target_os = "macos")]
-mod code_signature;
+pub mod code_signature;
 #[cfg(unix)]
 pub mod daemon;
 #[cfg(unix)]

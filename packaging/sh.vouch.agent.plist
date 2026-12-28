@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
     <!-- Homebrew users: use `brew services start vouch` instead of this plist.
-         This file is for manual/MDM installations where vouch-agent is placed
-         in /usr/local/bin/. -->
+         This file is for manual/MDM installations where /usr/local/bin/vouch-agent
+         links to vouch-agent in Vouch.app/Contents/MacOS/. -->
 
     <key>Label</key>
     <string>sh.vouch.agent</string>

@@ -1486,7 +1486,7 @@ fn saved_config_holding_a_registration_token_is_owner_only() {
 }
 
 // -----------------------------------------------------------------
-// External readers: terraform-provider-vouch and the Playwright harness
+// External reader: the Playwright harness
 // read `servers.<hostname>.token` from `<config>/vouch/config.json`.
 // -----------------------------------------------------------------
 

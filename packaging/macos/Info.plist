@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The release build sets both version keys. -->
+    <key>CFBundleIdentifier</key>
+    <string>sh.vouch.cli</string>
+    <key>CFBundleName</key>
+    <string>Vouch</string>
+    <key>CFBundleExecutable</key>
+    <string>vouch</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>0.0.0</string>
+    <!-- No Dock icon or menu bar: this bundle holds command-line programs. -->
+    <key>LSUIElement</key>
+    <true/>
+</dict>
+</plist>

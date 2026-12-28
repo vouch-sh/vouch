@@ -5,22 +5,29 @@
 //! (registered via [`init_default_store`] at startup) to store and retrieve
 //! the [`ClientKeyFile`] JSON:
 //!
-//! - **macOS**: Security framework (Keychain)
+//! - **macOS**: Security framework (Keychain); development builds only
 //! - **Linux**: Secret Service (GNOME Keyring / KDE Wallet) or `keyutils`
 //! - **Windows**: Windows Credential Manager (DPAPI)
 //!
 //! All functions return [`FapiError::KeychainAccess`] on failure, allowing
 //! callers to fall back to file-based storage (e.g., in CI/headless environments).
+//!
+//! A macOS release build uses none of this: its key is in the Secure Enclave
+//! (`secure_enclave`), with no fallback.
 
 use super::error::FapiError;
 use super::key::{ClientKey, ClientKeyFile};
+#[cfg(target_os = "macos")]
+use super::secure_enclave;
 use crate::tr;
+#[cfg(target_os = "macos")]
+use vouch_agent::code_signature;
 use vouch_common::paths;
 
 /// Keyring service name for vouch credentials.
 ///
-/// Stable format: terraform-provider-vouch (`cli_login`) and the Playwright test harness read the
-/// CLI's session from outside this repo using these two names; a test pins them.
+/// Stable format: the Playwright test harness reads the CLI's session from
+/// outside this repo using these two names; a test pins them.
 const SERVICE: &str = "vouch";
 /// Keyring account name for the FAPI client key.
 const ACCOUNT: &str = "client_key";
@@ -90,9 +97,10 @@ pub fn save_to_keychain(key_file: &ClientKeyFile) -> Result<(), FapiError> {
         .map_err(|e| FapiError::KeychainAccess(e.to_string()))
 }
 
-/// Load a [`ClientKey`] from the OS keychain or disk (read-only).
+/// Load the [`ClientKey`] (read-only).
 ///
-/// Checks sources in order:
+/// A macOS release build looks only in the Secure Enclave. Other builds check,
+/// in order:
 /// 1. OS keychain (preferred — encrypted at rest)
 /// 2. `$XDG_DATA_HOME/vouch/client_key.json` (fallback)
 ///
@@ -101,6 +109,14 @@ pub fn save_to_keychain(key_file: &ClientKeyFile) -> Result<(), FapiError> {
 /// This is intentionally non-fatal: resource requests fall back to `Bearer`
 /// auth when no key is available.
 pub fn load_client_key() -> Option<ClientKey> {
+    #[cfg(target_os = "macos")]
+    if code_signature::self_is_release_build(code_signature::VOUCH_CLI) {
+        return secure_enclave::load()
+            .inspect_err(|e| tracing::warn!("Cannot load the Secure Enclave client key: {e}"))
+            .ok()
+            .flatten();
+    }
+
     // 1. Try the OS keychain first.
     match load_from_keychain() {
         Ok(Some(key_file)) => match ClientKey::from_key_file(&key_file) {
@@ -144,9 +160,10 @@ pub fn load_client_key() -> Option<ClientKey> {
     }
 }
 
-/// Load the FAPI client key, checking keychain and disk, or generate a new one.
+/// Load the FAPI client key, or generate a new one.
 ///
-/// Checks sources in order:
+/// A macOS release build uses only the Secure Enclave and fails without it.
+/// Other builds check, in order:
 /// 1. OS keychain (preferred — encrypted at rest)
 /// 2. `$XDG_DATA_HOME/vouch/client_key.json` (fallback — migrated to keychain if possible)
 /// 3. Generate new key → save to keychain (or file if keychain unavailable)
@@ -160,6 +177,12 @@ pub fn load_client_key() -> Option<ClientKey> {
 /// Returns an error if the key cannot be loaded, generated, or saved.
 pub fn load_or_create_client_key() -> anyhow::Result<ClientKey> {
     use anyhow::Context;
+
+    #[cfg(target_os = "macos")]
+    if code_signature::self_is_release_build(code_signature::VOUCH_CLI) {
+        return secure_enclave::load_or_create()
+            .context(tr!("err-failed-generate-fapi-client-key"));
+    }
 
     // 1. Try existing key (keychain → disk, read-only).
     if let Some(key) = load_client_key() {

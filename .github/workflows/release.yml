@@ -647,8 +647,9 @@ jobs:
             end
 
             def install
-              bin.install "vouch"
-              bin.install "vouch-agent"
+              prefix.install "Vouch.app"
+              bin.install_symlink prefix/"Vouch.app/Contents/MacOS/vouch"
+              bin.install_symlink prefix/"Vouch.app/Contents/MacOS/vouch-agent"
               generate_completions_from_executable(bin/"vouch", "completions")
             end
 

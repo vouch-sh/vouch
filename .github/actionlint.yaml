@@ -1,0 +1,15 @@
+# actionlint 1.7.12 lags GitHub's workflow syntax. Each entry covers one valid
+# construct; drop it once upstream supports it.
+self-hosted-runner:
+  labels:
+    # GitHub-hosted, but not in actionlint's list yet.
+    - xcode-27
+paths:
+  .github/workflows/ami.yml:
+    ignore:
+      # `concurrency.queue`: rhysd/actionlint#657.
+      - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/release.yml:
+    ignore:
+      # `$/` self-repository references: rhysd/actionlint#711.
+      - 'reusable workflow call "\$/[^"]+" at "uses" is not following the format'

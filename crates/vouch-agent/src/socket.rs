@@ -173,7 +173,7 @@ impl PeerRequirement {
     /// disk, after which its own signature no longer validates.
     pub(crate) fn for_ipc_clients() -> Self {
         #[cfg(target_os = "macos")]
-        if code_signature::self_is_release_build() {
+        if code_signature::self_is_release_build(code_signature::VOUCH_AGENT) {
             return Self::SignedAs(code_signature::VOUCH_CLI);
         }
         Self::SameUser

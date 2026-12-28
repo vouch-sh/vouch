@@ -15,14 +15,16 @@
 //! - **DPoP binding** prevents token theft even if the client key is compromised
 //! - The `private_key_jwt` + DPoP combination prevents stolen authorization code attacks
 //!
-//! Keys are stored in the OS keychain when available (see [`super::key_store`]),
-//! falling back to JSON files on disk with 0600 permissions. Enterprise
-//! deployments can further tighten security by:
+//! A macOS release build keeps the key in the Secure Enclave, which never
+//! releases it. Other builds hold a software key in the OS keychain when
+//! available (see [`super::key_store`]), falling back to a JSON file on disk
+//! with 0600 permissions. Enterprise deployments can further tighten security
+//! by:
 //! 1. Disabling open registration (require MDM-issued software statements)
 //! 2. Binding `client_id` to FIDO2 `credential_id` at first registration
-//! 3. Using Secure Enclave / TPM for client key generation
 
 use std::path::Path;
+use std::sync::Arc;
 
 use aws_lc_rs::{
     rand::SystemRandom,
@@ -30,32 +32,93 @@ use aws_lc_rs::{
 };
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use jsonwebtoken::EncodingKey;
+#[cfg(target_os = "macos")]
+use security_framework::key::SecKey;
 use serde::{Deserialize, Serialize};
 use vouch_common::jwk::JwkThumbprintKey;
+use vouch_common::protocol::JWS_ALG_ES256;
 use zeroize::Zeroizing;
 
 use super::error::FapiError;
+#[cfg(target_os = "macos")]
+use super::secure_enclave;
 use vouch_common::fs;
 
-/// ES256 client keypair with associated metadata.
-///
-/// The private key material is stored in a `Zeroizing` wrapper
-/// to ensure it is cleared from memory when dropped.
+/// The signature algorithm of a [`ClientKey`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientKeyAlgorithm {
+    /// ECDSA with P-256 and SHA-256.
+    Es256,
+}
+
+impl ClientKeyAlgorithm {
+    /// The algorithm a stored key's JWK `kty` and `crv` select.
+    fn from_jwk_type(kty: &str, crv: &str) -> Result<Self, FapiError> {
+        match (kty, crv) {
+            ("EC", "P-256") => Ok(Self::Es256),
+            _ => Err(FapiError::InvalidKeyFormat(format!(
+                "unsupported key type: kty={kty}, crv={crv}"
+            ))),
+        }
+    }
+
+    /// The JWS `alg` value.
+    #[must_use]
+    pub const fn jws_alg(self) -> &'static str {
+        match self {
+            Self::Es256 => JWS_ALG_ES256,
+        }
+    }
+}
+
+/// Client keypair with associated metadata.
+#[derive(Clone)]
 pub struct ClientKey {
-    /// The ECDSA key pair used for signing.
-    key_pair: EcdsaKeyPair,
-    /// PKCS#8 DER-encoded private key, zeroized on drop.
-    der_bytes: Zeroizing<Vec<u8>>,
+    /// Where the private key is, and how to sign with it.
+    signer: Signer,
+    /// The key's signature algorithm.
+    algorithm: ClientKeyAlgorithm,
     /// Key ID (JWK thumbprint per RFC 7638).
     kid: String,
+}
+
+/// The private half of a [`ClientKey`].
+#[derive(Clone)]
+enum Signer {
+    /// A key in this process's memory.
+    Software {
+        /// The ECDSA key pair used for signing.
+        key_pair: Arc<EcdsaKeyPair>,
+        /// PKCS#8 DER-encoded private key, zeroized on drop.
+        der_bytes: Zeroizing<Vec<u8>>,
+    },
+    /// A key only the Secure Enclave can use.
+    #[cfg(target_os = "macos")]
+    SecureEnclave {
+        /// Reference to the key in the Enclave.
+        key: SecKey,
+        /// Its public key, as an uncompressed point.
+        public_point: Vec<u8>,
+    },
+}
+
+impl Signer {
+    /// The public key as an uncompressed P-256 point.
+    fn public_point(&self) -> &[u8] {
+        match self {
+            Self::Software { key_pair, .. } => key_pair.public_key().as_ref(),
+            #[cfg(target_os = "macos")]
+            Self::SecureEnclave { public_point, .. } => public_point,
+        }
+    }
 }
 
 impl std::fmt::Debug for ClientKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ClientKey")
             .field("kid", &self.kid)
-            .field("der_bytes", &"[REDACTED]")
+            .field("algorithm", &self.algorithm)
+            .field("signer", &"[REDACTED]")
             .finish()
     }
 }
@@ -96,8 +159,8 @@ pub struct ClientKeyFile {
     pub kid: String,
     /// Base64url-encoded PKCS#8 DER private key bytes.
     ///
-    /// Stable format: terraform-provider-vouch (`cli_login`) and the Playwright test harness read the
-    /// CLI's session from outside this repo using this field name and encoding; a test pins it.
+    /// Stable format: the Playwright test harness reads the CLI's session from
+    /// outside this repo using this field name and encoding; a test pins it.
     pub pkcs8: String,
 }
 
@@ -135,14 +198,34 @@ impl ClientKey {
 
         let der_bytes = Zeroizing::new(pkcs8_bytes.as_ref().to_vec());
 
-        let (x, y) = extract_ec_coordinates(&key_pair)?;
-        let kid = compute_thumbprint(&x, &y);
+        Self::new(
+            Signer::Software {
+                key_pair: Arc::new(key_pair),
+                der_bytes,
+            },
+            ClientKeyAlgorithm::Es256,
+        )
+    }
 
+    fn new(signer: Signer, algorithm: ClientKeyAlgorithm) -> Result<Self, FapiError> {
+        let (x, y) = extract_ec_coordinates(signer.public_point())?;
         Ok(Self {
-            key_pair,
-            der_bytes,
-            kid,
+            signer,
+            algorithm,
+            kid: compute_thumbprint(&x, &y),
         })
+    }
+
+    /// Wrap a P-256 key held by the Secure Enclave.
+    #[cfg(target_os = "macos")]
+    pub(super) fn from_secure_enclave(
+        key: SecKey,
+        public_point: Vec<u8>,
+    ) -> Result<Self, FapiError> {
+        Self::new(
+            Signer::SecureEnclave { key, public_point },
+            ClientKeyAlgorithm::Es256,
+        )
     }
 
     /// Reconstruct a `ClientKey` from a [`ClientKeyFile`].
@@ -155,6 +238,7 @@ impl ClientKey {
     /// Returns [`FapiError::InvalidKeyFormat`] if the format is incorrect.
     /// Returns [`FapiError::ThumbprintComputation`] if the thumbprint mismatches.
     pub fn from_key_file(key_file: &ClientKeyFile) -> Result<Self, FapiError> {
+        let algorithm = ClientKeyAlgorithm::from_jwk_type(&key_file.kty, &key_file.crv)?;
         let pkcs8_der = URL_SAFE_NO_PAD
             .decode(&key_file.pkcs8)
             .map_err(|e| FapiError::InvalidKeyFormat(format!("base64url decode error: {e}")))?;
@@ -164,21 +248,20 @@ impl ClientKey {
         let key_pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der_bytes)
             .map_err(|e| FapiError::InvalidKeyFormat(format!("PKCS#8 parse error: {e}")))?;
 
-        let (x, y) = extract_ec_coordinates(&key_pair)?;
-        let computed_kid = compute_thumbprint(&x, &y);
-
-        if computed_kid != key_file.kid {
+        let key = Self::new(
+            Signer::Software {
+                key_pair: Arc::new(key_pair),
+                der_bytes,
+            },
+            algorithm,
+        )?;
+        if key.kid != key_file.kid {
             return Err(FapiError::InvalidKeyFormat(format!(
                 "key ID mismatch: stored={}, computed={}",
-                key_file.kid, computed_kid
+                key_file.kid, key.kid
             )));
         }
-
-        Ok(Self {
-            key_pair,
-            der_bytes,
-            kid: computed_kid,
-        })
+        Ok(key)
     }
 
     /// Load a `ClientKey` from a JSON key file on disk.
@@ -225,10 +308,21 @@ impl ClientKey {
     ///
     /// # Errors
     ///
+    /// Returns [`FapiError::KeySave`] for a Secure Enclave key, whose private
+    /// half cannot be exported.
     /// Returns [`FapiError::ThumbprintComputation`] if coordinates cannot be extracted.
     pub fn to_key_file(&self) -> Result<ClientKeyFile, FapiError> {
-        let (x, y) = extract_ec_coordinates(&self.key_pair)?;
-        let pkcs8_b64 = URL_SAFE_NO_PAD.encode(&*self.der_bytes);
+        let der_bytes = match &self.signer {
+            Signer::Software { der_bytes, .. } => der_bytes,
+            #[cfg(target_os = "macos")]
+            Signer::SecureEnclave { .. } => {
+                return Err(FapiError::KeySave(
+                    "a Secure Enclave key cannot be exported".to_string(),
+                ));
+            }
+        };
+        let (x, y) = extract_ec_coordinates(self.signer.public_point())?;
+        let pkcs8_b64 = URL_SAFE_NO_PAD.encode(&**der_bytes);
 
         Ok(ClientKeyFile {
             kty: "EC".to_string(),
@@ -252,7 +346,7 @@ impl ClientKey {
     ///
     /// Returns [`FapiError::ThumbprintComputation`] if coordinates cannot be extracted.
     pub fn public_jwk(&self) -> Result<PublicEcJwk, FapiError> {
-        let (x, y) = extract_ec_coordinates(&self.key_pair)?;
+        let (x, y) = extract_ec_coordinates(self.signer.public_point())?;
         Ok(PublicEcJwk {
             kty: "EC".to_string(),
             crv: "P-256".to_string(),
@@ -262,10 +356,35 @@ impl ClientKey {
         })
     }
 
-    /// Get the `jsonwebtoken` encoding key for signing JWTs.
+    /// Get the key's signature algorithm.
     #[must_use]
-    pub fn encoding_key(&self) -> EncodingKey {
-        EncodingKey::from_ec_der(&self.der_bytes)
+    pub const fn algorithm(&self) -> ClientKeyAlgorithm {
+        self.algorithm
+    }
+
+    /// Sign a compact JWS (RFC 7515 Section 3.1) over `header` and `claims`.
+    ///
+    /// `header` must name [`Self::algorithm`] as its `alg`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FapiError::JwtSigning`] if serialization or signing fails.
+    pub fn sign_jwt(
+        &self,
+        header: &impl Serialize,
+        claims: &impl Serialize,
+    ) -> Result<String, FapiError> {
+        let header = serde_json::to_vec(header)
+            .map_err(|e| FapiError::JwtSigning(format!("header serialization: {e}")))?;
+        let claims = serde_json::to_vec(claims)
+            .map_err(|e| FapiError::JwtSigning(format!("claims serialization: {e}")))?;
+        let signing_input = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(header),
+            URL_SAFE_NO_PAD.encode(claims)
+        );
+        let signature = URL_SAFE_NO_PAD.encode(self.sign_raw(signing_input.as_bytes())?);
+        Ok(format!("{signing_input}.{signature}"))
     }
 
     /// Sign raw bytes using the ECDSA private key.
@@ -277,21 +396,21 @@ impl ClientKey {
     ///
     /// Returns [`FapiError::JwtSigning`] if signing fails.
     pub fn sign_raw(&self, data: &[u8]) -> Result<Vec<u8>, FapiError> {
-        let rng = SystemRandom::new();
-        let sig = self
-            .key_pair
-            .sign(&rng, data)
-            .map_err(|e| FapiError::JwtSigning(e.to_string()))?;
-        Ok(sig.as_ref().to_vec())
+        match &self.signer {
+            Signer::Software { key_pair, .. } => key_pair
+                .sign(&SystemRandom::new(), data)
+                .map(|sig| sig.as_ref().to_vec())
+                .map_err(|e| FapiError::JwtSigning(e.to_string())),
+            #[cfg(target_os = "macos")]
+            Signer::SecureEnclave { key, .. } => secure_enclave::sign(key, data),
+        }
     }
 }
 
 /// Extract the base64url-encoded x and y coordinates from a P-256 public key.
 ///
 /// P-256 uncompressed public keys are 65 bytes: `0x04 || x (32 bytes) || y (32 bytes)`.
-fn extract_ec_coordinates(key_pair: &EcdsaKeyPair) -> Result<(String, String), FapiError> {
-    let pub_key_bytes = key_pair.public_key().as_ref();
-
+fn extract_ec_coordinates(pub_key_bytes: &[u8]) -> Result<(String, String), FapiError> {
     if pub_key_bytes.len() != 65 {
         return Err(FapiError::ThumbprintComputation(format!(
             "invalid P-256 public key length: expected 65, got {}",
@@ -396,6 +515,22 @@ mod tests {
     }
 
     #[test]
+    fn test_from_key_file_rejects_other_key_types() {
+        for (kty, crv) in [("EC", "P-384"), ("OKP", "Ed25519"), ("OKP", "P-256")] {
+            let mut key_file = ClientKey::generate().unwrap().to_key_file().unwrap();
+            key_file.kty = kty.to_string();
+            key_file.crv = crv.to_string();
+            assert!(
+                matches!(
+                    ClientKey::from_key_file(&key_file),
+                    Err(FapiError::InvalidKeyFormat(_))
+                ),
+                "{kty}/{crv}"
+            );
+        }
+    }
+
+    #[test]
     fn test_sign_raw_produces_64_bytes() {
         let key = ClientKey::generate().unwrap();
         let sig = key.sign_raw(b"hello world").unwrap();
@@ -434,9 +569,8 @@ mod tests {
         assert_eq!(t1, t2);
     }
 
-    /// External readers (terraform-provider-vouch, the Playwright harness)
-    /// load the key from `<data>/vouch/client_key.json` or the keychain item
-    /// as JSON with a base64url PKCS#8 `pkcs8` field.
+    /// The Playwright harness loads the key from `<data>/vouch/client_key.json`
+    /// or the keychain item as JSON with a base64url PKCS#8 `pkcs8` field.
     #[test]
     fn test_client_key_storage_format_is_stable() {
         use base64::Engine;

@@ -4,16 +4,11 @@
 //! DPoP (Demonstrating Proof of Possession) binds access tokens to a specific
 //! client keypair, preventing token theft. The proof is a compact JWT containing
 //! the HTTP method, URL, timestamp, and an embedded public JWK.
-//!
-//! This implementation uses manual JWT construction (header.payload.signature)
-//! rather than the `jsonwebtoken` crate because DPoP requires embedding the
-//! full public JWK in the JWT header, which `jsonwebtoken` does not support.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;
 use vouch_common::agent::{AgentAttribution, AgentEvidence, AgentSessionId};
-use vouch_common::protocol;
 
 use super::error::FapiError;
 use super::key::{ClientKey, PublicEcJwk};
@@ -23,7 +18,7 @@ use super::key::{ClientKey, PublicEcJwk};
 struct DpopHeader<'a> {
     /// Token type — must be "dpop+jwt" per RFC 9449.
     typ: &'a str,
-    /// Algorithm — [`protocol::JWS_ALG_ES256`] for P-256 ECDSA with SHA-256.
+    /// Algorithm — the client key's JWS `alg`.
     alg: &'a str,
     /// Public key confirming possession of the corresponding private key.
     jwk: PublicEcJwk,
@@ -131,9 +126,6 @@ impl DpopProofBuilder {
 
     /// Build and sign the DPoP proof JWT.
     ///
-    /// Constructs the JWT manually (not via `jsonwebtoken`) to support
-    /// embedding the public JWK in the header, which RFC 9449 requires.
-    ///
     /// # Errors
     ///
     /// Returns [`FapiError::JwtSigning`] if serialization or signing fails.
@@ -146,7 +138,7 @@ impl DpopProofBuilder {
 
         let header = DpopHeader {
             typ: "dpop+jwt",
-            alg: protocol::JWS_ALG_ES256,
+            alg: key.algorithm().jws_alg(),
             jwk,
         };
 
@@ -162,22 +154,7 @@ impl DpopProofBuilder {
             source_evidence: self.source.as_ref().map(|a| a.evidence),
         };
 
-        // Manually encode header and claims as base64url(JSON)
-        let header_json = serde_json::to_vec(&header)
-            .map_err(|e| FapiError::JwtSigning(format!("header serialization: {e}")))?;
-        let claims_json = serde_json::to_vec(&claims)
-            .map_err(|e| FapiError::JwtSigning(format!("claims serialization: {e}")))?;
-
-        let header_b64 = URL_SAFE_NO_PAD.encode(&header_json);
-        let claims_b64 = URL_SAFE_NO_PAD.encode(&claims_json);
-
-        let signing_input = format!("{header_b64}.{claims_b64}");
-
-        // Sign the input with the private key (IEEE P1363 format = r||s = correct for JWS ES256)
-        let signature = key.sign_raw(signing_input.as_bytes())?;
-        let sig_b64 = URL_SAFE_NO_PAD.encode(&signature);
-
-        Ok(format!("{signing_input}.{sig_b64}"))
+        key.sign_jwt(&header, &claims)
     }
 }
 

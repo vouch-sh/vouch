@@ -93,17 +93,8 @@ repos:
       # pre-existing findings block a commit only when that workflow is edited.
       - id: actionlint
         name: actionlint
-        # actionlint 1.7.12 does not recognise GitHub's `$/` self-repository
-        # `uses:` syntax (added 2026-07-30) and reports it as a malformed
-        # reusable-workflow reference. The pattern matches only `$/`-prefixed
-        # values, so a genuinely malformed reference still fails. Support is
-        # in rhysd/actionlint#732 — drop this flag once it ships.
-        #
-        # The same lag applies to `concurrency.queue` (added 2026-05-07), used
-        # by ami.yml to queue AMI builds. The pattern names that one key, so an
-        # actually-misspelled concurrency key still fails. Tracked upstream in
-        # rhysd/actionlint#657 — drop this flag once it ships.
-        entry: actionlint -ignore 'reusable workflow call "\$/[^"]+" at "uses" is not following the format' -ignore 'unexpected key "queue" for "concurrency" section'
+        # Known gaps in actionlint are listed in .github/actionlint.yaml.
+        entry: actionlint
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
 

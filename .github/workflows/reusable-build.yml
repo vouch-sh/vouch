@@ -214,7 +214,9 @@ jobs:
             bins: "vouch vouch-agent"
             archive-ext: tar.gz
           - name: macos-arm64
-            runner: macos-latest
+            # macOS 27 SDK: App Attest reports no validation category for an
+            # app built with an older one.
+            runner: xcode-27
             target: aarch64-apple-darwin
             bins: "vouch vouch-agent"
             archive-ext: tar.gz
@@ -356,43 +358,59 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: \
             -s -k "$APPLE_KEYCHAIN_PASSWORD" build.keychain > /dev/null
 
-      - name: Code sign macOS binaries
+      # The Secure Enclave client key needs entitlements, which only an app
+      # bundle with a provisioning profile can carry. The agent goes in the
+      # same bundle but gets none.
+      - name: Build and sign Vouch.app
         if: runner.os == 'macOS'
         env:
           APPLE_APPLICATION_IDENTITY: ${{ secrets.APPLE_APPLICATION_IDENTITY }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ vars.APPLE_PROVISIONING_PROFILE_BASE64 }}
           TARGET: ${{ matrix.target }}
-          BINS: ${{ matrix.bins }}
+          VERSION: ${{ inputs.version }}
         run: |
-          for bin in ${BINS}; do
-            echo "Signing ${bin}..."
-            /usr/bin/codesign --force \
-              --sign "$APPLE_APPLICATION_IDENTITY" \
-              --options runtime \
-              --timestamp \
-              "target/${TARGET}/release/${bin}"
-            /usr/bin/codesign --verify "target/${TARGET}/release/${bin}"
-          done
+          contents="Vouch.app/Contents"
+          mkdir -p "${contents}/MacOS"
+          cp "target/${TARGET}/release/vouch" "target/${TARGET}/release/vouch-agent" "${contents}/MacOS/"
+          cp packaging/macos/Info.plist "${contents}/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "${VERSION}" "${contents}/Info.plist"
+          plutil -replace CFBundleVersion -string "${VERSION}" "${contents}/Info.plist"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 -d > "${contents}/embedded.provisionprofile"
 
-      - name: Notarize macOS binaries
+          # Inside out: the app's signature seals the agent's. vouch-agent checks
+          # both identifiers (crates/vouch-agent/src/code_signature.rs).
+          /usr/bin/codesign --force \
+            --sign "$APPLE_APPLICATION_IDENTITY" \
+            --identifier vouch-agent \
+            --options runtime \
+            --timestamp \
+            "${contents}/MacOS/vouch-agent"
+          /usr/bin/codesign --force \
+            --sign "$APPLE_APPLICATION_IDENTITY" \
+            --entitlements packaging/macos/vouch.entitlements \
+            --options runtime \
+            --timestamp \
+            Vouch.app
+          /usr/bin/codesign --verify --deep --strict Vouch.app
+
+          # macOS kills an app whose profile does not grant its entitlements.
+          "${contents}/MacOS/vouch" --version
+          "${contents}/MacOS/vouch-agent" --version
+
+      - name: Notarize and staple Vouch.app
         if: runner.os == 'macOS'
         env:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
           APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
-          TARGET: ${{ matrix.target }}
           VERSION: ${{ inputs.version }}
-          BINS: ${{ matrix.bins }}
         run: |
           key="${RUNNER_TEMP}/notary.p8"
           trap 'rm -f "${key}"' EXIT
           (umask 077 && printf '%s\n' "$APPLE_NOTARY_KEY" > "${key}")
 
           NOTARIZE_ZIP="vouch-notarize-${VERSION}.zip"
-          mkdir -p notarize-staging
-          for bin in ${BINS}; do
-            cp "target/${TARGET}/release/${bin}" notarize-staging/
-          done
-          ditto -c -k --keepParent notarize-staging "$NOTARIZE_ZIP"
+          ditto -c -k --keepParent Vouch.app "$NOTARIZE_ZIP"
 
           # notarytool exits 0 for a submission Apple rejected, so read the status.
           xcrun notarytool submit "$NOTARIZE_ZIP" --wait --output-format json \
@@ -402,7 +420,11 @@ jobs:
             | tee "${RUNNER_TEMP}/notarize.json"
           jq -e '.status == "Accepted"' "${RUNNER_TEMP}/notarize.json"
 
-          rm -rf notarize-staging "$NOTARIZE_ZIP"
+          rm "$NOTARIZE_ZIP"
+
+          # A stapled ticket lets a Mac verify the app offline.
+          xcrun stapler staple Vouch.app
+          xcrun stapler validate Vouch.app
 
       - name: Code sign Windows binaries
         if: runner.os == 'Windows'
@@ -435,9 +457,13 @@ jobs:
           fi
 
           mkdir -p "${STAGING}"
-          for bin in ${BINS}; do
-            cp "target/${TARGET}/release/${bin}" "${STAGING}/"
-          done
+          if [[ "${TARGET}" == *-apple-darwin ]]; then
+            ditto Vouch.app "${STAGING}/Vouch.app"
+          else
+            for bin in ${BINS}; do
+              cp "target/${TARGET}/release/${bin}" "${STAGING}/"
+            done
+          fi
 
           # Create deterministic archive for reproducible builds
           $TAR_CMD --sort=name \

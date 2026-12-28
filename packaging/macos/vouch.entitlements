@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The provisioning profile must grant all of these, or macOS kills vouch
+         at launch. The access group holds the Secure Enclave client key
+         (crates/vouch-cli/src/fapi/secure_enclave.rs). -->
+    <key>com.apple.application-identifier</key>
+    <string>V62ZX68ELA.sh.vouch.cli</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>V62ZX68ELA</string>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>V62ZX68ELA.sh.vouch.cli</string>
+    </array>
+</dict>
+</plist>
