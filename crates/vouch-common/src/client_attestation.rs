@@ -3,7 +3,7 @@
 //! `vouch` build.
 //!
 //! The exchange rides on RFC 7591 registration. The CLI registers with
-//! `vouch_platform`; a server that wants proof answers with
+//! `vouch_os`; a server that wants proof answers with
 //! [`AttestationRequired`], and the CLI registers again with
 //! `vouch_attestation`. RFC 7591 Section 2 lets a server ignore members it does
 //! not understand, and Section 3.2.2 says the same of a client reading an error

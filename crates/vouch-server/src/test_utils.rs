@@ -618,7 +618,7 @@ async fn register_test_httpsig_client(store: &DocumentStore, base_url: &str) {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
-        platform: None,
+        os: None,
         attested_jkt: None,
     };
     store
@@ -2530,9 +2530,9 @@ pub struct TestClientSpec {
     /// Default: `None`.
     pub registration_metadata: Option<serde_json::Value>,
     /// Operating system the CLI said it runs on. Default: Linux, which needs
-    /// no attestation; a client with the fido2-assertion grant and no platform
+    /// no attestation; a client with the fido2-assertion grant and no operating system
     /// is refused every grant.
-    pub platform: Option<OperatingSystem>,
+    pub os: Option<OperatingSystem>,
     /// Thumbprint of the attested client key. Default: `None`.
     pub attested_jkt: Option<String>,
 }
@@ -2585,7 +2585,7 @@ impl Default for TestClientSpec {
             post_logout_redirect_uris: vec![],
             registration_access_token_hash: Option::None,
             registration_metadata: Option::None,
-            platform: Some(OperatingSystem::Linux),
+            os: Some(OperatingSystem::Linux),
             attested_jkt: Option::None,
         }
     }
@@ -2686,7 +2686,7 @@ pub async fn create_test_client(
             } else {
                 Some(spec.post_logout_redirect_uris.clone())
             },
-            platform: spec.platform,
+            os: spec.os,
             attested_jkt: spec.attested_jkt.as_deref(),
         },
     )

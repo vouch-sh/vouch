@@ -59,7 +59,7 @@ async fn test_update_oauth_client_jwks_uri_clears_cache() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
-            platform: None,
+            os: None,
             attested_jkt: None,
         },
     )
@@ -169,7 +169,7 @@ async fn test_admin_update_oauth_client_jwks_uri_clears_cache() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
-            platform: None,
+            os: None,
             attested_jkt: None,
         },
     )
@@ -263,7 +263,7 @@ async fn test_admin_update_oauth_client_preserves_cache_when_jwks_uri_unchanged(
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
-            platform: None,
+            os: None,
             attested_jkt: None,
         },
     )
@@ -349,7 +349,7 @@ async fn test_jwks_refresh_does_not_modify_oauth_client_doc() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
-            platform: None,
+            os: None,
             attested_jkt: None,
         },
     )

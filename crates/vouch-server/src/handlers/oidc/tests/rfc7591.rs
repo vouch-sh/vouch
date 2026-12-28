@@ -1062,7 +1062,7 @@ async fn register_with_rsa_key(n: &str, name: &str) -> (StatusCode, serde_json::
         "grant_types": ["urn:ietf:params:oauth:grant-type:fido2-assertion"],
         "response_types": [],
         "jwks": {"keys": [{"kty": "RSA", "alg": "RS256", "use": "sig", "n": n, "e": "AQAB"}]},
-        "vouch_platform": "linux"
+        "vouch_os": "linux"
     });
     let (status, body) = http_post_json(
         &app,

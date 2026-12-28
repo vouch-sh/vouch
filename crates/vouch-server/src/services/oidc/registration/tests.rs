@@ -618,7 +618,7 @@ fn test_response_serialization_omits_none_fields() {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
-        vouch_platform: None,
+        vouch_os: None,
     };
 
     let json = serde_json::to_string(&response).unwrap();
@@ -711,7 +711,7 @@ fn test_response_serialization_includes_secret_fields_when_present() {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
-        vouch_platform: None,
+        vouch_os: None,
     };
 
     let json = serde_json::to_string(&response).unwrap();
@@ -768,7 +768,7 @@ fn test_response_serialization_echoes_rfc8705_metadata() {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
-        vouch_platform: None,
+        vouch_os: None,
     };
 
     let json = serde_json::to_string(&response).unwrap();
@@ -859,7 +859,7 @@ fn test_response_serialization_echoes_application_type() {
             userinfo_signed_response_alg: None,
             request_uris: None,
             post_logout_redirect_uris: None,
-            vouch_platform: None,
+            vouch_os: None,
         };
 
         let json = serde_json::to_string(&response).unwrap();
@@ -911,7 +911,7 @@ fn test_response_serialization_echoes_application_type() {
         userinfo_signed_response_alg: None,
         request_uris: None,
         post_logout_redirect_uris: None,
-        vouch_platform: None,
+        vouch_os: None,
     };
     let json = serde_json::to_string(&response).unwrap();
     let value: serde_json::Value = serde_json::from_str(&json).unwrap();

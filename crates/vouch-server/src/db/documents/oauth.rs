@@ -530,7 +530,7 @@ pub struct OAuthClientDoc {
     pub post_logout_redirect_uris: Option<Vec<String>>,
     /// The operating system a `vouch` CLI said it runs on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub platform: Option<OperatingSystem>,
+    pub os: Option<OperatingSystem>,
     /// RFC 7638 thumbprint of the client key a genuine `vouch` build attested
     /// to at registration. See [`crate::db::OAuthClient::is_attested`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

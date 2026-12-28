@@ -95,7 +95,7 @@ pub struct OAuthClient {
     /// RP-Initiated Logout 1.0 Section 2: Registered post-logout redirect URIs.
     pub post_logout_redirect_uris: Option<Vec<String>>,
     /// The operating system a `vouch` CLI said it runs on.
-    pub platform: Option<OperatingSystem>,
+    pub os: Option<OperatingSystem>,
     /// Thumbprint of the attested client key; read through
     /// [`Self::is_attested`].
     pub attested_jkt: Option<String>,
@@ -145,7 +145,7 @@ impl From<Document<OAuthClientDoc>> for OAuthClient {
             userinfo_signed_response_alg: doc.data.userinfo_signed_response_alg,
             request_uris: doc.data.request_uris,
             post_logout_redirect_uris: doc.data.post_logout_redirect_uris,
-            platform: doc.data.platform,
+            os: doc.data.os,
             attested_jkt: doc.data.attested_jkt,
         }
     }
@@ -1049,7 +1049,7 @@ pub struct CreateOAuthClientParams<'a> {
     /// RP-Initiated Logout 1.0: Registered post-logout redirect URIs.
     pub post_logout_redirect_uris: Option<Vec<String>>,
     /// The operating system a `vouch` CLI said it runs on.
-    pub platform: Option<OperatingSystem>,
+    pub os: Option<OperatingSystem>,
     /// Thumbprint of the attested client key.
     pub attested_jkt: Option<&'a str>,
 }
@@ -1101,7 +1101,7 @@ pub async fn create_oauth_client(
         userinfo_signed_response_alg: params.userinfo_signed_response_alg,
         request_uris: params.request_uris.clone(),
         post_logout_redirect_uris: params.post_logout_redirect_uris.clone(),
-        platform: params.platform,
+        os: params.os,
         attested_jkt: params.attested_jkt.map(String::from),
     };
     doc.set_fapi_profile(params.fapi_profile.unwrap_or_default());
@@ -3135,7 +3135,7 @@ mod tests {
                 userinfo_signed_response_alg: None,
                 request_uris: None,
                 post_logout_redirect_uris: None,
-                platform: None,
+                os: None,
                 attested_jkt: None,
             },
         )

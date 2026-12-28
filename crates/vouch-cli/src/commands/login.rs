@@ -511,7 +511,7 @@ async fn request_challenge(
 /// 1. **Key match**: the current FAPI key's `kid` must match the stored
 ///    `dpop_key_id`. If the key changed (keychain reset, re-enrollment),
 ///    the old registration is useless. So is one an older `vouch` made
-///    without naming its platform.
+///    without naming its operating system.
 /// 2. **Server check**: calls the RFC 7592 management endpoint to confirm
 ///    the client still exists on the server (handles DB resets, revocation).
 ///
@@ -616,7 +616,7 @@ async fn ensure_client_registered(client: &VouchClient, fapi_key: &ClientKey) ->
             config.set_registration_client_uri(uri);
         }
         config.set_dpop_key_id(&result.dpop_key_id);
-        config.set_registered_platform(result.platform);
+        config.set_registered_os(result.os);
     })
     .context(tr!("err-failed-save-fapi-registration-config"))?;
 

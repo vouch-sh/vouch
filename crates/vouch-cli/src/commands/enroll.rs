@@ -286,7 +286,7 @@ async fn register_fapi_client_open(
             config.set_registration_client_uri(uri);
         }
         config.set_dpop_key_id(&result.dpop_key_id);
-        config.set_registered_platform(result.platform);
+        config.set_registered_os(result.os);
     }) {
         tracing::warn!("Failed to save FAPI registration to config: {e}");
     }

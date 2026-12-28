@@ -160,7 +160,7 @@ pub struct RegistrationRequest {
     pub post_logout_redirect_uris: Option<Vec<String>>,
     /// The operating system a `vouch` CLI runs on. Required from a client that
     /// registers for the fido2-assertion grant.
-    pub vouch_platform: Option<OperatingSystem>,
+    pub vouch_os: Option<OperatingSystem>,
     /// Proof that the client is a genuine `vouch` build. See
     /// [`vouch_common::client_attestation`].
     pub vouch_attestation: Option<ClientAttestation>,
@@ -363,7 +363,7 @@ pub struct RegistrationResponse {
     pub post_logout_redirect_uris: Option<Vec<String>>,
     /// The operating system the client registered with (echoed).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub vouch_platform: Option<OperatingSystem>,
+    pub vouch_os: Option<OperatingSystem>,
 }
 
 /// What [`register_client`] did with a valid request.
@@ -445,7 +445,7 @@ impl std::fmt::Debug for RegistrationResponse {
             )
             .field("request_uris", &self.request_uris)
             .field("post_logout_redirect_uris", &self.post_logout_redirect_uris)
-            .field("vouch_platform", &self.vouch_platform)
+            .field("vouch_os", &self.vouch_os)
             .finish()
     }
 }
@@ -591,7 +591,7 @@ pub async fn register_client(
     let attested_jkt = match client_attestation::check_registration(
         state,
         AttestationRequest {
-            platform: request.vouch_platform,
+            os: request.vouch_os,
             attestation: request.vouch_attestation.as_ref(),
             grant_types: &validated.grant_types,
             keys: jwks_auth.keys.as_ref(),
@@ -652,7 +652,7 @@ pub async fn register_client(
             userinfo_signed_response_alg: algs.userinfo,
             request_uris: validated_request_uris.clone(),
             post_logout_redirect_uris: validated_post_logout_redirect_uris.clone(),
-            platform: request.vouch_platform,
+            os: request.vouch_os,
             attested_jkt: attested_jkt.as_deref(),
         },
     )
@@ -675,9 +675,9 @@ pub async fn register_client(
     // failure must not leave a registered client with no `ClientRegistered`
     // event.
     let base_url = &state.config().base_url;
-    let details = match request.vouch_platform {
-        Some(platform) => format!(
-            "RFC 7591 dynamic registration; platform: {platform}; attested: {}",
+    let details = match request.vouch_os {
+        Some(os) => format!(
+            "RFC 7591 dynamic registration; os: {os}; attested: {}",
             attested_jkt.is_some()
         ),
         None => "RFC 7591 dynamic registration".to_string(),
@@ -782,7 +782,7 @@ pub async fn register_client(
         userinfo_signed_response_alg: algs.userinfo.map(|a| a.to_string()),
         request_uris: validated_request_uris,
         post_logout_redirect_uris: validated_post_logout_redirect_uris,
-        vouch_platform: request.vouch_platform,
+        vouch_os: request.vouch_os,
     };
     Ok(RegistrationOutcome::Registered(Box::new(response)))
 }
@@ -1624,14 +1624,14 @@ fn reject_immutable_changes(
         ));
     }
 
-    // The platform decides whether the client has to attest, and attestation
+    // The operating system decides whether the client has to attest, and attestation
     // happens only at registration.
-    if let Some(declared) = request.vouch_platform
-        && Some(declared) != client.platform
+    if let Some(declared) = request.vouch_os
+        && Some(declared) != client.os
     {
         return Err(immutable_field_error(
-            "vouch_platform",
-            client.platform.as_ref().map_or("", OperatingSystem::as_str),
+            "vouch_os",
+            client.os.as_ref().map_or("", OperatingSystem::as_str),
         ));
     }
     if request.vouch_attestation.is_some() {
@@ -2433,7 +2433,7 @@ fn build_client_response(client: OAuthClient, base_url: &str) -> RegistrationRes
         userinfo_signed_response_alg: client.userinfo_signed_response_alg.map(|a| a.to_string()),
         request_uris: client.request_uris,
         post_logout_redirect_uris: client.post_logout_redirect_uris,
-        vouch_platform: client.platform,
+        vouch_os: client.os,
     }
 }
 

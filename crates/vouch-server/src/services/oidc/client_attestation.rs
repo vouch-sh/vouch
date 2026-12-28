@@ -7,7 +7,7 @@
 //! [`vouch_common::client_attestation`]. When it is not set, the server asks
 //! for no attestation, because a Mac on a closed network cannot reach Apple.
 //! Linux and Windows have no equivalent, so a CLI there registers without
-//! proof. The platform is what the CLI says it is: an organization that needs
+//! proof. The operating system is what the CLI says it is: an organization that needs
 //! proof from every client enables the `client_attestation` policy.
 
 use crate::AppState;
@@ -61,7 +61,7 @@ impl db::ChallengeState for AnsweredChallenge {
 
 /// What a registration request said about the software making it.
 pub(super) struct AttestationRequest<'a> {
-    pub(super) platform: Option<OperatingSystem>,
+    pub(super) os: Option<OperatingSystem>,
     pub(super) attestation: Option<&'a ClientAttestation>,
     pub(super) grant_types: &'a [String],
     pub(super) keys: Option<&'a ClientKeys>,
@@ -89,30 +89,28 @@ fn refused(description: impl Into<String>) -> ServiceError {
 ///
 /// `invalid_client_metadata` if the attestation is not acceptable, or the
 /// server requires one and a client that uses the fido2-assertion grant names
-/// no platform.
+/// no operating system.
 pub(super) async fn check_registration(
     state: &AppState,
     request: AttestationRequest<'_>,
     arrival: ArrivalTime,
 ) -> Result<AttestationOutcome, ServiceError> {
-    let platform = match request.platform {
-        Some(platform) => platform,
+    let os = match request.os {
+        Some(os) => os,
         None if request.attestation.is_some() => {
-            return Err(refused("vouch_attestation requires vouch_platform"));
+            return Err(refused("vouch_attestation requires vouch_os"));
         }
         None if state.config().require_app_attest && uses_fido2_grant(request.grant_types) => {
-            return Err(refused(
-                "vouch_platform is required; upgrade vouch and try again",
-            ));
+            return Err(refused("vouch_os is required; upgrade vouch and try again"));
         }
         None => return Ok(AttestationOutcome::Accepted(None)),
     };
-    match (platform, request.attestation) {
+    match (os, request.attestation) {
         (OperatingSystem::Linux | OperatingSystem::Windows, None) => {
             Ok(AttestationOutcome::Accepted(None))
         }
         (OperatingSystem::Linux | OperatingSystem::Windows, Some(_)) => Err(refused(format!(
-            "vouch_attestation is not supported on {platform}"
+            "vouch_attestation is not supported on {os}"
         ))),
         (OperatingSystem::MacOs, None | Some(ClientAttestation::Unavailable))
             if !state.config().require_app_attest =>
@@ -169,7 +167,7 @@ pub(super) async fn check_registration(
 
 /// On a server that requires App Attest, refuse a registered client that
 /// [`check_registration`] would not accept today: one registered by a `vouch`
-/// too old to name its platform, or a macOS one whose current key is not
+/// too old to name its operating system, or a macOS one whose current key is not
 /// attested.
 ///
 /// `vouch login` registers again when it gets this error, so genuine clients
@@ -191,7 +189,7 @@ pub(crate) fn check_registered(
     if !config.require_app_attest {
         return Ok(());
     }
-    match client.platform {
+    match client.os {
         None if uses_fido2_grant(client.grant_types.as_deref().unwrap_or_default()) => {
             refused("This version of vouch is too old. Upgrade it, then run: vouch login")
         }

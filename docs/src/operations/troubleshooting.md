@@ -78,9 +78,10 @@ redirect. On Linux, binding below 1024 needs `CAP_NET_BIND_SERVICE`.
 
 ### Client Registration Issues
 
-**`This version of vouch is too old` or `vouch_platform is required`**
+**`This version of vouch is too old` or `vouch_os is required`**
 
-`VOUCH_REQUIRE_APP_ATTEST` is on and the CLI does not report its platform. Upgrade `vouch`, then run `vouch login`.
+`VOUCH_REQUIRE_APP_ATTEST` is on and the CLI does not report its operating system. Upgrade `vouch`,
+then run `vouch login`.
 
 **`this server only accepts the signed vouch release on macOS`**
 

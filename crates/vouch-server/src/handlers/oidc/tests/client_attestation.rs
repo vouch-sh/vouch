@@ -65,7 +65,7 @@ impl Cli {
     /// Register as macOS without an attestation, for the challenge.
     async fn challenge(&self) -> String {
         let (status, body) = self
-            .register(serde_json::json!({ "vouch_platform": "macos" }))
+            .register(serde_json::json!({ "vouch_os": "macos" }))
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(body["error"], "vouch_attestation_required");
@@ -87,7 +87,7 @@ impl Cli {
         let hash = client_data_hash(&challenge.to_string().into(), jkt);
         let object = URL_SAFE_NO_PAD.encode(test_app_attest_ca().attest(&hash, spec));
         self.register(serde_json::json!({
-            "vouch_platform": "macos",
+            "vouch_os": "macos",
             "vouch_attestation": {
                 "format": "apple-appattest", "challenge": challenge, "object": object,
             },
@@ -138,7 +138,7 @@ async fn attested_mac_registers_and_logs_in() {
         .attest(&challenge, &cli.jkt(), TestAppAttestSpec::default())
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(body["vouch_platform"], "macos");
+    assert_eq!(body["vouch_os"], "macos");
     assert!(body.get("vouch_attestation").is_none());
     assert!(cli.stored_client(client_id(&body)).await.is_attested());
 
@@ -156,7 +156,7 @@ async fn attested_mac_registers_and_logs_in() {
         .expect("query audit events");
     assert_eq!(events.len(), 1);
     assert!(
-        events[0].data.contains("platform: macos; attested: true"),
+        events[0].data.contains("os: macos; attested: true"),
         "{}",
         events[0].data
     );
@@ -167,7 +167,7 @@ async fn attested_mac_registers_and_logs_in() {
 #[tokio::test]
 async fn challenge_response_is_a_registration_error() {
     let cli = Cli::new().await;
-    let body = cli.metadata(&serde_json::json!({ "vouch_platform": "macos" }));
+    let body = cli.metadata(&serde_json::json!({ "vouch_os": "macos" }));
     let response = http_request_full(
         &cli.app,
         "POST",
@@ -186,11 +186,9 @@ async fn challenge_response_is_a_registration_error() {
 
 #[tokio::test]
 async fn linux_and_windows_register_in_one_request() {
-    for platform in ["linux", "windows"] {
+    for os in ["linux", "windows"] {
         let cli = Cli::new().await;
-        let (status, body) = cli
-            .register(serde_json::json!({ "vouch_platform": platform }))
-            .await;
+        let (status, body) = cli.register(serde_json::json!({ "vouch_os": os })).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
         assert!(!cli.stored_client(client_id(&body)).await.is_attested());
         let (status, login) = cli.log_in(client_id(&body)).await;
@@ -199,31 +197,31 @@ async fn linux_and_windows_register_in_one_request() {
 }
 
 #[tokio::test]
-async fn cli_that_names_no_platform_is_refused() {
+async fn cli_that_names_no_os_is_refused() {
     let cli = Cli::new().await;
     let refused = cli.register(serde_json::json!({})).await;
-    assert_refused(&refused, "vouch_platform is required");
+    assert_refused(&refused, "vouch_os is required");
 
     let attestation = serde_json::json!({ "vouch_attestation": { "format": "none" } });
-    assert_refused(&cli.register(attestation).await, "requires vouch_platform");
+    assert_refused(&cli.register(attestation).await, "requires vouch_os");
 }
 
 #[tokio::test]
-async fn other_clients_need_no_platform() {
+async fn other_clients_need_no_os() {
     let cli = Cli::new().await;
     let (status, body) = cli
         .register(serde_json::json!({ "grant_types": ["client_credentials"] }))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert!(body.get("vouch_platform").is_none());
+    assert!(body.get("vouch_os").is_none());
 }
 
 #[tokio::test]
 async fn nothing_is_asked_of_vouch_unless_the_server_requires_app_attest() {
     let older_vouch = serde_json::json!({});
-    let signed = serde_json::json!({ "vouch_platform": "macos" });
+    let signed = serde_json::json!({ "vouch_os": "macos" });
     let unsigned = serde_json::json!({
-        "vouch_platform": "macos", "vouch_attestation": { "format": "none" },
+        "vouch_os": "macos", "vouch_attestation": { "format": "none" },
     });
     let cli = Cli::new().await;
     assert_refused(
@@ -249,11 +247,11 @@ async fn nothing_is_asked_of_vouch_unless_the_server_requires_app_attest() {
 }
 
 #[tokio::test]
-async fn attestation_from_another_platform_is_refused() {
+async fn attestation_from_another_os_is_refused() {
     let cli = Cli::new().await;
     let refused = cli
         .register(serde_json::json!({
-            "vouch_platform": "linux", "vouch_attestation": { "format": "none" },
+            "vouch_os": "linux", "vouch_attestation": { "format": "none" },
         }))
         .await;
     assert_refused(&refused, "not supported on linux");
@@ -329,7 +327,7 @@ async fn mac_must_register_exactly_one_inline_key() {
     let (_, other) = generate_es256_signing_key();
     let two_keys = cli
         .register(serde_json::json!({
-            "vouch_platform": "macos", "jwks": { "keys": [cli.jwk, other] },
+            "vouch_os": "macos", "jwks": { "keys": [cli.jwk, other] },
         }))
         .await;
     assert_refused(&two_keys, "exactly one key");
@@ -374,14 +372,14 @@ async fn changing_the_client_key_ends_the_attestation() {
 }
 
 #[tokio::test]
-async fn platform_and_attestation_cannot_be_updated() {
+async fn os_and_attestation_cannot_be_updated() {
     let cli = Cli::new().await;
     let (_, registered) = cli
-        .register(serde_json::json!({ "vouch_platform": "linux" }))
+        .register(serde_json::json!({ "vouch_os": "linux" }))
         .await;
 
-    let change = serde_json::json!({ "vouch_platform": "windows" });
-    assert_refused(&update(&cli, &registered, change).await, "vouch_platform");
+    let change = serde_json::json!({ "vouch_os": "windows" });
+    assert_refused(&update(&cli, &registered, change).await, "vouch_os");
     let change = serde_json::json!({ "vouch_attestation": { "format": "none" } });
     assert_refused(
         &update(&cli, &registered, change).await,
@@ -395,7 +393,7 @@ async fn stored_clients_that_do_not_qualify_cannot_log_in() {
     let cli = Cli::new().await;
     let user = create_test_user(&cli.state.store, "stored@example.com").await;
     let mut client_ids = Vec::new();
-    for (platform, attested_jkt) in [
+    for (os, attested_jkt) in [
         (None, None),
         (Some(OperatingSystem::MacOs), None),
         (
@@ -411,7 +409,7 @@ async fn stored_clients_that_do_not_qualify_cannot_log_in() {
                 token_endpoint_auth_method: Some(db::TokenEndpointAuthMethod::PrivateKeyJwt),
                 jwks: TestJwks::Custom(serde_json::json!({ "keys": [cli.jwk] })),
                 grant_types: Some(vec![FIDO2_GRANT.to_string()]),
-                platform,
+                os,
                 attested_jkt,
                 with_secret: false,
                 ..Default::default()

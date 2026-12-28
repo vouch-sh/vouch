@@ -155,7 +155,7 @@ were passing yesterday.
 > Macs prove it only when the server sets `VOUCH_REQUIRE_APP_ATTEST=true`. **While that setting is
 > off, this policy denies everyone.**
 >
-> The policy closes a gap the server cannot close by itself: a client reports its own platform, so
+> The policy closes a gap the server cannot close by itself: a client reports its own operating system, so
 > an imitation of `vouch` on a Mac can say it runs on Linux and skip the proof. See
 > [Client attestation](../operations/security-hardening.md#client-attestation).
 

@@ -404,7 +404,7 @@ fn test_set_dpop_key_id() {
 }
 
 #[test]
-fn test_registered_client_id_needs_a_platform_and_the_same_key() {
+fn test_registered_client_id_needs_an_os_and_the_same_key() {
     let mut config = Config::default();
     config.set_server_url("https://example.com");
     config.set_client_id("c1");
@@ -412,10 +412,10 @@ fn test_registered_client_id_needs_a_platform_and_the_same_key() {
     assert_eq!(
         config.registered_client_id("k1"),
         None,
-        "a registration made before vouch reported its platform is not reused"
+        "a registration made before vouch reported its operating system is not reused"
     );
 
-    config.set_registered_platform(OperatingSystem::MacOs);
+    config.set_registered_os(OperatingSystem::MacOs);
     let json = serde_json::to_string(&ConfigFile::from(&config)).unwrap();
     let mut config = Config::from(serde_json::from_str::<ConfigFile>(&json).unwrap());
     assert_eq!(config.registered_client_id("k1"), Some("c1"));

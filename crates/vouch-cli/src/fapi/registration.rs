@@ -50,7 +50,7 @@ struct RegistrationRequest {
     /// Version of the Vouch CLI.
     software_version: String,
     /// Operating system this build is for.
-    vouch_platform: OperatingSystem,
+    vouch_os: OperatingSystem,
     /// Proof that this is a genuine `vouch` build. See
     /// [`vouch_common::client_attestation`].
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -181,7 +181,7 @@ async fn register_with(
         client_name: format!("vouch-cli/{hostname}"),
         software_id: "vouch-cli",
         software_version: env!("CARGO_PKG_VERSION").to_string(),
-        vouch_platform: OperatingSystem::from_env(),
+        vouch_os: OperatingSystem::from_env(),
         vouch_attestation: attestation,
     };
 
@@ -230,7 +230,7 @@ async fn register_with(
         registration_access_token: reg_response.registration_access_token,
         registration_client_uri: reg_response.registration_client_uri,
         dpop_key_id: key.kid().to_string(),
-        platform: request.vouch_platform,
+        os: request.vouch_os,
     })
 }
 
@@ -277,7 +277,7 @@ async fn attest(client_data_hash: [u8; 32]) -> Result<Vec<u8>> {
     tokio::task::spawn_blocking(move || app_attest::attest(&client_data_hash)).await?
 }
 
-/// Only macOS has an attestation, and the server asks no other platform.
+/// Only macOS has an attestation, and the server asks no other operating system.
 #[cfg(not(target_os = "macos"))]
 async fn attest(_client_data_hash: [u8; 32]) -> Result<Vec<u8>> {
     anyhow::bail!(tr!("err-app-attest-unsupported"))
@@ -327,7 +327,7 @@ pub struct RegistrationResult {
     /// Key ID of the DPoP key used for registration.
     pub dpop_key_id: String,
     /// Operating system the client registered with.
-    pub platform: OperatingSystem,
+    pub os: OperatingSystem,
 }
 
 // Custom Debug that redacts registration_access_token to prevent accidental
@@ -339,7 +339,7 @@ impl std::fmt::Debug for RegistrationResult {
             .field("registration_access_token", &"[REDACTED]")
             .field("registration_client_uri", &self.registration_client_uri)
             .field("dpop_key_id", &self.dpop_key_id)
-            .field("platform", &self.platform)
+            .field("os", &self.os)
             .finish()
     }
 }
@@ -453,10 +453,10 @@ mod tests {
         let [first, second] = bodies.as_slice() else {
             unreachable!("two requests, got {bodies:?}")
         };
-        let platform = OperatingSystem::from_env();
-        assert_eq!(first["vouch_platform"], platform.as_str());
+        let os = OperatingSystem::from_env();
+        assert_eq!(first["vouch_os"], os.as_str());
         assert!(first.get("vouch_attestation").is_none());
-        assert_eq!(second["vouch_platform"], platform.as_str());
+        assert_eq!(second["vouch_os"], os.as_str());
         assert_eq!(second["jwks"], first["jwks"]);
         let hash = client_data_hash(&"a-challenge".to_string().into(), key.kid());
         let expected = ClientAttestation::AppleAppAttest {

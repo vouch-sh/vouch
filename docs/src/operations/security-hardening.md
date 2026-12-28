@@ -108,7 +108,7 @@ registered.
 | Signed `vouch` release on macOS | Registers without a proof | Registers with a proof |
 | Unsigned `vouch` build on macOS | Registers | Refused |
 | `vouch` on Linux or Windows | Registers | Registers without a proof; these platforms offer none |
-| `vouch` too old to report its platform | Registers | Refused until upgraded |
+| `vouch` too old to report its operating system | Registers | Refused until upgraded |
 
 Turn it on for a server on the public internet. Leave it off on a closed network, where Macs cannot
 reach Apple.
@@ -120,7 +120,7 @@ exchange. Changing the client's keys ends the attestation. Other OAuth clients a
   with a proof, at the next `vouch login`. Until then the server refuses its token exchanges.
 - **Macs must reach Apple.** Registration needs `*.appattest.apple.com` on port 443, without TLS
   inspection. Later logins do not contact Apple unless `vouch` has to register again.
-- **The platform is self-reported.** An imitation of `vouch` can say that it runs on Linux and
+- **The operating system is self-reported.** An imitation of `vouch` can say that it runs on Linux and
   register without a proof. If everyone uses a Mac, also enable the
   [`client_attestation` policy](../admin/policies.md#preconfigured-policies) to refuse every client
   without a proof.
