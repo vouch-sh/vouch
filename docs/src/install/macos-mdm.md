@@ -51,7 +51,7 @@ launchctl print gui/$(id -u)/sh.vouch.agent | grep -E 'state|pid|last exit'
 pkgutil --pkg-info sh.vouch.cli
 ```
 
-The agent logs to `~/Library/Logs/vouch-agent.log`.
+The agent logs to `~/.local/state/vouch/agent.log`.
 
 ## Uninstall
 

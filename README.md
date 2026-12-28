@@ -135,8 +135,8 @@ vouch setup codeartifact --tool pip --repository R # Private package registry
 > [!TIP]
 > Run `vouch doctor` at any time to check your YubiKey, agent, and configuration status.
 
-> [!IMPORTANT]
-> The `vouch-agent` daemon must be running for credential operations. It starts automatically on `vouch login` and manages your session.
+> [!NOTE]
+> The `vouch-agent` daemon is optional. It holds your session, caches credentials, and acts as an SSH agent. `vouch login` does not start it: run `brew services start vouch` on macOS or `systemctl --user enable --now vouch-agent` on Linux. Without it, `vouch` reads the session from its own files.
 
 ### Daily Use
 ```bash
