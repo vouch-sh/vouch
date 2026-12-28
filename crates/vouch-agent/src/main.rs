@@ -67,8 +67,9 @@ fn main() -> ExitCode {
     let args = Args::parse();
 
     // Relocate any legacy ~/.vouch/ files into the XDG base directories before
-    // reading config or binding sockets. Runs before daemonization so the
-    // one-time notice reaches the user's terminal rather than the daemon log.
+    // reading config or binding sockets. Runs before the
+    // background process starts, so the one-time notice reaches the user's
+    // terminal rather than the log.
     paths::migrate_legacy_layout();
 
     // `--status` and `--stop` are operator controls for an already-running
@@ -116,44 +117,30 @@ fn main() -> ExitCode {
         }
     }
 
-    // Initialize logging (before daemonization so we see startup messages)
+    if !args.foreground {
+        return match daemon::spawn_background() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                tr_eprintln!("agent-daemonize-err", reason = format!("{e:#}"));
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     let filter = if args.verbose {
         EnvFilter::new("vouch_agent=debug")
     } else {
         EnvFilter::new("vouch_agent=info")
     };
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_target(false)
+        // The output is usually a log file.
+        .with_ansi(false)
+        .init();
 
-    // Handle daemonization
-    if !args.foreground {
-        match daemon::daemonize() {
-            Ok(daemon::DaemonizeResult::Child) => {
-                // Re-initialize logging after fork (stdout/stderr redirected)
-                tracing_subscriber::fmt()
-                    .with_env_filter(filter)
-                    .with_target(false)
-                    .with_ansi(false)
-                    .init();
-            }
-            Ok(daemon::DaemonizeResult::Parent) => {
-                // Parent process after fork - exit successfully
-                return ExitCode::SUCCESS;
-            }
-            Err(e) => {
-                tr_eprintln!("agent-daemonize-err", reason = format!("{e:#}"));
-                return ExitCode::FAILURE;
-            }
-        }
-    } else {
-        // Foreground mode
-        tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_target(false)
-            .init();
-
-        // Write PID file even in foreground mode
-        if let Err(e) = daemon::write_pid_file() {
-            warn!("Failed to write PID file: {e}");
-        }
+    if let Err(e) = daemon::write_pid_file() {
+        warn!("Failed to write PID file: {e}");
     }
 
     // Run the server using a tokio runtime
