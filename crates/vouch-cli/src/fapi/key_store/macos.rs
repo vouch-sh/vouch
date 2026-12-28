@@ -15,8 +15,8 @@ use security_framework::item::{
 };
 use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
 
-use super::error::FapiError;
-use super::key::ClientKey;
+use crate::fapi::error::FapiError;
+use crate::fapi::key::ClientKey;
 
 /// The app's own keychain access group, from
 /// `packaging/macos/vouch.entitlements`.
@@ -108,7 +108,7 @@ fn client_key(key: SecKey) -> Result<ClientKey, FapiError> {
 }
 
 /// Sign `data` with ES256, in the `r || s` form JWS uses.
-pub(super) fn sign(key: &SecKey, data: &[u8]) -> Result<Vec<u8>, FapiError> {
+pub(in crate::fapi) fn sign(key: &SecKey, data: &[u8]) -> Result<Vec<u8>, FapiError> {
     let der = key
         .create_signature(Algorithm::ECDSASignatureMessageX962SHA256, data)
         .map_err(|e| FapiError::JwtSigning(e.to_string()))?;

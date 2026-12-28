@@ -109,6 +109,24 @@ signed `vouch` release. Linux, Windows, and third-party apps never can.
 Apple's proof did not verify. The server logs the reason at `warn`: search the log for
 `Client attestation refused`. If it names System Integrity Protection and Full Security, turn both on.
 
+### Windows TPM Issues
+
+`vouch` on Windows keeps its client key in the PC's TPM and does not log in without one. The key
+cannot be copied to another PC.
+
+**`vouch keeps its client key in this PC's TPM, and the TPM did not work`**
+
+Run `tpm.msc` on the PC. It should say that the TPM is ready for use, with specification version 2.0.
+
+- **No compatible TPM found on a PC**: turn it on in the UEFI (BIOS) settings. It may be called
+  Intel PTT, AMD fTPM, or Security Device.
+- **No compatible TPM found on a virtual machine**: add a virtual TPM to the VM. This includes
+  Windows Server VMs and cloud desktops.
+
+**A user must log in again after the TPM was cleared or replaced, or on another virtual desktop**
+
+The old key only worked with the old TPM. `vouch login` creates a new key and registers it.
+
 ### SCIM Provisioning Issues
 
 **User not de-provisioned**

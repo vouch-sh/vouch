@@ -7,18 +7,24 @@
 //!
 //! - **macOS**: Security framework (Keychain); development builds only
 //! - **Linux**: Secret Service (GNOME Keyring / KDE Wallet) or `keyutils`
-//! - **Windows**: Windows Credential Manager (DPAPI)
 //!
 //! All functions return [`FapiError::KeychainAccess`] on failure, allowing
 //! callers to fall back to file-based storage (e.g., in CI/headless environments).
 //!
 //! A macOS release build uses none of this: its key is in the Secure Enclave
-//! (`secure_enclave`), with no fallback.
+//! (`macos`), with no fallback. Nor does any Windows build: its key is in the
+//! TPM (`windows`), with no fallback. Windows opens Credential Manager only to
+//! remove the software key that earlier versions kept there.
+
+#[cfg(target_os = "macos")]
+pub(super) mod macos;
+#[cfg(target_os = "windows")]
+pub(super) mod windows;
 
 use super::error::FapiError;
-use super::key::{ClientKey, ClientKeyFile};
-#[cfg(target_os = "macos")]
-use super::secure_enclave;
+use super::key::ClientKey;
+#[cfg(not(target_os = "windows"))]
+use super::key::ClientKeyFile;
 use crate::tr;
 #[cfg(target_os = "macos")]
 use vouch_agent::code_signature;
@@ -66,6 +72,7 @@ pub fn init_default_store() -> Result<(), FapiError> {
 ///
 /// Returns [`FapiError::KeychainAccess`] if the keychain cannot be accessed.
 /// Returns [`FapiError::Serialization`] if the stored value is not valid JSON.
+#[cfg(not(target_os = "windows"))]
 pub fn load_from_keychain() -> Result<Option<ClientKeyFile>, FapiError> {
     let entry = keyring_core::Entry::new(SERVICE, ACCOUNT)
         .map_err(|e| FapiError::KeychainAccess(e.to_string()))?;
@@ -86,6 +93,7 @@ pub fn load_from_keychain() -> Result<Option<ClientKeyFile>, FapiError> {
 ///
 /// Returns [`FapiError::KeychainAccess`] if the keychain cannot be accessed.
 /// Returns [`FapiError::Serialization`] if the key file cannot be serialized.
+#[cfg(not(target_os = "windows"))]
 pub fn save_to_keychain(key_file: &ClientKeyFile) -> Result<(), FapiError> {
     let json = serde_json::to_string(key_file)?;
 
@@ -108,10 +116,11 @@ pub fn save_to_keychain(key_file: &ClientKeyFile) -> Result<(), FapiError> {
 /// happens only in the enroll/login flows via [`load_or_create_client_key`].
 /// This is intentionally non-fatal: resource requests fall back to `Bearer`
 /// auth when no key is available.
+#[cfg(not(target_os = "windows"))]
 pub fn load_client_key() -> Option<ClientKey> {
     #[cfg(target_os = "macos")]
     if code_signature::self_is_release_build(code_signature::VOUCH_CLI) {
-        return secure_enclave::load()
+        return macos::load()
             .inspect_err(|e| tracing::warn!("Cannot load the Secure Enclave client key: {e}"))
             .ok()
             .flatten();
@@ -160,6 +169,23 @@ pub fn load_client_key() -> Option<ClientKey> {
     }
 }
 
+/// Load the [`ClientKey`] from the TPM (read-only).
+///
+/// Returns `None` if no key is found or the TPM cannot be used. Never generates
+/// a new key — that happens only in the enroll/login flows via
+/// [`load_or_create_client_key`].
+#[cfg(target_os = "windows")]
+pub fn load_client_key() -> Option<ClientKey> {
+    let key = windows::load()
+        .inspect_err(|e| tracing::warn!("Cannot load the TPM client key: {e}"))
+        .ok()?;
+    match &key {
+        Some(key) => tracing::debug!("Loaded TPM client key: kid={}", key.kid()),
+        None => tracing::debug!("No client key in the TPM"),
+    }
+    key
+}
+
 /// Load the FAPI client key, or generate a new one.
 ///
 /// A macOS release build uses only the Secure Enclave and fails without it.
@@ -175,13 +201,13 @@ pub fn load_client_key() -> Option<ClientKey> {
 /// # Errors
 ///
 /// Returns an error if the key cannot be loaded, generated, or saved.
+#[cfg(not(target_os = "windows"))]
 pub fn load_or_create_client_key() -> anyhow::Result<ClientKey> {
     use anyhow::Context;
 
     #[cfg(target_os = "macos")]
     if code_signature::self_is_release_build(code_signature::VOUCH_CLI) {
-        return secure_enclave::load_or_create()
-            .context(tr!("err-failed-generate-fapi-client-key"));
+        return macos::load_or_create().context(tr!("err-failed-generate-fapi-client-key"));
     }
 
     // 1. Try existing key (keychain → disk, read-only).
@@ -227,6 +253,42 @@ pub fn load_or_create_client_key() -> anyhow::Result<ClientKey> {
     tracing::debug!("Saved new client key to disk");
 
     Ok(key)
+}
+
+/// Load the FAPI client key from the TPM, or create one there.
+///
+/// Removes the software key that earlier versions stored.
+///
+/// # Errors
+///
+/// Returns an error if this PC has no usable TPM. There is no fallback.
+#[cfg(target_os = "windows")]
+pub fn load_or_create_client_key() -> anyhow::Result<ClientKey> {
+    use anyhow::Context;
+
+    let key = windows::load_or_create().context(tr!("err-tpm-client-key"))?;
+    remove_software_key();
+    Ok(key)
+}
+
+/// Remove the software key from Credential Manager and from disk. A failure is
+/// only logged: the key no longer belongs to a registered client, and the next
+/// login tries again.
+#[cfg(target_os = "windows")]
+fn remove_software_key() {
+    match keyring_core::Entry::new(SERVICE, ACCOUNT).and_then(|entry| entry.delete_credential()) {
+        Ok(()) => tracing::debug!("Removed the software client key from Credential Manager"),
+        Err(keyring_core::Error::NoEntry) => {}
+        Err(e) => tracing::warn!("Cannot remove the software client key: {e}"),
+    }
+    let Some(path) = paths::client_key_file() else {
+        return;
+    };
+    match std::fs::remove_file(&path) {
+        Ok(()) => tracing::debug!("Removed the software client key at {}", path.display()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => tracing::warn!("Cannot remove {}: {e}", path.display()),
+    }
 }
 
 #[cfg(test)]
