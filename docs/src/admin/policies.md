@@ -44,6 +44,10 @@ itself is a hardware authentication, so requiring a recent login there would alw
 > browser can therefore obtain credentials — including via token exchange — from a device your
 > posture policies would reject at `vouch login`. Treat posture policies as a control on the CLI
 > credential path, not a fleet-wide device gate, until browser enrollment is covered.
+>
+> `client_attestation` is the exception: it also gates `vouch enroll`, and any other app that signs in
+> with a code entered in the browser (the RFC 8628 device grant). A custom policy that reads
+> `context.client.attested` gates only `vouch login`.
 
 If any active policy fails, the token request is rejected with a message naming the failed policy
 plus remediation guidance for the user's operating system. The OAuth error code is `access_denied`
@@ -152,11 +156,15 @@ were passing yesterday.
 > is the signed `vouch` release, so the policy refuses the genuine CLI on the other two platforms
 > as well. Enable it only if everyone in the organization uses a Mac.
 >
-> Macs prove it only when the server sets `VOUCH_REQUIRE_APP_ATTEST=true`. **While that setting is
-> off, this policy denies everyone.**
+> It also denies third-party apps that sign in with a code entered in the browser, and Macs older than
+> macOS 27.
 >
-> The policy closes a gap the server cannot close by itself: a client reports its own operating system, so
-> an imitation of `vouch` on a Mac can say it runs on Linux and skip the proof. See
+> Macs prove it only when the server sets `VOUCH_REQUIRE_APP_ATTEST=true`. The policy cannot be turned on
+> while that setting is off. If the operator turns the setting off later, the policy keeps denying every
+> client that has no proof yet.
+>
+> A client reports its own operating system, so without this policy an imitation of `vouch` can say it runs
+> on Linux and skip the proof. Turning the policy on does not end current sessions. See
 > [Client attestation](../operations/security-hardening.md#client-attestation).
 
 ## Custom policies
@@ -344,12 +352,13 @@ missing field. The corollary: **a missing attribute looks identical to a negativ
 
 **Client**
 
-`context.client.attested` — `true` if the client proved it is the signed `vouch` release on macOS.
+`context.client.attested` — `true` if the client proved, when it registered, that it is the signed
+`vouch` release on macOS. Written policies can read it; the rule builder does not offer it.
 The server decides this value, not the client. The policy editor tests every rule with it set to
 `true`.
 
 The in-app field reference at the bottom of `/admin/policies` is generated from the same catalog
-that drives the builder, with each field's type and its value on the sample test device.
+that drives the builder, plus the client attribute, with each field's type and its value on the sample test device.
 
 ### Version comparison
 

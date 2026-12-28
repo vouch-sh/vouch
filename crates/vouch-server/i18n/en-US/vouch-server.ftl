@@ -908,6 +908,7 @@ admin-policies-group-os = Operating system
 admin-policies-group-security = Security posture
 admin-policies-group-agents = Security agents
 admin-policies-group-process = Process context
+admin-policies-group-client = Client
 admin-policies-group-meta = Metadata
 # History events (builder dropdown), sentence-level labels
 admin-policies-event-login-success = successful login
@@ -1205,6 +1206,7 @@ github-error-internal = Something went wrong connecting to GitHub. Please try ag
 
 ## Admin policies flash messages
 
+admin-policies-error-app-attest-off = This server does not ask Macs for proof, so Client Attestation would block everyone. Ask the server operator to set VOUCH_REQUIRE_APP_ATTEST=true first
 admin-policies-error-max-active = Maximum of { $max } active policies allowed
 admin-policies-error-max-custom = Maximum of { $max } custom policies allowed
 admin-policies-error-name-length = Name must be between 1 and 100 characters

@@ -312,7 +312,7 @@
                             </tr>
                             {% for row in group.rows %}
                             <tr class="border-b border-vouch-border/30">
-                                <td class="py-1 pr-3">context.device.{{ row.name }}</td>
+                                <td class="py-1 pr-3">{{ row.path }}</td>
                                 <td class="py-1 pr-3 text-gray-400 font-sans">{{ row.type_label }}</td>
                                 <td class="py-1 text-gray-400">{{ row.sample }}</td>
                             </tr>

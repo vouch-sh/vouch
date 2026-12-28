@@ -1187,3 +1187,76 @@ async fn test_fido2_grant_unregistered_resource_is_invalid_target() {
     assert_eq!(status, 400, "{json}");
     assert_eq!(json["error"], "invalid_target", "{json}");
 }
+
+/// With App Attest required and the `client_attestation` policy active, a login
+/// completes only for the client that is attested.
+#[tokio::test]
+async fn test_fido2_grant_client_attestation_policy() {
+    use vouch_common::posture::OperatingSystem;
+    use vouch_server::test_utils::{TestClientSpec, TestJwks};
+
+    let harness = TestHarness::new().await;
+    let mut config = (**harness.state.config()).clone();
+    config.require_app_attest = true;
+    harness.state.config.store(std::sync::Arc::new(config));
+
+    let org = harness
+        .create_org("attested.example.com")
+        .await
+        .expect("create org");
+    let user = harness
+        .create_user_in_org("user@attested.example.com", &org.id, false)
+        .await
+        .expect("create user");
+    let device = IntegrationMockDevice::new();
+    register_mock_device_in_db(&harness, &user.id, &device).await;
+    db::set_preconfigured_active(
+        &harness.state.store,
+        &org.id,
+        vec!["client_attestation".to_string()],
+    )
+    .await
+    .expect("activate policy");
+
+    let (unattested, pkcs8) = create_jwt_client(&harness, &user.id, &[]).await;
+    let stored = db::get_oauth_client_by_client_id(&harness.state.store, &unattested.client_id)
+        .await
+        .expect("query client")
+        .expect("client exists");
+    let jwks = stored
+        .keys
+        .as_ref()
+        .and_then(db::ClientKeys::inline)
+        .expect("inline keys");
+    let attested = test_utils::create_test_client(
+        &harness.state.store,
+        &user.id,
+        TestClientSpec {
+            jwks: TestJwks::Custom(serde_json::to_value(jwks).expect("serialize JWKS")),
+            token_endpoint_auth_method: Some(TokenEndpointAuthMethod::PrivateKeyJwt),
+            os: Some(OperatingSystem::MacOs),
+            attested_jkt: jwks.keys[0].thumbprint(),
+            ..Default::default()
+        },
+    )
+    .await;
+
+    for (client, expected) in [(&unattested, Some("access_denied")), (&attested, None)] {
+        let (challenge, state_jwt) = get_challenge(&harness, client, &pkcs8).await;
+        let (_, body) = exchange_fido2_assertion(AssertionExchange {
+            harness: &harness,
+            device: &device,
+            challenge: &challenge,
+            state_jwt: &state_jwt,
+            user_id: &user.id,
+            client,
+            pkcs8: &pkcs8,
+            authorization_details: None,
+            resource: None,
+        })
+        .await;
+        let error = body.get("error").and_then(|e| e.as_str());
+        assert_eq!(error, expected, "{body}");
+        assert_eq!(body.get("access_token").is_some(), expected.is_none());
+    }
+}

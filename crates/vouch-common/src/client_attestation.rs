@@ -5,9 +5,9 @@
 //! The exchange rides on RFC 7591 registration. The CLI registers with
 //! `vouch_os`; a server that wants proof answers with
 //! [`AttestationRequired`], and the CLI registers again with
-//! `vouch_attestation`. RFC 7591 Section 2 lets a server ignore members it does
-//! not understand, and Section 3.2.2 says the same of a client reading an error
-//! response: "Other members MAY also be included and, if they are not
+//! `vouch_attestation`. RFC 7591 Section 2: "The authorization server MUST
+//! ignore any client metadata sent by the client that it does not understand".
+//! Section 3.2.2 says the same of a client reading an error response: "Other members MAY also be included and, if they are not
 //! understood, they MUST be ignored."
 
 use aws_lc_rs::digest::{Context, SHA256};

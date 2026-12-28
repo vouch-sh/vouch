@@ -510,8 +510,7 @@ async fn request_challenge(
 /// Validates the stored registration in two ways before using it:
 /// 1. **Key match**: the current FAPI key's `kid` must match the stored
 ///    `dpop_key_id`. If the key changed (keychain reset, re-enrollment),
-///    the old registration is useless. So is one an older `vouch` made
-///    without naming its operating system.
+///    the old registration is useless.
 /// 2. **Server check**: calls the RFC 7592 management endpoint to confirm
 ///    the client still exists on the server (handles DB resets, revocation).
 ///
@@ -524,9 +523,19 @@ async fn ensure_client_registered(client: &VouchClient, fapi_key: &ClientKey) ->
 
     if let Ok(mut config) = Config::load() {
         config.set_server_url(&base_url);
-        // Check 1: was the current key registered, by this version of vouch?
-        if let Some(id) = config.registered_client_id(fapi_key.kid()) {
-            if let Some(uri) = config.registration_client_uri()
+        if let Some(id) = config.client_id() {
+            // Check 1: does the current key match what was registered?
+            let key_matches = config
+                .dpop_key_id()
+                .is_some_and(|stored_kid| stored_kid == fapi_key.kid());
+
+            if !key_matches {
+                tracing::debug!(
+                    "Key mismatch (stored={:?}, current={}), re-registering",
+                    config.dpop_key_id(),
+                    fapi_key.kid()
+                );
+            } else if let Some(uri) = config.registration_client_uri()
                 && let Some(token) = config.registration_access_token()
             {
                 // Check 2: does the registration URI match the
@@ -616,7 +625,6 @@ async fn ensure_client_registered(client: &VouchClient, fapi_key: &ClientKey) ->
             config.set_registration_client_uri(uri);
         }
         config.set_dpop_key_id(&result.dpop_key_id);
-        config.set_registered_os(result.os);
     })
     .context(tr!("err-failed-save-fapi-registration-config"))?;
 

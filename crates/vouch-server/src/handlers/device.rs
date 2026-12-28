@@ -18,6 +18,7 @@ use crate::services::oidc::ValidatedDpopProof;
 use crate::services::oidc::fapi::SenderConstraints;
 use crate::services::oidc::grant_type::OAuthGrantType;
 use crate::services::oidc::validated_client::ValidatedOAuthClient;
+use crate::services::policy;
 use aws_lc_rs::digest::{self, SHA256};
 use axum::{
     Json,
@@ -557,6 +558,18 @@ pub(crate) async fn device_token(
                     StatusCode::BAD_REQUEST,
                     OAuthError::invalid_grant(),
                 ));
+            }
+            if let Some(org_id) = user.org_id.as_deref() {
+                policy::evaluate_client_attestation_policy(
+                    &state,
+                    org_id,
+                    &user,
+                    client_info.client_ip(),
+                    &oauth_client,
+                    arrival,
+                )
+                .await
+                .map_err(|e| e.into_oauth_response().into_response())?;
             }
             let org_domain = match user.org_id.as_deref() {
                 Some(org_id) => db::get_user_org_domain(

@@ -10,6 +10,8 @@ use vouch_common::client_attestation::client_data_hash;
 use vouch_common::posture::OperatingSystem;
 
 const FIDO2_GRANT: &str = "urn:ietf:params:oauth:grant-type:fido2-assertion";
+const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+const EXCHANGE_GRANT: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 
 /// A CLI installation: its key, and the server it talks to.
 struct Cli {
@@ -95,8 +97,8 @@ impl Cli {
         .await
     }
 
-    /// Start a login, the first request a registered client makes.
-    async fn log_in(&self, client_id: &str) -> Response {
+    /// Post a form as `client_id`, authenticating with the CLI's key.
+    async fn post_as(&self, client_id: &str, path: &str, params: &str) -> Response {
         let assertion = build_client_assertion(
             client_id,
             "https://test.example.com/oauth/token",
@@ -105,10 +107,46 @@ impl Cli {
         );
         let body = format!(
             "client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer\
-             &client_assertion={assertion}"
+             &client_assertion={assertion}{params}"
         );
-        let (status, body) = http_post_form(&self.app, "/oauth/fido2/challenge", &body, &[]).await;
+        let (status, body) = http_post_form(&self.app, path, &body, &[]).await;
         (status, serde_json::from_str(&body).expect("valid JSON"))
+    }
+
+    /// Start a login, the first request a registered client makes.
+    async fn log_in(&self, client_id: &str) -> Response {
+        self.post_as(client_id, "/oauth/fido2/challenge", "").await
+    }
+
+    /// Get a token with the device grant, `user` approving in the browser.
+    async fn device_token(&self, client_id: &str, user: &db::User, auth_id: &str) -> Response {
+        let (status, started) = self.post_as(client_id, "/oauth/device", "").await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        TestHarness::from_state(self.state.clone())
+            .authorize_device_code(
+                started["user_code"].as_str().expect("user_code"),
+                &user.id,
+                &user.email,
+                auth_id,
+            )
+            .await
+            .expect("approve");
+        let device_code = started["device_code"].as_str().expect("device_code");
+        let params = format!("&grant_type={DEVICE_GRANT}&device_code={device_code}");
+        self.post_as(client_id, "/oauth/token", &params).await
+    }
+
+    /// Count the audit events of `event_type`.
+    async fn audit_count(&self, event_type: &str) -> usize {
+        self.state
+            .audit
+            .query_events(&db::AuditEventFilter {
+                event_types: Some(vec![event_type.to_string()]),
+                ..Default::default()
+            })
+            .await
+            .expect("query audit events")
+            .len()
     }
 
     async fn stored_client(&self, client_id: &str) -> db::OAuthClient {
@@ -331,6 +369,137 @@ async fn mac_must_register_exactly_one_inline_key() {
         }))
         .await;
     assert_refused(&two_keys, "exactly one key");
+}
+
+/// An attestation says who holds a key, so it means nothing for a client that
+/// authenticates with something else.
+#[tokio::test]
+async fn mac_must_authenticate_with_the_key_it_attests_to() {
+    let cli = Cli::new().await;
+    let challenge = cli.challenge().await;
+    let hash = client_data_hash(&challenge.clone().into(), &cli.jkt());
+    let object =
+        URL_SAFE_NO_PAD.encode(test_app_attest_ca().attest(&hash, TestAppAttestSpec::default()));
+    let attested = serde_json::json!({
+        "vouch_os": "macos",
+        "token_endpoint_auth_method": "client_secret_basic",
+        "grant_types": [DEVICE_GRANT],
+        "vouch_attestation": {
+            "format": "apple-appattest", "challenge": challenge, "object": object,
+        },
+    });
+    let mut unattested = attested.clone();
+    unattested
+        .as_object_mut()
+        .expect("object")
+        .remove("vouch_attestation");
+    for request in [unattested, attested] {
+        assert_refused(&cli.register(request).await, "must use private_key_jwt");
+    }
+}
+
+/// The device grant issues sessions that can obtain credentials, so the policy
+/// covers it too.
+#[tokio::test]
+async fn policy_refuses_unattested_clients_in_the_device_grant() {
+    for (attest, policy, allowed) in [
+        (false, false, true),
+        (false, true, false),
+        (true, true, true),
+    ] {
+        let cli = Cli::new().await;
+        let org = create_test_org(&cli.state.store, "example.com").await;
+        let user =
+            create_test_user_in_org(&cli.state.store, "user@example.com", &org.id, false).await;
+        let auth_id = create_test_authenticator(&cli.state.store, &user.id).await;
+        if policy {
+            db::set_preconfigured_active(
+                &cli.state.store,
+                &org.id,
+                vec!["client_attestation".to_string()],
+            )
+            .await
+            .expect("activate policy");
+        }
+        let client = create_test_client(
+            &cli.state.store,
+            &user.id,
+            TestClientSpec {
+                token_endpoint_auth_method: Some(db::TokenEndpointAuthMethod::PrivateKeyJwt),
+                jwks: TestJwks::Custom(serde_json::json!({ "keys": [cli.jwk] })),
+                grant_types: Some(vec![DEVICE_GRANT.to_string()]),
+                os: attest.then_some(OperatingSystem::MacOs),
+                attested_jkt: attest.then(|| cli.jkt()),
+                with_secret: false,
+                ..Default::default()
+            },
+        )
+        .await;
+
+        let (status, body) = cli.device_token(&client.client_id, &user, &auth_id).await;
+        if !allowed {
+            // RFC 8628 §3.5: `access_denied` ends the client's polling.
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(body["error"], "access_denied", "{body}");
+            let reason = body["error_description"].as_str().unwrap_or_default();
+            assert!(reason.contains("signed vouch release"), "{body}");
+            assert_eq!(cli.audit_count("policy_denied").await, 1);
+            assert_eq!(cli.audit_count("oauth_token_issued").await, 0);
+            continue;
+        }
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body["access_token"].is_string());
+    }
+}
+
+/// A Mac that registered before the setting was turned on cannot exchange the
+/// session it still has.
+#[tokio::test]
+async fn unattested_mac_cannot_exchange_tokens() {
+    for (attested, expected) in [(false, Some("unauthorized_client")), (true, None)] {
+        let cli = Cli::new().await;
+        let user = create_test_user(&cli.state.store, "user@example.com").await;
+        let auth_id = create_test_authenticator(&cli.state.store, &user.id).await;
+        let client = create_test_client(
+            &cli.state.store,
+            &user.id,
+            TestClientSpec {
+                token_endpoint_auth_method: Some(db::TokenEndpointAuthMethod::PrivateKeyJwt),
+                jwks: TestJwks::Custom(serde_json::json!({ "keys": [cli.jwk] })),
+                grant_types: Some(vec![EXCHANGE_GRANT.to_string()]),
+                os: Some(OperatingSystem::MacOs),
+                attested_jkt: attested.then(|| cli.jkt()),
+                with_secret: false,
+                ..Default::default()
+            },
+        )
+        .await;
+        let token = create_test_session_with(
+            &cli.state,
+            TestSessionSpec {
+                user_id: &user.id,
+                email: &user.email,
+                auth_id: Some(&auth_id),
+                client_id: Some(&client.client_id),
+                ..Default::default()
+            },
+        )
+        .await;
+        let params = format!(
+            "&grant_type={EXCHANGE_GRANT}&subject_token={token}\
+             &subject_token_type=urn:ietf:params:oauth:token-type:access_token\
+             &requested_token_type=urn:ietf:params:oauth:token-type:id_token\
+             &audience=https://api.example.net"
+        );
+        let (_, body) = cli
+            .post_as(&client.client_id, "/oauth/token", &params)
+            .await;
+        assert_eq!(
+            body.get("error").and_then(|e| e.as_str()),
+            expected,
+            "{body}"
+        );
+    }
 }
 
 /// Send an RFC 7592 update restating the registration, with `extra` changes.

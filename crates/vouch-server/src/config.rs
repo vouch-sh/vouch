@@ -513,7 +513,8 @@ pub struct Args {
     /// Accept `vouch` on macOS only if it proves with Apple App Attest that it
     /// is the signed release.
     ///
-    /// Each Mac must reach Apple when it registers, so leave this off for a
+    /// The `client_attestation` policy needs it. Each Mac needs macOS 27 or
+    /// later and must reach Apple when it registers, so leave this off for a
     /// server whose Macs cannot.
     #[arg(
         long,

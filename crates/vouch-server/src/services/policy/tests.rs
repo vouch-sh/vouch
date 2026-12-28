@@ -2636,3 +2636,18 @@ fn test_custom_policy_can_read_client_attested() {
     );
     validate_policy_text(&policy.policy_text).expect("the policy validates");
 }
+
+/// The in-app reference lists the client attribute, spelled as the schema does.
+#[test]
+fn test_field_reference_lists_client_attested() {
+    let paths: Vec<String> = catalog::field_reference_groups()
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .map(|row| row.path)
+        .collect();
+    assert_eq!(paths.len(), catalog::DEVICE_FIELDS.len() + 1);
+    for path in paths.iter().filter(|path| path.contains("client")) {
+        validate_policy_text(&requirement(path)).unwrap();
+    }
+    assert!(paths.contains(&"context.client.attested".to_string()));
+}

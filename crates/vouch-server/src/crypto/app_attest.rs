@@ -6,6 +6,10 @@
 //! (<https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server>),
 //! and requires the macOS key policy that page gives and the Developer ID
 //! validation category.
+//!
+//! One step has nothing to check. Apple says to verify the
+//! `apple_bundle_version_01` extension, but the attestation of a real `vouch`
+//! build in the tests does not carry it.
 
 use super::attestation_chain::{AttestationChainError, validate_path};
 use super::oid;

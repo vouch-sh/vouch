@@ -1,7 +1,8 @@
 // Vouch action schema for the Dogwood policy engine.
 //
 // Decision actions (evaluated as `::request` events):
-//   IssueToken     — FIDO2-assertion grant, step 9b of exchange_fido2_assertion
+//   IssueToken     — FIDO2-assertion grant, step 9b of exchange_fido2_assertion.
+//                    The device grant evaluates client_attestation alone
 //   ExchangeToken  — RFC 8693 token exchange (WIF / agent credential path)
 //
 // Context groups: only `input` is mirrored into the temporal event record,

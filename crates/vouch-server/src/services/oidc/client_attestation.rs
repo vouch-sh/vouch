@@ -7,8 +7,9 @@
 //! [`vouch_common::client_attestation`]. When it is not set, the server asks
 //! for no attestation, because a Mac on a closed network cannot reach Apple.
 //! Linux and Windows have no equivalent, so a CLI there registers without
-//! proof. The operating system is what the CLI says it is: an organization that needs
-//! proof from every client enables the `client_attestation` policy.
+//! proof. The operating system is what the CLI says it is, so the setting alone
+//! keeps no imitation out: the `client_attestation` policy does, for an
+//! organization that enables it.
 
 use crate::AppState;
 use crate::arrival::ArrivalTime;
@@ -64,6 +65,7 @@ pub(super) struct AttestationRequest<'a> {
     pub(super) os: Option<OperatingSystem>,
     pub(super) attestation: Option<&'a ClientAttestation>,
     pub(super) grant_types: &'a [String],
+    pub(super) auth_method: db::TokenEndpointAuthMethod,
     pub(super) keys: Option<&'a ClientKeys>,
 }
 
@@ -120,14 +122,14 @@ pub(super) async fn check_registration(
         (OperatingSystem::MacOs, None) => {
             // Checked before the challenge is issued, so the CLI does not
             // attest to keys that can never be accepted.
-            client_key_thumbprint(request.keys)?;
+            client_key_thumbprint(&request)?;
             Ok(AttestationOutcome::Required(issue_challenge(state).await?))
         }
         (OperatingSystem::MacOs, Some(ClientAttestation::Unavailable)) => Err(refused(
             "this server only accepts the signed vouch release on macOS",
         )),
         (OperatingSystem::MacOs, Some(ClientAttestation::AppleAppAttest { challenge, object })) => {
-            let jkt = client_key_thumbprint(request.keys)?;
+            let jkt = client_key_thumbprint(&request)?;
             let claims: ChallengeClaims = state
                 .state_signer
                 .decode_state_token(
@@ -208,8 +210,17 @@ fn uses_fido2_grant(grant_types: &[String]) -> bool {
 }
 
 /// The thumbprint of the one key a macOS client registers.
-fn client_key_thumbprint(keys: Option<&ClientKeys>) -> Result<String, ServiceError> {
-    keys.and_then(ClientKeys::inline)
+///
+/// The client must authenticate with that key. Otherwise an attestation could
+/// name a key its sender does not hold, and vouch for a client that uses a
+/// secret.
+fn client_key_thumbprint(request: &AttestationRequest<'_>) -> Result<String, ServiceError> {
+    if request.auth_method != db::TokenEndpointAuthMethod::PrivateKeyJwt {
+        return Err(refused("a macOS client must use private_key_jwt"));
+    }
+    request
+        .keys
+        .and_then(ClientKeys::inline)
         .and_then(|jwks| match jwks.keys.as_slice() {
             [key] => key.thumbprint(),
             _ => None,

@@ -232,7 +232,7 @@ These optional variables configure download links displayed in the server UI.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `VOUCH_REQUIRE_APP_ATTEST` | No | `false` | Accept `vouch` on macOS only if it proves with Apple App Attest that it is the signed release. Turn it on for a server on the public internet. Leave it off if your Macs cannot reach `*.appattest.apple.com`. Has no effect on Linux or Windows. See [Client attestation](../operations/security-hardening.md#client-attestation). |
+| `VOUCH_REQUIRE_APP_ATTEST` | No | `false` | Accept `vouch` on macOS only if it proves with Apple App Attest that it is the signed release. Macs then need macOS 27 or later and must reach `*.appattest.apple.com`. Also refuses, on every platform, a `vouch` too old to report its operating system. Needed by the `client_attestation` policy. See [Client attestation](../operations/security-hardening.md#client-attestation). |
 
 ## Authenticator Policy
 

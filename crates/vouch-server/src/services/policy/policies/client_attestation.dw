@@ -1,7 +1,7 @@
 // Require a genuine vouch CLI.
 //
-// `client.attested` is true when Apple confirmed, as the client key was
-// registered, that a signed vouch release on a fully secured Mac holds it.
+// `client.attested` is true when, as the client key was registered, Apple
+// confirmed that a signed vouch release on a fully secured Mac registered it.
 // Linux and Windows have no equivalent, so this denies every user there.
 @id("client_attestation")
 forbid (principal, action == Vouch::Action::"IssueToken", resource)

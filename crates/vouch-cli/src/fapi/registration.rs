@@ -230,7 +230,6 @@ async fn register_with(
         registration_access_token: reg_response.registration_access_token,
         registration_client_uri: reg_response.registration_client_uri,
         dpop_key_id: key.kid().to_string(),
-        os: request.vouch_os,
     })
 }
 
@@ -326,8 +325,6 @@ pub struct RegistrationResult {
     pub registration_client_uri: Option<String>,
     /// Key ID of the DPoP key used for registration.
     pub dpop_key_id: String,
-    /// Operating system the client registered with.
-    pub os: OperatingSystem,
 }
 
 // Custom Debug that redacts registration_access_token to prevent accidental
@@ -339,7 +336,6 @@ impl std::fmt::Debug for RegistrationResult {
             .field("registration_access_token", &"[REDACTED]")
             .field("registration_client_uri", &self.registration_client_uri)
             .field("dpop_key_id", &self.dpop_key_id)
-            .field("os", &self.os)
             .finish()
     }
 }

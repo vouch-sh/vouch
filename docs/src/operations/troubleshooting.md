@@ -94,10 +94,20 @@ source, or has not registered since the setting was turned on. Install the signe
 `VOUCH_REQUIRE_APP_ATTEST` is on and the Mac cannot reach Apple. Allow `*.appattest.apple.com` on
 port 443 and exempt it from TLS inspection. On a closed network, turn the setting off.
 
+**`App Attest is not available`**
+
+`VOUCH_REQUIRE_APP_ATTEST` is on and the Mac probably runs a version older than macOS 27. Upgrade macOS.
+If it is already on macOS 27, reinstall `vouch`.
+
+**`access_denied` naming Client Attestation, at `vouch login` or `vouch enroll`**
+
+The organization enabled the `client_attestation` policy, and the client did not prove that it is the
+signed `vouch` release. Linux, Windows, and third-party apps never can.
+
 **`vouch_attestation was refused`**
 
 Apple's proof did not verify. The server logs the reason at `warn`: search the log for
-`Client attestation refused`.
+`Client attestation refused`. If it names System Integrity Protection and Full Security, turn both on.
 
 ### SCIM Provisioning Issues
 

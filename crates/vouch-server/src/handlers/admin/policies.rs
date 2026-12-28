@@ -223,6 +223,16 @@ pub(crate) async fn toggle_preconfigured_policy(
     if already_active {
         active_slugs.retain(|s| s != &slug);
     } else {
+        // Without App Attest no client registers with a proof, so the policy
+        // would lock the organization out.
+        if slug == posture::PreconfiguredSlug::ClientAttestation.as_str()
+            && !state.config().require_app_attest
+        {
+            return Ok(redirect_error(
+                jar,
+                Tr::new("admin-policies-error-app-attest-off"),
+            ));
+        }
         // Check max active limit (count custom active inline)
         let custom_active_count = db::get_active_custom_policies(&state.store, &org_id)
             .await
@@ -1324,6 +1334,51 @@ mod tests {
             before + 1,
             "exactly one audit event must follow a successful toggle"
         );
+    }
+
+    /// Client Attestation would lock the organization out of a server that asks
+    /// for no proof, so it cannot be turned on there. It can be turned off.
+    #[tokio::test]
+    async fn test_toggle_client_attestation_needs_app_attest() {
+        for (required, was_active, is_active) in [
+            (false, false, false),
+            (true, false, true),
+            (false, true, false),
+        ] {
+            let (app, state) = test_app().await;
+            let mut config = (**state.config()).clone();
+            config.require_app_attest = required;
+            state.config.store(std::sync::Arc::new(config));
+            let (admin, token) = create_test_org_admin(&state).await;
+            let cookie = admin_cookie(&token);
+            let org_id = admin.org_id.clone().expect("admin has org");
+            if was_active {
+                db::set_preconfigured_active(
+                    &state.store,
+                    &org_id,
+                    vec!["client_attestation".to_string()],
+                )
+                .await
+                .expect("seed active");
+            }
+
+            let before = count_toggle_audit_events(&state, &admin.id).await;
+            let (status, _body) = http_post_form(
+                &app,
+                "/admin/policies/preconfigured/client_attestation/toggle",
+                "",
+                &[("Cookie", &cookie), ("Origin", "https://test.example.com")],
+            )
+            .await;
+            assert_eq!(status, StatusCode::SEE_OTHER);
+
+            let slugs = db::get_active_preconfigured_slugs(&state.store, &org_id)
+                .await
+                .expect("slugs");
+            assert_eq!(slugs.contains(&"client_attestation".to_string()), is_active);
+            let recorded = count_toggle_audit_events(&state, &admin.id).await - before;
+            assert_eq!(recorded, usize::from(was_active != is_active));
+        }
     }
 
     #[tokio::test]

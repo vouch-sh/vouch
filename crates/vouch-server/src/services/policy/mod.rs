@@ -764,6 +764,55 @@ pub(crate) async fn evaluate_posture_policies(
     .await
 }
 
+/// Evaluate the `client_attestation` policy for the device grant ([RFC 8628]).
+///
+/// That grant carries no device posture and rests on a browser ceremony, so
+/// the other policies do not gate it. This one must: the session it issues can
+/// obtain credentials, and the server already knows whether the client is
+/// attested.
+///
+/// [RFC 8628]: https://www.rfc-editor.org/rfc/rfc8628
+///
+/// # Errors
+///
+/// Returns `AccessDenied` when the policy is active and the client is not
+/// attested, or `Internal` when the engine is unavailable (fail-closed).
+pub(crate) async fn evaluate_client_attestation_policy(
+    state: &crate::AppState,
+    org_id: &str,
+    user: &db::User,
+    client_ip: Option<std::net::IpAddr>,
+    client: &db::OAuthClient,
+    arrival: ArrivalTime,
+) -> ServiceResult<()> {
+    let policy = PreconfiguredSlug::ClientAttestation.as_str();
+    let active_slugs = db::get_active_preconfigured_slugs(&state.store, org_id)
+        .await
+        .map_err(|e| ServiceError::Internal(format!("Failed to load posture config: {e}")))?;
+    if !active_slugs.iter().any(|slug| slug == policy) {
+        return Ok(());
+    }
+    authorize_decision(
+        state,
+        DecisionRequest {
+            org_id,
+            user_id: &user.id,
+            user_email: &user.email,
+            kind: DecisionKind::IssueToken {
+                posture: &DevicePosture::new(),
+                ip: client_ip,
+                client_id: &client.client_id,
+                attested: client.is_attested(),
+            },
+            os: client.os.as_ref().map(|os| os.as_str()),
+        },
+        &[policy.to_string()],
+        &[],
+        arrival,
+    )
+    .await
+}
+
 /// Evaluate the policies gating token exchange ([RFC 8693]), the path
 /// workload-identity and agent credentials take. An exchange request
 /// carries no device posture, so only event-history policies can apply.

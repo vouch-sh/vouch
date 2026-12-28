@@ -249,16 +249,24 @@ async fn register_fapi_client_open(
     base_url: &ServerUrl,
     key: &ClientKey,
 ) -> Result<String> {
-    // Reuse the cached client_id only when this version of vouch registered it
-    // with the *current* signing key. If the key was rotated or recreated while a stale client_id
+    // Reuse the cached client_id only when it was registered with the *current*
+    // signing key. If the key was rotated or recreated while a stale client_id
     // lingers in config, the server JWKS holds the old public key and every
     // signed `/v1/*` request would fail verification. In that case fall through
     // and re-register so the token binds to the key we actually sign with.
     if let Ok(mut config) = Config::load() {
         config.set_server_url(base_url.as_str());
-        if let Some(id) = config.registered_client_id(key.kid()) {
-            tracing::debug!("FAPI client already registered: client_id={id}");
-            return Ok(id.to_string());
+        if let Some(id) = config.client_id() {
+            let key_matches = config
+                .dpop_key_id()
+                .is_some_and(|stored_kid| stored_kid == key.kid());
+            if key_matches {
+                tracing::debug!("FAPI client already registered: client_id={id}");
+                return Ok(id.to_string());
+            }
+            tracing::debug!(
+                "cached client_id but signing key kid changed; re-registering FAPI client"
+            );
         }
     }
 
@@ -286,7 +294,6 @@ async fn register_fapi_client_open(
             config.set_registration_client_uri(uri);
         }
         config.set_dpop_key_id(&result.dpop_key_id);
-        config.set_registered_os(result.os);
     }) {
         tracing::warn!("Failed to save FAPI registration to config: {e}");
     }
@@ -369,9 +376,12 @@ async fn poll_for_token(
                 tracing::debug!("Server requires DPoP nonce, retrying");
                 dpop_nonce = Some(nonce);
             }
-            Err(PollError::Denied) => {
+            Err(PollError::Denied(reason)) => {
                 println!();
-                return Err(CliError::PermissionDenied(tr!("enroll-err-denied")).into());
+                return Err(CliError::PermissionDenied(
+                    reason.unwrap_or_else(|| tr!("enroll-err-denied")),
+                )
+                .into());
             }
             Err(PollError::Expired) => {
                 println!();
@@ -412,7 +422,8 @@ fn compute_session_expires_at(expires_in: u64) -> jiff::Timestamp {
 enum PollError {
     Pending,
     SlowDown,
-    Denied,
+    /// The user or an organization policy refused. Holds the server's reason.
+    Denied(Option<String>),
     Expired,
     /// Server returned `use_dpop_nonce` — retry with the provided nonce.
     DpopNonce(String),
@@ -492,7 +503,9 @@ async fn poll_once(
                 return Err(PollError::Pending);
             }
             protocol::ERROR_SLOW_DOWN => return Err(PollError::SlowDown),
-            protocol::ERROR_ACCESS_DENIED => return Err(PollError::Denied),
+            protocol::ERROR_ACCESS_DENIED => {
+                return Err(PollError::Denied(oauth_error.error_description));
+            }
             protocol::ERROR_EXPIRED_TOKEN => return Err(PollError::Expired),
             protocol::ERROR_USE_DPOP_NONCE => {
                 // RFC 9449: Server requires a DPoP nonce

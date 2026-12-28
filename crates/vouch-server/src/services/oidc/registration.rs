@@ -158,8 +158,8 @@ pub struct RegistrationRequest {
     /// When present, only these URIs are accepted as `post_logout_redirect_uri` in
     /// the end-session request. Absent means no redirect-back after logout.
     pub post_logout_redirect_uris: Option<Vec<String>>,
-    /// The operating system a `vouch` CLI runs on. Required from a client that
-    /// registers for the fido2-assertion grant.
+    /// The operating system a `vouch` CLI runs on. When the server requires App
+    /// Attest, a client registering for the fido2-assertion grant must send it.
     pub vouch_os: Option<OperatingSystem>,
     /// Proof that the client is a genuine `vouch` build. See
     /// [`vouch_common::client_attestation`].
@@ -594,6 +594,7 @@ pub async fn register_client(
             os: request.vouch_os,
             attestation: request.vouch_attestation.as_ref(),
             grant_types: &validated.grant_types,
+            auth_method: jwks_auth.auth_method,
             keys: jwks_auth.keys.as_ref(),
         },
         arrival,
