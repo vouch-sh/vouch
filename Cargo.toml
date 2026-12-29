@@ -169,7 +169,7 @@ dirs = { version = "=7.0.0", default-features = false }
 dogwood-language = { version = "=1.2.1", default-features = false }
 dotenvy = { version = "=0.15.7", default-features = false }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
-flate2 = { version = "=1.1.11", default-features = false }
+flate2 = { version = "=1.2.0", default-features = false }
 gethostname = { version = "=1.1.0", default-features = false }
 governor = { version = "=0.10.4", default-features = false }
 ipnet = { version = "=2.12.3", default-features = false }
@@ -188,7 +188,7 @@ jsonwebtoken = { version = "=12.0.0", default-features = false }
 keyring-core = { version = "=1.1.1", default-features = false }
 libc = { version = "=0.2.192", default-features = false }
 linux-keyutils-keyring-store = { version = "=1.0.0", default-features = false }
-maxminddb = { version = "=0.34.1", default-features = false }
+maxminddb = { version = "=0.35.0", default-features = false }
 metrics = { version = "=0.25.1", default-features = false }
 metrics-exporter-prometheus = { version = "=0.19.0", default-features = false }
 mimalloc = { version = "=3.7.3", default-features = false }
@@ -224,9 +224,9 @@ ssh-key = { version = "=0.7.1", default-features = false }
 subtle = { version = "=2.6.1", default-features = false }
 sys-locale = { version = "=0.3.2", default-features = false }
 tempfile = { version = "=3.27.0", default-features = false }
-thiserror = { version = "=2.0.24", default-features = false }
+thiserror = { version = "=2.0.27", default-features = false }
 time = { version = "=0.3.55", default-features = false }
-tokio = { version = "=1.55.0", default-features = false }
+tokio = { version = "=1.55.1", default-features = false }
 tokio-rustls = { version = "=0.26.6", default-features = false }
 tokio-util = { version = "=0.7.20", default-features = false }
 toml_edit = { version = "=0.25.22", default-features = false }
