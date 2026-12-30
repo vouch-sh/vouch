@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "2027.1.1"
 edition = "2024"
 license = "Apache-2.0 OR MIT"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 repository = "https://github.com/vouch-sh/vouch"
 publish = false
 
@@ -260,6 +260,8 @@ lto = true        # Enable full link time optimization for better size reduction
 codegen-units = 1 # Maximize size reduction optimizations
 panic = "abort"   # Terminate process upon panic
 opt-level = "z"   # Optimize for size (more aggressive than "s")
+# Keep the build machine's paths out of the binary.
+trim-paths = "object"
 
 # CI build-check profile: same codegen as release except fat LTO and single
 # codegen unit, which dominate wall-clock time. Shipped binaries (release.yml)

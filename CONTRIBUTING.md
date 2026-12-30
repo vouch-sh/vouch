@@ -20,7 +20,7 @@ Be respectful and constructive. We're building security software — thoughtful 
 
 ### Prerequisites
 
-- **Rust** 1.100+ (install via [rustup](https://rustup.rs/), pinned in `rust-toolchain.toml`)
+- **Rust** 1.101+ (install via [rustup](https://rustup.rs/), pinned in `rust-toolchain.toml`)
 - **YubiKey 5 series** for testing FIDO2 flows (use a dedicated test key, not your primary)
 - **Docker** for building and running the server image
 - **TailwindCSS CLI** for CSS compilation (`make css-build`)
@@ -347,6 +347,7 @@ Release builds support deterministic output via `SOURCE_DATE_EPOCH`. This sets a
 - The release workflow sets it to `git log -1 --format=%ct` (last commit Unix timestamp)
 - `touch -d "@${SOURCE_DATE_EPOCH}"` is applied to source files before compilation
 - Release profile uses `strip = true` (removes non-deterministic debug paths)
+- Release profile uses `trim-paths = "object"` (the binary does not depend on the build directory or home folder)
 
 ### Verifying a Release
 
