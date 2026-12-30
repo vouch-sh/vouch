@@ -29,12 +29,6 @@ ignore = [
     # Re-evaluate when askama or i18n-embed-fl moves to `toml`.
     # https://rustsec.org/advisories/RUSTSEC-2026-0374
     "RUSTSEC-2026-0374",
-    # chrono is unmaintained, reached transitively through `cedar-policy-core`
-    # (via `dogwood-language`). No safe upgrade exists, the advisory reports no
-    # vulnerability, and this workspace does not depend on chrono directly.
-    # Re-evaluate when Cedar moves to jiff or time.
-    # https://rustsec.org/advisories/RUSTSEC-2026-0543
-    "RUSTSEC-2026-0543",
 ]
 
 [licenses]
@@ -88,11 +82,11 @@ skip = [
     { crate = "getrandom:>=0.3,<0.4", reason = "rand 0.9/0.10 transition pulls both" },
     # hashbrown version splits (indexmap/dashmap/sqlx transitive)
     { crate = "hashbrown@0.14.5", reason = "indexmap/dashmap still on hashbrown 0.14" },
+    { crate = "hashbrown@0.15.5", reason = "cedar-policy-core → lalrpop → petgraph still on hashbrown 0.15" },
+    { crate = "foldhash:>=0.1,<0.2", reason = "transitive via hashbrown 0.15" },
     { crate = "hashbrown@0.16.1", reason = "governor/sqlx use hashbrown 0.16" },
     # heck version split (clap_derive vs other derive macros)
     { crate = "heck:>=0.4,<0.5", reason = "some derive macros still on heck 0.4" },
-    # itertools version split (prost-derive 0.14.6 moved to 0.15; cedar-policy is on 0.14)
-    { crate = "itertools:>=0.14,<0.15", reason = "cedar-policy (via dogwood-language) still on itertools 0.14" },
     # rand 0.9 vs 0.10 (a pinned 0.9.4 skip went stale when 0.9.5 shipped)
     { crate = "rand:>=0.9,<0.10", reason = "some crates still on rand 0.9" },
     { crate = "rand_core:>=0.9,<0.10", reason = "rand 0.9 ecosystem" },
