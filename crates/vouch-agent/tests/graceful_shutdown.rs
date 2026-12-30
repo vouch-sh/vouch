@@ -53,6 +53,10 @@ impl AgentProcess {
 /// Spawn `vouch-agent --foreground` in an isolated environment so it does
 /// not interfere with the real agent.
 fn spawn_agent() -> AgentProcess {
+    spawn_agent_with(&["--foreground"])
+}
+
+fn spawn_agent_with(args: &[&str]) -> AgentProcess {
     let dirs = Dirs {
         runtime: TempDir::new().expect("runtime tempdir"),
         cache: TempDir::new().expect("cache tempdir"),
@@ -62,6 +66,14 @@ fn spawn_agent() -> AgentProcess {
         home: TempDir::new().expect("home tempdir"),
     };
 
+    let child = agent_command(&dirs, args)
+        .spawn()
+        .expect("spawn vouch-agent");
+    AgentProcess { child, _dirs: dirs }
+}
+
+/// A `vouch-agent` command confined to `dirs`.
+fn agent_command(dirs: &Dirs, args: &[&str]) -> Command {
     // Cargo substitutes the built binary's path at compile time. This must be
     // `env!`, not `std::env::var`: `CARGO_BIN_EXE_*` is not set at runtime, so
     // a lookup silently falls through to a hardcoded `target/debug` path that
@@ -71,7 +83,7 @@ fn spawn_agent() -> AgentProcess {
     // because `migrate_legacy_layout` *moves* a real `~/.vouch/` into the XDG
     // locations, which would destroy the developer's config when the temp dirs
     // are deleted.
-    cmd.arg("--foreground")
+    cmd.args(args)
         .env("XDG_RUNTIME_DIR", dirs.runtime.path())
         .env("XDG_CACHE_HOME", dirs.cache.path())
         .env("XDG_CONFIG_HOME", dirs.config.path())
@@ -81,9 +93,7 @@ fn spawn_agent() -> AgentProcess {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-
-    let child = cmd.spawn().expect("spawn vouch-agent");
-    AgentProcess { child, _dirs: dirs }
+    cmd
 }
 
 /// Wait for the IPC socket to appear (max ~10 s).
@@ -356,4 +366,28 @@ async fn sigint_removes_socket_and_pid_file() {
         "PID file at {} should be removed after SIGINT shutdown",
         pid_file.display()
     );
+}
+
+/// Without `--foreground` the command returns at once and leaves an agent
+/// running that logs to the state directory.
+#[tokio::test]
+async fn background_agent_serves_and_logs_to_the_state_dir() {
+    let mut launcher = spawn_agent_with(&[]);
+    assert!(wait_for_exit(&mut launcher.child).success());
+
+    let mut client = connect_to_agent(&launcher).await;
+    client.write_all(&encode_ping()).await.expect("write ping");
+    let resp = read_response(&mut client).await;
+    assert_eq!(resp["result"], "pong");
+    drop(client);
+
+    let log = launcher._dirs.state.path().join("vouch").join("agent.log");
+    let log = std::fs::read_to_string(&log).expect("read agent.log");
+    assert!(log.contains("Agent listening on"), "log was: {log}");
+
+    let stop = agent_command(&launcher._dirs, &["--stop"])
+        .status()
+        .expect("run vouch-agent --stop");
+    assert!(stop.success());
+    assert!(wait_for_removal(&launcher.socket_path()));
 }

@@ -11,9 +11,9 @@
 //! | Data | Base (env → default) | Path |
 //! |------|----------------------|------|
 //! | config | `XDG_CONFIG_HOME` → `~/.config` | `<base>/vouch/` |
-//! | state (cookies, audit log) | `XDG_STATE_HOME` → `~/.local/state` | `<base>/vouch/` |
+//! | state (cookies, audit log, agent log) | `XDG_STATE_HOME` → `~/.local/state` | `<base>/vouch/` |
 //! | data (keyring fallback key) | `XDG_DATA_HOME` → `~/.local/share` | `<base>/vouch/` |
-//! | cache (pid, agent log) | `XDG_CACHE_HOME` → `~/.cache` | `<base>/vouch/` |
+//! | cache (pid) | `XDG_CACHE_HOME` → `~/.cache` | `<base>/vouch/` |
 //! | runtime (sockets) | `XDG_RUNTIME_DIR` → cache fallback | `<base>/vouch/` |
 //! | helper binaries | `XDG_BIN_HOME` → `~/.local/bin` | `<base>/` |
 //!
@@ -89,7 +89,7 @@ pub fn config_dir() -> Option<PathBuf> {
 /// State directory: `<XDG_STATE_HOME|~/.local/state>/vouch`.
 ///
 /// Holds files that should persist between runs but are not user-edited
-/// configuration: session cookies and the audit log.
+/// configuration: session cookies, the audit log, and the agent's log.
 #[must_use]
 pub fn state_dir() -> Option<PathBuf> {
     vouch_subdir("XDG_STATE_HOME", &[".local", "state"])
@@ -342,6 +342,8 @@ fn migrate_layout(legacy_dir: &Path, dests: &[(&str, PathBuf)]) -> bool {
 ///    via `dirs::cache_dir()` (e.g. `~/Library/Caches` on macOS), which differs
 ///    from the XDG cache dir now used. Migrating the PID file lets an upgraded
 ///    agent detect a still-running old agent instead of starting a second one.
+///    Later versions kept `agent.log` in the XDG cache dir; it now lives in the
+///    state dir.
 ///
 /// Sockets are intentionally *not* moved — they are runtime artifacts that are
 /// recreated, and a running agent may still hold them. Safe to call
@@ -400,28 +402,27 @@ fn legacy_cache_dir() -> Option<PathBuf> {
     dirs::cache_dir().map(|c| c.join(APP_DIR))
 }
 
-/// Migrate `agent.pid`/`agent.log` from the legacy cache dir (case 2 above).
-///
-/// A no-op when the legacy and current cache directories are the same (Linux)
-/// or when the legacy directory does not exist.
+/// Migrate `agent.pid`/`agent.log` out of the cache dirs (case 2 above).
 fn migrate_legacy_cache_dir() {
-    let (Some(legacy), Some(new)) = (legacy_cache_dir(), cache_dir()) else {
+    let (Some(legacy), Some(cache), Some(state)) = (legacy_cache_dir(), cache_dir(), state_dir())
+    else {
         return;
     };
-    migrate_cache_files(&legacy, &new);
+    migrate_cache_files(&legacy, &cache, &state);
 }
 
-/// Core cache migration: move `agent.pid`/`agent.log` from `legacy_cache` to
-/// `new_cache` when the two differ. Returns `true` if anything was moved.
-fn migrate_cache_files(legacy_cache: &Path, new_cache: &Path) -> bool {
-    if legacy_cache == new_cache || !legacy_cache.exists() {
-        return false;
-    }
-    let dests = [
-        ("agent.pid", new_cache.join("agent.pid")),
-        ("agent.log", new_cache.join("agent.log")),
-    ];
-    migrate_layout(legacy_cache, &dests)
+/// Core cache migration: move `agent.log` to `state` from `cache`, or else from
+/// `legacy_cache`, and `agent.pid` from `legacy_cache` to `cache`. Returns
+/// `true` if anything was moved.
+///
+/// `legacy_cache` and `cache` are the same directory on Linux, where the PID
+/// file is already in place.
+fn migrate_cache_files(legacy_cache: &Path, cache: &Path, state: &Path) -> bool {
+    let log = ("agent.log", state.join("agent.log"));
+    let pid = ("agent.pid", cache.join("agent.pid"));
+    let moved_current = migrate_layout(cache, std::slice::from_ref(&log));
+    let moved_legacy = migrate_layout(legacy_cache, &[log, pid]);
+    moved_current || moved_legacy
 }
 
 #[cfg(test)]
@@ -537,28 +538,53 @@ mod tests {
     fn migrate_cache_files_moves_pid_and_log() -> std::io::Result<()> {
         let tmp = tempfile::tempdir()?;
         let legacy = tmp.path().join("Library/Caches/vouch");
-        let new = tmp.path().join(".cache/vouch");
+        let cache = tmp.path().join(".cache/vouch");
+        let state = tmp.path().join(".local/state/vouch");
         std::fs::create_dir_all(&legacy)?;
         std::fs::write(legacy.join("agent.pid"), b"4242")?;
         std::fs::write(legacy.join("agent.log"), b"log")?;
 
-        assert!(migrate_cache_files(&legacy, &new));
-        assert_eq!(std::fs::read(new.join("agent.pid"))?, b"4242");
-        assert!(new.join("agent.log").exists());
+        assert!(migrate_cache_files(&legacy, &cache, &state));
+        assert_eq!(std::fs::read(cache.join("agent.pid"))?, b"4242");
+        assert_eq!(std::fs::read(state.join("agent.log"))?, b"log");
         assert!(!legacy.join("agent.pid").exists());
+        assert!(!legacy.join("agent.log").exists());
         Ok(())
     }
 
     #[test]
-    fn migrate_cache_files_noop_when_dirs_equal() -> std::io::Result<()> {
+    fn migrate_cache_files_moves_only_log_when_dirs_equal() -> std::io::Result<()> {
         let tmp = tempfile::tempdir()?;
         let cache = tmp.path().join(".cache/vouch");
+        let state = tmp.path().join(".local/state/vouch");
         std::fs::create_dir_all(&cache)?;
         std::fs::write(cache.join("agent.pid"), b"1")?;
+        std::fs::write(cache.join("agent.log"), b"log")?;
 
-        // Linux case: legacy and current cache dirs are identical -> no move.
-        assert!(!migrate_cache_files(&cache, &cache));
-        assert!(cache.join("agent.pid").exists());
+        // Linux case: legacy and current cache dirs are identical.
+        assert!(migrate_cache_files(&cache, &cache, &state));
+        assert_eq!(std::fs::read(cache.join("agent.pid"))?, b"1");
+        assert_eq!(std::fs::read(state.join("agent.log"))?, b"log");
+        assert!(!cache.join("agent.log").exists());
+
+        assert!(!migrate_cache_files(&cache, &cache, &state));
+        Ok(())
+    }
+
+    #[test]
+    fn migrate_cache_files_prefers_the_newer_log() -> std::io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let legacy = tmp.path().join("Library/Caches/vouch");
+        let cache = tmp.path().join(".cache/vouch");
+        let state = tmp.path().join(".local/state/vouch");
+        std::fs::create_dir_all(&legacy)?;
+        std::fs::create_dir_all(&cache)?;
+        std::fs::write(legacy.join("agent.log"), b"older")?;
+        std::fs::write(cache.join("agent.log"), b"newer")?;
+
+        assert!(migrate_cache_files(&legacy, &cache, &state));
+        assert_eq!(std::fs::read(state.join("agent.log"))?, b"newer");
+        assert_eq!(std::fs::read(legacy.join("agent.log"))?, b"older");
         Ok(())
     }
 

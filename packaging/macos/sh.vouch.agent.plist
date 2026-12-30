@@ -11,12 +11,12 @@
 
     <!-- launchd refuses to start a job whose StandardOutPath is relative, and
          an absolute path cannot name each user's home, so a shell opens the
-         log. -->
+         log, at the path vouch-agent uses when it daemonizes itself. -->
     <key>ProgramArguments</key>
     <array>
         <string>/bin/sh</string>
         <string>-c</string>
-        <string>mkdir -p "$HOME/Library/Logs"; exec /Applications/Vouch.app/Contents/MacOS/vouch-agent --foreground &gt;&gt;"$HOME/Library/Logs/vouch-agent.log" 2&gt;&amp;1</string>
+        <string>dir="${XDG_STATE_HOME:-$HOME/.local/state}/vouch"; mkdir -p -m 700 "$dir"; exec /Applications/Vouch.app/Contents/MacOS/vouch-agent --foreground &gt;&gt;"$dir/agent.log" 2&gt;&amp;1</string>
     </array>
 
     <!-- System Settings shows this job as Vouch rather than as sh. -->

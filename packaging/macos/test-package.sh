@@ -41,6 +41,7 @@ if [ "${first}" = "${second}" ]; then
   echo "error: the upgrade left the old agent running (PID ${first})" >&2
   exit 1
 fi
+test -s "${XDG_STATE_HOME:-${HOME}/.local/state}/vouch/agent.log"
 state=$(launchctl print "${service}")
 echo "${state}"
 grep -q 'last exit code = (never exited)' <<<"${state}"

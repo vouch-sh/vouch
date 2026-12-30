@@ -3,11 +3,12 @@
 //!
 //! This module handles:
 //! - PID file creation and cleanup
-//! - Process daemonization (fork, setsid, etc.)
+//! - Starting the agent in the background
 //! - Checking if agent is already running
 
 use std::fs;
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process;
 
@@ -17,19 +18,10 @@ use vouch_common::paths;
 use crate::error::{AgentError, Result};
 use crate::paths::pid_file_path;
 
-/// Result of the daemonize operation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DaemonizeResult {
-    /// This is the parent process and should exit with code 0.
-    Parent,
-    /// This is the child (daemon) process and should continue.
-    Child,
-}
-
-/// Get the path to the log file (`$XDG_CACHE_HOME/vouch/agent.log`).
+/// Get the path to the log file (`$XDG_STATE_HOME/vouch/agent.log`).
 pub(crate) fn log_file_path() -> Result<PathBuf> {
-    let vouch_dir = paths::cache_dir()
-        .ok_or_else(|| AgentError::Config("Could not determine cache directory".to_string()))?;
+    let vouch_dir = paths::state_dir()
+        .ok_or_else(|| AgentError::Config("Could not determine state directory".to_string()))?;
     Ok(vouch_dir.join("agent.log"))
 }
 
@@ -101,92 +93,42 @@ pub fn remove_pid_file() -> Result<()> {
     Ok(())
 }
 
-/// Daemonize the current process.
+/// Start the agent in the background: run this program again, with the same
+/// arguments plus `--foreground`, in its own session and with its output in the
+/// log file.
 ///
-/// This function:
-/// 1. Forks and returns `Parent` in the parent (caller should exit)
-/// 2. Creates a new session (setsid)
-/// 3. Forks again to prevent acquiring a controlling terminal
-/// 4. Redirects stdin/stdout/stderr to /dev/null or log file
-/// 5. Changes working directory to /
-///
-/// Returns `Ok(DaemonizeResult::Child)` in the daemon process,
-/// `Ok(DaemonizeResult::Parent)` in parent processes (caller should exit with code 0).
-#[expect(
-    unsafe_code,
-    reason = "POSIX double-fork daemonization; safety documented inline"
-)]
-pub fn daemonize() -> Result<DaemonizeResult> {
-    use std::os::unix::io::AsRawFd;
-
-    // First fork
-    // SAFETY: fork() is a standard Unix API for creating child processes
-    let pid = unsafe { libc::fork() };
-    if pid < 0 {
-        return Err(AgentError::Config("First fork failed".to_string()));
-    }
-    if pid > 0 {
-        // Parent process - caller should exit
-        return Ok(DaemonizeResult::Parent);
-    }
-
-    // Create new session
-    // SAFETY: setsid() is a standard Unix API for creating a new session
-    if unsafe { libc::setsid() } < 0 {
-        return Err(AgentError::Config("setsid failed".to_string()));
-    }
-
-    // Second fork (to prevent acquiring controlling terminal)
-    // SAFETY: fork() is a standard Unix API for creating child processes
-    let pid = unsafe { libc::fork() };
-    if pid < 0 {
-        return Err(AgentError::Config("Second fork failed".to_string()));
-    }
-    if pid > 0 {
-        // Intermediate parent - caller should exit
-        return Ok(DaemonizeResult::Parent);
-    }
-
-    // Change working directory to root (best-effort; non-fatal if it fails).
-    let _chdir = std::env::set_current_dir("/");
-
-    // Close standard file descriptors and redirect to /dev/null or log file
+/// A new process rather than a bare `fork`, because macOS kills a forked child
+/// that uses the Security framework before it calls `exec`.
+#[expect(unsafe_code, reason = "setsid in the child; safety documented inline")]
+pub fn spawn_background() -> Result<()> {
     let log_path = log_file_path()?;
     if let Some(parent) = log_path.parent() {
-        fs::create_dir_all(parent).ok();
+        paths::prepare_private_dir(parent)?;
     }
-
-    // Open /dev/null for stdin
-    let dev_null = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/null")
-        .map_err(|e| AgentError::Config(format!("Failed to open /dev/null: {e}")))?;
-
-    // Open log file for stdout/stderr, fall back to /dev/null
-    let log_file = fs::OpenOptions::new()
+    let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&log_path)
-        .or_else(|_| dev_null.try_clone())
-        .map_err(|e| AgentError::Config(format!("Failed to open log file or /dev/null: {e}")))?;
+        .open(&log_path)?;
 
-    // Redirect file descriptors
-    // SAFETY: dup2() is a standard Unix API for duplicating file descriptors
+    let mut command = process::Command::new(std::env::current_exe()?);
+    command
+        .args(std::env::args_os().skip(1))
+        .arg("--foreground")
+        .current_dir("/")
+        .stdin(process::Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log);
+    // SAFETY: the closure runs between fork and exec, where only
+    // async-signal-safe calls are allowed; setsid() is one, and reading errno
+    // does not allocate.
     unsafe {
-        if libc::dup2(dev_null.as_raw_fd(), libc::STDIN_FILENO) < 0 {
-            return Err(AgentError::Config("dup2 stdin failed".to_string()));
-        }
-        if libc::dup2(log_file.as_raw_fd(), libc::STDOUT_FILENO) < 0 {
-            return Err(AgentError::Config("dup2 stdout failed".to_string()));
-        }
-        if libc::dup2(log_file.as_raw_fd(), libc::STDERR_FILENO) < 0 {
-            return Err(AgentError::Config("dup2 stderr failed".to_string()));
-        }
+        command.pre_exec(|| {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
     }
-
-    // Write PID file
-    write_pid_file()?;
-
-    Ok(DaemonizeResult::Child)
+    command.spawn()?;
+    Ok(())
 }
