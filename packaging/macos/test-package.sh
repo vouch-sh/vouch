@@ -41,17 +41,18 @@ if [ "${first}" = "${second}" ]; then
   echo "error: the upgrade left the old agent running (PID ${first})" >&2
   exit 1
 fi
-
-# launchd reports the PID before the agent has written anything.
-log="${XDG_STATE_HOME:-${HOME}/.local/state}/vouch/agent.log"
-deadline=$((SECONDS + 30))
-until [ -s "${log}" ] || [ "${SECONDS}" -ge "${deadline}" ]; do sleep 0.2; done
 state=$(launchctl print "${service}")
 echo "${state}"
-if [ ! -s "${log}" ]; then
-  echo "error: the agent wrote nothing to ${log} in 30s" >&2
-  ls -la "$(dirname "${log}")" >&2
+grep -q 'last exit code = (never exited)' <<<"${state}"
+
+# The launchd job's own command writes the agent's log where it should. Under
+# /dev/null the agent cannot make its runtime directory, so it logs that and
+# exits, and the log is complete when the command returns.
+home=$(mktemp -d)
+start=$(plutil -extract ProgramArguments.2 raw /Library/LaunchAgents/sh.vouch.agent.plist)
+if env -i HOME="${home}" XDG_RUNTIME_DIR=/dev/null /bin/sh -c "${start}"; then
+  echo "error: the agent ran without a runtime directory" >&2
   exit 1
 fi
-cat "${log}"
-grep -q 'last exit code = (never exited)' <<<"${state}"
+cat "${home}/.local/state/vouch/agent.log"
+grep -q 'Runtime directory validation failed' "${home}/.local/state/vouch/agent.log"
