@@ -41,7 +41,17 @@ if [ "${first}" = "${second}" ]; then
   echo "error: the upgrade left the old agent running (PID ${first})" >&2
   exit 1
 fi
-test -s "${XDG_STATE_HOME:-${HOME}/.local/state}/vouch/agent.log"
+
+# launchd reports the PID before the agent has written anything.
+log="${XDG_STATE_HOME:-${HOME}/.local/state}/vouch/agent.log"
+deadline=$((SECONDS + 30))
+until [ -s "${log}" ] || [ "${SECONDS}" -ge "${deadline}" ]; do sleep 0.2; done
 state=$(launchctl print "${service}")
 echo "${state}"
+if [ ! -s "${log}" ]; then
+  echo "error: the agent wrote nothing to ${log} in 30s" >&2
+  ls -la "$(dirname "${log}")" >&2
+  exit 1
+fi
+cat "${log}"
 grep -q 'last exit code = (never exited)' <<<"${state}"
