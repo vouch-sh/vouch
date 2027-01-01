@@ -467,7 +467,6 @@ jobs:
         if: runner.os == 'Windows'
         uses: skeeto/aas-sign@v1.2.2
         with:
-          version: v1.1.0
           endpoint: ${{ secrets.TRUSTED_SIGNING_ENDPOINT }}
           account: ${{ secrets.TRUSTED_SIGNING_ACCOUNT }}
           profile: ${{ secrets.CERTIFICATE_PROFILE }}
