@@ -117,7 +117,17 @@ it, for each organization that enables it. The policy refuses logins and enrollm
 without a proof, which includes the genuine `vouch` on Linux and Windows.
 
 Turn the setting on if any organization on the server uses the policy. Leave it off on a closed
-network, where Macs cannot reach Apple.
+network, where Macs cannot reach Apple. At startup the server logs
+`App Attest: required for vouch on macOS`, with the application ID it accepts, or
+`App Attest: not required`.
+
+Two values are built into the server and cannot be configured:
+
+- **Application ID:** `V62ZX68ELA.sh.vouch.cli`, which is Vouch's Apple team ID and the bundle
+  identifier. The server does not pin the Developer ID certificate itself, so renewing that
+  certificate does not affect attestation.
+- **Root certificate:** Apple App Attestation Root CA, SHA-256 fingerprint
+  `1C:B9:82:3B:A2:8B:A6:AD:2D:33:A0:06:94:1D:E2:AE:4F:51:3E:F1:D4:E8:31:B9:F7:E0:FA:7B:62:42:C9:32`.
 
 The proof describes the Mac when it registered. The server stores the result, not Apple's evidence, and
 reads it again at each login and token exchange. Changing the client's keys ends the attestation. Other
