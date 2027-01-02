@@ -121,7 +121,7 @@ without a proof, which includes the genuine `vouch` on Linux and Windows.
 
 Turn the setting on if any organization on the server uses the policy. Leave it off on a closed
 network, where Macs cannot reach Apple. At startup the server logs
-`App Attest: required for vouch on macOS`, with the application ID it accepts, or
+`App Attest: required on macOS`, with the application ID it accepts, or
 `App Attest: not required`.
 
 Two values are built into the server and cannot be configured:

@@ -652,7 +652,7 @@ async fn build_app_state(
 
     if config.require_app_attest {
         tracing::info!(
-            "App Attest: required for vouch on macOS (app ID {})",
+            "App Attest: required on macOS (app ID {})",
             app_attest::APP_ID
         );
     } else {
