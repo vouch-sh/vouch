@@ -401,6 +401,10 @@ pub struct S3Config {
     /// Device code polling interval in seconds.
     pub device_poll_interval_seconds: Option<u64>,
 
+    // Client attestation
+    /// Whether `vouch` on macOS must prove that it is the signed release.
+    pub require_app_attest: Option<bool>,
+
     // Document encryption key
     /// Document encryption key (provisioned by `generate-document-key`).
     pub document_key: Option<S3DocumentKeyConfig>,
@@ -504,6 +508,7 @@ impl std::fmt::Debug for S3Config {
                 "device_poll_interval_seconds",
                 &self.device_poll_interval_seconds,
             )
+            .field("require_app_attest", &self.require_app_attest)
             .field("document_key", &self.document_key)
             .finish()
     }
@@ -1007,6 +1012,11 @@ impl ServerConfig {
             self.device_poll_interval_seconds = v;
         }
 
+        // Client attestation
+        if let Some(v) = s3.require_app_attest {
+            self.require_app_attest = v;
+        }
+
         Ok(())
     }
 }
@@ -1301,6 +1311,38 @@ mod tests {
         // TLS should be updated
         assert_eq!(config.tls_cert, Some("new_cert".to_string()));
         assert!(config.tls_key.is_some());
+    }
+
+    /// The S3 document overrides the environment in both directions, and only
+    /// at startup.
+    #[test]
+    fn test_merge_s3_config_require_app_attest() {
+        for environment in [false, true] {
+            for (document, at_startup) in [
+                ("{}", environment),
+                (r#"{"require_app_attest": true}"#, true),
+                (r#"{"require_app_attest": false}"#, false),
+            ] {
+                let s3 = S3Config::parse(document.as_bytes()).unwrap();
+                for (is_runtime_update, expected) in [(false, at_startup), (true, environment)] {
+                    let mut config = test_utils::test_config();
+                    config.require_app_attest = environment;
+                    config.merge_s3_config(&s3, is_runtime_update).unwrap();
+                    assert_eq!(
+                        config.require_app_attest, expected,
+                        "environment={environment}, document={document}, \
+                         is_runtime_update={is_runtime_update}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A value that is not a boolean stops the server from starting. Ignoring
+    /// it would turn the requirement off.
+    #[test]
+    fn test_parse_refuses_require_app_attest_that_is_not_a_boolean() {
+        assert!(S3Config::parse(br#"{"require_app_attest": "true"}"#).is_err());
     }
 
     #[test]

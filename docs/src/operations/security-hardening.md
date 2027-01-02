@@ -99,6 +99,9 @@ proof from Macs:
 VOUCH_REQUIRE_APP_ATTEST=true
 ```
 
+In the [S3 configuration document](../reference/s3-config-schema.md), set `"require_app_attest": true`.
+The document overrides the variable. Restart the server to apply a change to either.
+
 `vouch` on macOS must then prove, using Apple App Attest, that it is the signed release. The server
 checks Apple's certificate chain, the application ID, and that the proof covers the client key being
 registered.

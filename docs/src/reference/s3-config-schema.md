@@ -81,7 +81,8 @@ The S3 configuration file is a JSON document with the following schema:
   "cli_download_linux": "https://example.com/vouch-linux",
   "cli_download_windows": "https://example.com/vouch-windows",
   "device_code_expires_seconds": 600,
-  "device_poll_interval_seconds": 5
+  "device_poll_interval_seconds": 5,
+  "require_app_attest": false
 }
 ```
 
@@ -140,6 +141,7 @@ The S3 configuration file is a JSON document with the following schema:
 | `cli_download_windows` | string | CLI download URL for Windows, displayed in the server UI. |
 | `device_code_expires_seconds` | integer | Device code expiration in seconds. |
 | `device_poll_interval_seconds` | integer | Device code polling interval in seconds. |
+| `require_app_attest` | boolean | Accept `vouch` on macOS only if it proves with Apple App Attest that it is the signed release. See [Client attestation](../operations/security-hardening.md#client-attestation). |
 
 ## Reserved Keys
 

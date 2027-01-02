@@ -12,7 +12,8 @@ and the [S3 Configuration Schema](../reference/s3-config-schema.md).
 2. **Command-line arguments** — `--kebab-case` flags passed to `vouch-server`
 3. **Environment variables** — `VOUCH_*` prefixed
 
-Every setting is available in all three forms. The command-line flags and environment variables
+The S3 document accepts the fields in the [S3 Configuration Schema](../reference/s3-config-schema.md);
+the other settings are flags and environment variables only. Flags and environment variables
 are the same options: each flag declares an environment variable as its fallback, so passing
 `--session-hours 4` overrides `VOUCH_SESSION_HOURS=8`. S3 configuration is applied last and
 overwrites whatever the flags and environment produced.
@@ -119,7 +120,7 @@ See [Key Management](keys.md) for generation and rotation details.
 | `tls.cert`, `tls.key` | Yes | Automatic reload on change |
 | All other fields | **No** | Requires server restart |
 
-Non-hot-reloadable fields include: `jwt_secret`, `database_url`, `listen_addr`, `rp_id`, `rp_name`, `session_hours`, `cors_origins`, `allowed_domains`, `dpop.*`, OIDC settings, SAML settings, GitHub App settings, SSH CA key, OIDC signing keys, and all KMS key IDs.
+Non-hot-reloadable fields include: `jwt_secret`, `database_url`, `listen_addr`, `rp_id`, `rp_name`, `session_hours`, `cors_origins`, `allowed_domains`, `dpop.*`, `require_app_attest`, OIDC settings, SAML settings, GitHub App settings, SSH CA key, OIDC signing keys, and all KMS key IDs.
 
 Changes to non-hot-reloadable fields in S3 are silently ignored; restart the server to apply them.
 
