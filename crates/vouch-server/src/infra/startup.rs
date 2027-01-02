@@ -16,7 +16,7 @@ use crate::config::{IdpConfig, ServerConfig};
 use crate::crypto::document_crypto::{DocumentCrypto, HpkeDocumentCrypto, PlaintextDocumentCrypto};
 use crate::crypto::jwt::StateTokenSigner;
 use crate::db::audit::AuditStore;
-use crate::db::store::DocumentStore;
+use crate::db::store::{DocumentStore, check_document_keys};
 use crate::db::{self, SessionCache};
 use crate::geo;
 use crate::infra::egress;
@@ -31,9 +31,7 @@ use crate::{
         ssh_ca, tpm_decrypt,
     },
     db::{Pool, dsql::DsqlEndpoint, migrations::run_dsql_migrations, pool::redact_database_url},
-    infra::{
-        bootstrap, cleanup, kms_arn::KmsArnResolver, s3_config, s3_config::DocumentKeyMaterial,
-    },
+    infra::{bootstrap, cleanup, kms_arn::KmsArnResolver, s3_config, s3_config::DocumentKeySet},
     services::integrations::github::GitHubApp,
 };
 use vouch_common::AaguidPolicy;
@@ -224,7 +222,7 @@ async fn load_s3_config(
     Option<aws_sdk_s3::Client>,
     Option<s3_config::S3ConfigSource>,
     Option<String>,
-    Option<DocumentKeyMaterial>,
+    Option<DocumentKeySet>,
     Option<aws_sdk_kms::Client>,
     KmsArnResolver,
 )> {
@@ -379,6 +377,65 @@ async fn connect_and_migrate(config: &config::ServerConfig) -> Result<Pool> {
     Ok(db)
 }
 
+/// Build the document crypto from the configured keys, refusing to start
+/// when those keys cannot read the documents already stored.
+///
+/// The refusal is the guard against a configuration edit that would strand
+/// data: see [`check_document_keys`].
+async fn build_document_crypto(
+    db: &Pool,
+    doc_keys: Option<DocumentKeySet>,
+) -> Result<Arc<dyn DocumentCrypto>> {
+    const REFUSAL: &str = "Refusing to start: the configured document keys cannot read the \
+                           stored documents";
+
+    let Some(keys) = doc_keys else {
+        check_document_keys(db, &PlaintextDocumentCrypto)
+            .await
+            .context(REFUSAL)?;
+        tracing::info!("Document encryption: plaintext (no document key configured)");
+        return Ok(Arc::new(PlaintextDocumentCrypto));
+    };
+
+    let suite_id = keys.primary.suite_id;
+    let mut crypto =
+        HpkeDocumentCrypto::new(suite_id, keys.primary.public_key, keys.primary.private_key)
+            .context("Failed to initialize the primary document key")?;
+    if keys.from_list {
+        crypto.name_key_on_write();
+    }
+    for key in keys.secondary {
+        let added = crypto
+            .add_secondary_key(key.suite_id, key.public_key, key.private_key)
+            .context("Failed to initialize a secondary document key")?;
+        if !added {
+            tracing::warn!("document_keys lists the same key twice; ignoring the duplicate");
+        }
+    }
+
+    let check = check_document_keys(db, &crypto).await.context(REFUSAL)?;
+    if check.unreadable_plaintext_rows {
+        tracing::warn!(
+            "The database holds unencrypted documents beside encrypted ones; the server \
+             cannot read the unencrypted ones"
+        );
+    }
+
+    tracing::info!(
+        "Document encryption initialized (KMS HPKE): {} ({}), primary document key {}",
+        suite_id.label(),
+        suite_id,
+        crypto.primary_key_id()
+    );
+    for key_id in crypto.secondary_key_ids() {
+        tracing::info!(
+            "Secondary document key {key_id} loaded: documents still sealed with it are moved \
+             to the primary key in the background"
+        );
+    }
+    Ok(Arc::new(crypto))
+}
+
 /// Build shared application state with all service components.
 #[expect(
     clippy::too_many_lines,
@@ -387,7 +444,7 @@ async fn connect_and_migrate(config: &config::ServerConfig) -> Result<Pool> {
 async fn build_app_state(
     config: &config::ServerConfig,
     db: Pool,
-    doc_keys: Option<DocumentKeyMaterial>,
+    doc_keys: Option<DocumentKeySet>,
     kms_client: Option<aws_sdk_kms::Client>,
     kms_arn_resolver: KmsArnResolver,
 ) -> Result<Arc<AppState>> {
@@ -635,20 +692,7 @@ async fn build_app_state(
     // When document keys are available (from config.document_key), use
     // HpkeDocumentCrypto for database-level encryption. Otherwise fall
     // back to PlaintextDocumentCrypto for development.
-    let crypto: std::sync::Arc<dyn DocumentCrypto> = if let Some(keys) = doc_keys {
-        tracing::info!(
-            "Document encryption initialized (KMS HPKE): {} ({})",
-            keys.suite_id.label(),
-            keys.suite_id
-        );
-        std::sync::Arc::new(
-            HpkeDocumentCrypto::new(keys.suite_id, keys.public_key, keys.private_key)
-                .context("Failed to initialize HpkeDocumentCrypto from document key")?,
-        )
-    } else {
-        tracing::info!("Document encryption: plaintext (no document key configured)");
-        std::sync::Arc::new(PlaintextDocumentCrypto)
-    };
+    let crypto = build_document_crypto(&db, doc_keys).await?;
 
     if config.require_app_attest {
         tracing::info!("App Attest: required (app ID {})", app_attest::APP_ID);

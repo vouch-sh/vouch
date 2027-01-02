@@ -242,6 +242,37 @@ fn serialize_and_encrypt<T: DocumentType>(
     })
 }
 
+/// Deserialize a document's decrypted JSON, migrating it when it was stored
+/// under an older schema version.
+///
+/// # Errors
+///
+/// Returns an error if the JSON does not parse or the migration fails.
+pub(super) fn deserialize_versioned<T: DocumentType>(
+    schema_version: i32,
+    json_bytes: &[u8],
+) -> Result<T> {
+    #[expect(
+        clippy::cast_sign_loss,
+        reason = "schema_version stored as i64 but always non-negative by invariant"
+    )]
+    let version = schema_version as u32;
+    if version < T::CURRENT_VERSION {
+        let value: serde_json::Value =
+            serde_json::from_slice(json_bytes).context("failed to parse document JSON")?;
+        return T::migrate(version, value);
+    }
+    if version > T::CURRENT_VERSION {
+        tracing::warn!(
+            doc_type = T::DOC_TYPE,
+            stored_version = version,
+            current_version = T::CURRENT_VERSION,
+            "document has newer schema version than current code"
+        );
+    }
+    serde_json::from_slice(json_bytes).context("failed to deserialize document")
+}
+
 /// Decrypt and deserialize a raw row into a typed document.
 ///
 /// # Errors
@@ -257,27 +288,7 @@ fn raw_to_document<T: DocumentType>(
     };
 
     let json_bytes = crypto.open(T::DOC_TYPE.as_bytes(), row.id.as_bytes(), &encrypted_doc)?;
-
-    #[expect(
-        clippy::cast_sign_loss,
-        reason = "schema_version stored as i64 but always non-negative by invariant"
-    )]
-    let version = row.schema_version as u32;
-    let typed_data = if version < T::CURRENT_VERSION {
-        let value: serde_json::Value =
-            serde_json::from_slice(&json_bytes).context("failed to parse document JSON")?;
-        T::migrate(version, value)?
-    } else if version > T::CURRENT_VERSION {
-        tracing::warn!(
-            doc_type = T::DOC_TYPE,
-            stored_version = version,
-            current_version = T::CURRENT_VERSION,
-            "document has newer schema version than current code"
-        );
-        serde_json::from_slice(&json_bytes).context("failed to deserialize document")?
-    } else {
-        serde_json::from_slice(&json_bytes).context("failed to deserialize document")?
-    };
+    let typed_data = deserialize_versioned::<T>(row.schema_version, &json_bytes)?;
 
     let created_at: Timestamp = row
         .created_at
@@ -307,13 +318,18 @@ fn raw_to_document<T: DocumentType>(
 /// `DocumentIndexes::Table` itself or one of the per-criterion join
 /// aliases `find_by_indexes` uses to self-join without name conflicts.
 ///
-/// In HPKE mode, matches both the HMAC-hashed value (new rows) and
-/// the plaintext value (pre-encryption rows) using `IN`. In plaintext
-/// mode, the hash equals the value so this reduces to a single `=`.
+/// In HPKE mode, matches the HMAC-hashed value under every loaded document
+/// key and the plaintext value (pre-encryption rows) using `IN`. In
+/// plaintext mode, the hash equals the value so this reduces to a single `=`.
 ///
-/// This is a temporary migration bridge. Once all rows have been
-/// re-encrypted and their indexes HMAC-hashed (via update-on-read or
-/// background job), this can revert to a simple equality check.
+/// Each document key derives its own index key, so during a key rotation a
+/// row not yet re-sealed is still indexed under a secondary key; matching
+/// every candidate is what keeps it findable until the re-seal pass
+/// ([`DocumentStore::reseal_pass`]) re-indexes it under the primary key.
+///
+/// The plaintext value is a temporary migration bridge. Once all
+/// pre-encryption rows have been re-encrypted and their indexes HMAC-hashed,
+/// it can be dropped.
 fn index_value_condition<T: sea_query::IntoIden>(
     crypto: &dyn DocumentCrypto,
     table: T,
@@ -325,12 +341,14 @@ fn index_value_condition<T: sea_query::IntoIden>(
     if value.contains('\0') {
         return Expr::val(1).eq(0);
     }
-    let hashed = crypto.hmac_index(value);
+    let mut candidates = crypto.hmac_index_candidates(value);
+    if !candidates.iter().any(|candidate| candidate == value) {
+        candidates.push(value.to_string());
+    }
     let col = Expr::col((table.into_iden(), DocumentIndexes::IndexValue));
-    if hashed == value {
-        col.eq(value.to_string())
-    } else {
-        col.is_in([hashed, value.to_string()])
+    match candidates.as_slice() {
+        [only] => col.eq(only.clone()),
+        _ => col.is_in(candidates),
     }
 }
 
@@ -2816,5 +2834,9 @@ impl std::fmt::Debug for StoreTransaction<'_> {
 // Tests
 // ============================================================================
 
+mod key_check;
+mod reseal;
+pub(crate) use key_check::check_document_keys;
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

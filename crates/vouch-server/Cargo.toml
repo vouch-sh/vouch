@@ -45,7 +45,6 @@ der = { workspace = true, features = ["std", "oid", "ber"] }
 dotenvy = { workspace = true }
 # `zeroize` clears the transient SigningKey ssh-key builds to sign with the
 # SSH CA key.
-ed25519-dalek = { workspace = true, features = ["zeroize"] }
 flate2 = { workspace = true, features = ["rust_backend"] }
 governor = { workspace = true, features = ["std"] }
 hex = { workspace = true, features = ["std"] }

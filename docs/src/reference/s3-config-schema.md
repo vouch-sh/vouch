@@ -120,7 +120,8 @@ The S3 configuration file is a JSON document with the following schema:
 | `oidc_rsa_signing_key` | string | OIDC RSA signing key (base64-encoded PEM, RSA-3072). Signs ID tokens with RS256. |
 | `oidc_rsa_signing_kms_key_id` | string | AWS KMS key ID for OIDC RSA signing (RSA-3072). Overrides `oidc_rsa_signing_key`. |
 | `jwt_hmac_kms_key_id` | string | AWS KMS key ID for HMAC state token signing. Overrides `jwt_secret`. |
-| `document_key` | object | Document encryption key. Contains `kms_key_id`, `encrypted_private_key`, and optional `algorithm` (default `"p384"`, currently the only value). |
+| `document_key` | object | Document encryption key, for a deployment with one key. The output of `vouch-server generate-document-key`: `kms_key_id`, `encrypted_private_key`, and optional `algorithm` (default `"p384"`, the only value). Cannot be combined with `document_keys`. |
+| `document_keys` | array of objects | Document encryption keys, used while [rotating the document key](../configuration/keys.md#rotation). Each entry is a `generate-document-key` output; exactly one also sets `"is_primary": true` and is the key new documents are encrypted with. The others only read. Read at startup only. |
 | `dpop.max_age_seconds` | integer | Maximum age of DPoP proofs in seconds. |
 | `cors_origins` | array of strings | CORS allowed origins. |
 | `github.app_id` | integer | GitHub App ID. |

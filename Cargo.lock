@@ -7702,7 +7702,6 @@ dependencies = [
  "der",
  "dogwood-language",
  "dotenvy",
- "ed25519-dalek",
  "flate2",
  "governor",
  "hex",

@@ -323,6 +323,23 @@ impl AuditStore {
         Some(self.crypto.hmac_index(canonical.as_str()))
     }
 
+    /// Every `email_hmac` value an event for `email` may carry: one per
+    /// loaded document key.
+    ///
+    /// An event keeps the HMAC it was written with, and the address itself
+    /// is not stored, so the value cannot be recomputed when the primary
+    /// document key changes. A search therefore matches the HMAC under every
+    /// loaded key; events written under a key that is no longer loaded are
+    /// not found by email. Empty when the address contains a NUL byte, as
+    /// for [`Self::email_hmac`].
+    fn email_hmac_candidates(&self, email: &str) -> Vec<String> {
+        let canonical = Email::new(email);
+        if canonical.as_str().contains('\0') {
+            return Vec::new();
+        }
+        self.crypto.hmac_index_candidates(canonical.as_str())
+    }
+
     /// Record an audit event with a typed `data` payload; best-effort.
     ///
     /// `email` is masked to domain-only and HMAC-hashed for correlation.
@@ -594,10 +611,12 @@ impl AuditStore {
                 // never correlate with a stored row, so it matches nothing
                 // rather than dropping the filter (which would return every
                 // event) or binding 0x00 (a Postgres/DSQL error).
-                match self.email_hmac(email) {
-                    Some(hmac) => q.and_where(Expr::col(AuditEvents::EmailHmac).eq(hmac)),
-                    None => q.and_where(Expr::val(1).eq(0)),
-                };
+                let hmacs = self.email_hmac_candidates(email);
+                if hmacs.is_empty() {
+                    q.and_where(Expr::val(1).eq(0));
+                } else {
+                    q.and_where(Expr::col(AuditEvents::EmailHmac).is_in(hmacs));
+                }
             }
             if let Some(ref domains) = filter.email_domains {
                 q.and_where(
@@ -759,6 +778,10 @@ mod tests {
     use crate::db::pool::PoolConfig;
 
     async fn test_audit() -> AuditStore {
+        AuditStore::new(test_audit_pool().await, Arc::new(PlaintextDocumentCrypto))
+    }
+
+    async fn test_audit_pool() -> Pool {
         let pool = Pool::connect("sqlite::memory:", &PoolConfig::default())
             .await
             .unwrap();
@@ -782,8 +805,63 @@ mod tests {
         .await
         .unwrap();
 
-        let crypto = Arc::new(PlaintextDocumentCrypto);
-        AuditStore::new(pool, crypto)
+        pool
+    }
+
+    /// An event keeps the email HMAC it was written with. After the primary
+    /// document key changes, a search by email still finds it while the old
+    /// key is loaded as a secondary, and no longer once that key is removed.
+    #[tokio::test]
+    async fn query_by_email_matches_every_loaded_document_key() {
+        use crate::crypto::document_crypto::HpkeDocumentCrypto;
+
+        let pool = test_audit_pool().await;
+        let old = HpkeDocumentCrypto::generate_for_test();
+        let rotated = old.rotated_for_test();
+        let by_email = AuditEventFilter {
+            email: Some("bob@test.com".to_string()),
+            ..AuditEventFilter::default()
+        };
+
+        AuditStore::new(pool.clone(), Arc::new(old))
+            .insert_json_event_for_test(
+                AuditEventKind::LoginSuccess,
+                Some("before"),
+                Some("bob@test.com"),
+                "{}",
+            )
+            .await
+            .unwrap();
+        let during = AuditStore::new(pool.clone(), Arc::new(rotated.clone_for_test()));
+        during
+            .insert_json_event_for_test(
+                AuditEventKind::LoginSuccess,
+                Some("after"),
+                Some("bob@test.com"),
+                "{}",
+            )
+            .await
+            .unwrap();
+
+        let mut found: Vec<_> = during
+            .query_events(&by_email)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|event| event.user_id)
+            .collect();
+        found.sort();
+        assert_eq!(found, ["after", "before"]);
+
+        let after = AuditStore::new(pool, Arc::new(rotated.without_secondary_keys_for_test()));
+        let found: Vec<_> = after
+            .query_events(&by_email)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|event| event.user_id)
+            .collect();
+        assert_eq!(found, ["after"]);
     }
 
     #[tokio::test]

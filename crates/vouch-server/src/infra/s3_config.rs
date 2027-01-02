@@ -124,6 +124,41 @@ impl std::fmt::Debug for S3DocumentKeyConfig {
     }
 }
 
+/// One entry of the `document_keys` list.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct S3DocumentKeyEntry {
+    /// The key, exactly as `generate-document-key` prints it.
+    #[serde(flatten)]
+    pub key: S3DocumentKeyConfig,
+    /// Whether this is the primary key: the one new documents are sealed
+    /// with. Exactly one entry sets it; the others only read.
+    #[serde(default)]
+    pub is_primary: bool,
+}
+
+/// Which configured document key is the primary key and which are secondary.
+#[derive(Debug)]
+pub struct DocumentKeyLayout<'a> {
+    /// The key new documents are sealed with.
+    pub primary: &'a S3DocumentKeyConfig,
+    /// Keys that only read documents not yet moved to the primary key.
+    pub secondary: Vec<&'a S3DocumentKeyConfig>,
+    /// Whether the keys come from the `document_keys` list rather than the
+    /// older single `document_key` block.
+    pub from_list: bool,
+}
+
+/// Every decrypted document key of an S3 config.
+#[derive(Debug)]
+pub struct DocumentKeySet {
+    /// The key new documents are sealed with.
+    pub primary: DocumentKeyMaterial,
+    /// Keys that only read, in configuration order.
+    pub secondary: Vec<DocumentKeyMaterial>,
+    /// See [`DocumentKeyLayout::from_list`].
+    pub from_list: bool,
+}
+
 /// Decrypted HPKE key pair for document encryption.
 ///
 /// Recovered from `S3DocumentKeyConfig` by decrypting the private key via KMS.
@@ -405,9 +440,62 @@ pub struct S3Config {
     /// Whether `vouch` on macOS must prove that it is the signed release.
     pub require_app_attest: Option<bool>,
 
-    // Document encryption key
-    /// Document encryption key (provisioned by `generate-document-key`).
+    // Document encryption keys
+    /// The document encryption key, for a deployment that has one key
+    /// (provisioned by `generate-document-key`). Mutually exclusive with
+    /// `document_keys`.
     pub document_key: Option<S3DocumentKeyConfig>,
+    /// The document encryption keys, for rotating from one key to another:
+    /// one entry is the primary key, the others only read.
+    #[serde(default)]
+    pub document_keys: Vec<S3DocumentKeyEntry>,
+}
+
+impl S3Config {
+    /// Work out the primary and secondary document keys; `None` when no
+    /// document key is configured.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when both `document_key` and `document_keys` are set,
+    /// or when `document_keys` does not mark exactly one entry `is_primary`.
+    pub fn document_key_layout(&self) -> Result<Option<DocumentKeyLayout<'_>>> {
+        if self.document_keys.is_empty() {
+            return Ok(self.document_key.as_ref().map(|primary| DocumentKeyLayout {
+                primary,
+                secondary: Vec::new(),
+                from_list: false,
+            }));
+        }
+        if self.document_key.is_some() {
+            anyhow::bail!(
+                "S3 config has both document_key and document_keys; move the document_key \
+                 block into the document_keys list and delete document_key"
+            );
+        }
+        let mut primaries = self.document_keys.iter().filter(|entry| entry.is_primary);
+        let (Some(primary), None) = (primaries.next(), primaries.next()) else {
+            let count = self
+                .document_keys
+                .iter()
+                .filter(|entry| entry.is_primary)
+                .count();
+            anyhow::bail!(
+                "S3 config document_keys must have exactly one entry with \"is_primary\": true, \
+                 the key new documents are sealed with; found {count}"
+            );
+        };
+        Ok(Some(DocumentKeyLayout {
+            primary: &primary.key,
+            secondary: self
+                .document_keys
+                .iter()
+                .filter(|entry| !entry.is_primary)
+                .map(|entry| &entry.key)
+                .collect(),
+            from_list: true,
+        }))
+    }
 }
 
 // Custom Debug that redacts secrets to prevent accidental log exposure.
@@ -510,6 +598,7 @@ impl std::fmt::Debug for S3Config {
             )
             .field("require_app_attest", &self.require_app_attest)
             .field("document_key", &self.document_key)
+            .field("document_keys", &self.document_keys)
             .finish()
     }
 }
@@ -540,7 +629,8 @@ async fn fetch_s3_raw(client: &S3Client, source: &S3ConfigSource) -> Result<(Vec
     Ok((body.into_bytes().to_vec(), etag))
 }
 
-/// Decrypt a `document_key` config entry to recover the HPKE key pair.
+/// Decrypt a `document_key` block or a `document_keys` entry to
+/// recover the HPKE key pair.
 ///
 /// Calls `kms:Decrypt` (uses NitroTPM attestation when available) to decrypt
 /// the private key ciphertext, then derives the HPKE key pair from the DER
@@ -573,8 +663,6 @@ async fn decrypt_document_key(
         }
     };
 
-    tracing::info!("Document encryption key decrypted via KMS");
-
     Ok(DocumentKeyMaterial {
         suite_id: doc_key.algorithm.hpke_suite_id(),
         public_key,
@@ -585,8 +673,9 @@ async fn decrypt_document_key(
 /// Fetch configuration from S3.
 ///
 /// Parses the S3 object as plain JSON. If the config contains a `document_key`
-/// section, the P-384 private key is decrypted via KMS (with NitroTPM attestation
-/// when available) and returned as `DocumentKeyMaterial`.
+/// block or a `document_keys` list, each key's private key is
+/// decrypted via KMS (with NitroTPM attestation when available) and returned
+/// as a `DocumentKeySet`.
 ///
 /// # Arguments
 /// * `s3_client` - S3 client for fetching the config object
@@ -605,18 +694,42 @@ pub async fn fetch_s3_config(
     kms_client: Option<&KmsClient>,
     use_attestation: bool,
     kms_resolver: &KmsArnResolver,
-) -> Result<(S3Config, String, Option<DocumentKeyMaterial>)> {
+) -> Result<(S3Config, String, Option<DocumentKeySet>)> {
     let (raw_bytes, etag) = fetch_s3_raw(s3_client, source).await?;
 
     let config = S3Config::parse(&raw_bytes)?;
 
-    let doc_keys = if let Some(doc_key_config) = &config.document_key {
+    let doc_keys = if let Some(layout) = config.document_key_layout()? {
         let kms = kms_client.ok_or_else(|| {
-            anyhow::anyhow!("S3 config has document_key but no KMS client is available")
+            anyhow::anyhow!("S3 config has a document key but no KMS client is available")
         })?;
         let resolver = kms_resolver.with_account_id(config.kms_account_id.as_deref());
-        let key_arn = resolver.resolve(&doc_key_config.kms_key_id);
-        Some(decrypt_document_key(kms, doc_key_config, &key_arn, use_attestation).await?)
+        let key_arn = resolver.resolve(&layout.primary.kms_key_id);
+        let primary = decrypt_document_key(kms, layout.primary, &key_arn, use_attestation)
+            .await
+            .context("Failed to load the primary document key")?;
+        let mut secondary = Vec::with_capacity(layout.secondary.len());
+        for entry in &layout.secondary {
+            let key_arn = resolver.resolve(&entry.kms_key_id);
+            let key = decrypt_document_key(kms, entry, &key_arn, use_attestation)
+                .await
+                .with_context(|| {
+                    format!(
+                        "Failed to load the secondary document key under KMS key {}",
+                        entry.kms_key_id
+                    )
+                })?;
+            secondary.push(key);
+        }
+        tracing::info!(
+            "Document encryption keys decrypted via KMS (1 primary, {} secondary)",
+            secondary.len()
+        );
+        Some(DocumentKeySet {
+            primary,
+            secondary,
+            from_list: layout.from_list,
+        })
     } else {
         None
     };
@@ -1420,6 +1533,87 @@ mod tests {
         assert_eq!(dk.encrypted_private_key, "YmFzZTY0Y2lwaGVydGV4dA==");
         // Configs provisioned before the algorithm field existed default to P-384.
         assert_eq!(dk.algorithm, DocumentKeyAlgorithm::P384);
+    }
+
+    #[test]
+    fn test_document_keys_list_names_one_primary() {
+        // `generate-document-key` output is pasted in whole, so the
+        // informational `public_key` and `key_id` members must be accepted.
+        let json = r#"{
+            "document_keys": [
+                { "kms_key_id": "mrk-old", "encrypted_private_key": "b2xk" },
+                {
+                    "kms_key_id": "mrk-new",
+                    "encrypted_private_key": "bmV3",
+                    "algorithm": "p384",
+                    "public_key": "cHVibGlj",
+                    "key_id": "0123456789abcdef",
+                    "is_primary": true
+                }
+            ]
+        }"#;
+        let config: S3Config = serde_json::from_str(json).expect("Failed to parse");
+
+        let layout = config.document_key_layout().unwrap().unwrap();
+        assert_eq!(layout.primary.kms_key_id, "mrk-new");
+        assert_eq!(layout.secondary.len(), 1);
+        assert_eq!(layout.secondary[0].kms_key_id, "mrk-old");
+        assert_eq!(layout.secondary[0].algorithm, DocumentKeyAlgorithm::P384);
+        assert!(layout.from_list);
+    }
+
+    #[test]
+    fn test_single_document_key_block_is_the_primary() {
+        let json = r#"{
+            "document_key": { "kms_key_id": "mrk-only", "encrypted_private_key": "b25seQ==" }
+        }"#;
+        let config: S3Config = serde_json::from_str(json).expect("Failed to parse");
+
+        let layout = config.document_key_layout().unwrap().unwrap();
+        assert_eq!(layout.primary.kms_key_id, "mrk-only");
+        assert!(layout.secondary.is_empty());
+        assert!(!layout.from_list);
+
+        let none: S3Config = serde_json::from_str(r#"{"version": 1}"#).expect("Failed to parse");
+        assert!(none.document_key_layout().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_document_keys_list_needs_exactly_one_primary() {
+        let key = |primary: bool| {
+            format!(
+                r#"{{ "kms_key_id": "mrk-a", "encrypted_private_key": "YQ==", "is_primary": {primary} }}"#
+            )
+        };
+        for (entries, found) in [
+            (vec![key(false)], "found 0"),
+            (vec![key(false), key(false)], "found 0"),
+            (vec![key(true), key(true)], "found 2"),
+        ] {
+            let json = format!(r#"{{ "document_keys": [{}] }}"#, entries.join(","));
+            let config: S3Config = serde_json::from_str(&json).expect("Failed to parse");
+            let error = config.document_key_layout().unwrap_err().to_string();
+            assert!(
+                error.contains("exactly one") && error.contains(found),
+                "unexpected error: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_document_key_and_document_keys_together_are_refused() {
+        let json = r#"{
+            "document_key": { "kms_key_id": "mrk-a", "encrypted_private_key": "YQ==" },
+            "document_keys": [
+                { "kms_key_id": "mrk-b", "encrypted_private_key": "Yg==", "is_primary": true }
+            ]
+        }"#;
+        let config: S3Config = serde_json::from_str(json).expect("Failed to parse");
+        let error = config.document_key_layout().unwrap_err().to_string();
+        assert!(
+            error.contains("both document_key and document_keys"),
+            "{error}"
+        );
     }
 
     #[test]
