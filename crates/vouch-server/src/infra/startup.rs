@@ -651,10 +651,7 @@ async fn build_app_state(
     };
 
     if config.require_app_attest {
-        tracing::info!(
-            "App Attest: required on macOS (app ID {})",
-            app_attest::APP_ID
-        );
+        tracing::info!("App Attest: required (app ID {})", app_attest::APP_ID);
     } else {
         tracing::info!("App Attest: not required");
     }
