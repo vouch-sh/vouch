@@ -1513,8 +1513,6 @@ fn verify_eddsa(
     message: &[u8],
     signature: &[u8],
 ) -> Result<(), VerifyError> {
-    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
-
     // Extract x (public key) - label -2
     let x = get_cose_bytes(map, -2)?;
 
@@ -1524,25 +1522,14 @@ fn verify_eddsa(
         ));
     }
 
-    let key_bytes: [u8; 32] = x
-        .try_into()
-        .map_err(|_| VerifyError::InvalidCoseKey("Invalid Ed25519 key length".to_string()))?;
-
-    let verifying_key = VerifyingKey::from_bytes(&key_bytes)
-        .map_err(|e| VerifyError::InvalidCoseKey(format!("Invalid Ed25519 key: {e}")))?;
-
     if signature.len() != 64 {
         return Err(VerifyError::SignatureInvalid);
     }
 
-    let sig_bytes: [u8; 64] = signature
-        .try_into()
-        .map_err(|_| VerifyError::SignatureInvalid)?;
-
-    let sig = Signature::from_bytes(&sig_bytes);
-
-    verifying_key
-        .verify(message, &sig)
+    // Verified inside aws-lc-rs, like ES256 and RS256, so that on a FIPS
+    // build every assertion signature is checked by the validated module.
+    UnparsedPublicKey::new(&signature::ED25519, &x)
+        .verify(message, signature)
         .map_err(|_| VerifyError::SignatureInvalid)
 }
 

@@ -15,6 +15,12 @@ At least one identity provider is mandatory. Set `VOUCH_IDPS` plus that slug's
 `VOUCH_IDP_<SLUG>_*` variables. Remember that hyphens in a slug become underscores in the variable
 names: `corp-saml` → `VOUCH_IDP_CORP_SAML_*`.
 
+**`Refusing to start: the configured document keys cannot read the stored documents`**
+The document keys in the S3 configuration do not match the documents in the database, usually
+because a key was replaced or removed during a rotation. Nothing has been written. The rest of the
+message names the key to put back; see
+[what the server refuses to do](../configuration/keys.md#what-the-server-refuses-to-do).
+
 **`Failed to configure IdP '<id>'`**
 Discovery or metadata could not be fetched at startup. Check that the issuer or metadata URL is
 reachable *from the server* and returns what it should:

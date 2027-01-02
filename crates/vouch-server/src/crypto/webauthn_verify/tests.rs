@@ -288,16 +288,19 @@ fn test_cose_key_eddsa_wrong_key_length() {
 // Signature Verification Tests
 // =========================================================================
 
+use aws_lc_rs::signature::KeyPair as _;
+
+/// An Ed25519 key pair from a fixed seed.
+fn ed25519_key(seed_byte: u8) -> aws_lc_rs::signature::Ed25519KeyPair {
+    aws_lc_rs::signature::Ed25519KeyPair::from_seed_unchecked(&[seed_byte; 32]).unwrap()
+}
+
 // WebAuthn L2 §7.2 step 20: a malformed signature does not verify.
 #[test]
 fn test_eddsa_signature_wrong_length() {
-    // Generate a real Ed25519 keypair for testing
-    use ed25519_dalek::SigningKey;
+    let signing_key = ed25519_key(1);
 
-    let signing_key = SigningKey::from_bytes(&[1u8; 32]);
-    let verifying_key = signing_key.verifying_key();
-
-    let cose_key = make_eddsa_cose_key(verifying_key.as_bytes());
+    let cose_key = make_eddsa_cose_key(signing_key.public_key().as_ref());
     let message = b"test message";
     let wrong_len_sig = vec![0u8; 32]; // Should be 64 bytes
 
@@ -308,30 +311,24 @@ fn test_eddsa_signature_wrong_length() {
 // WebAuthn L2 §7.2 step 20: sig verifies over authData concatenated with the client data hash.
 #[test]
 fn test_eddsa_signature_valid() {
-    use ed25519_dalek::{Signer, SigningKey};
+    let signing_key = ed25519_key(42);
 
-    let signing_key = SigningKey::from_bytes(&[42u8; 32]);
-    let verifying_key = signing_key.verifying_key();
-
-    let cose_key = make_eddsa_cose_key(verifying_key.as_bytes());
+    let cose_key = make_eddsa_cose_key(signing_key.public_key().as_ref());
     let message = b"test message for EdDSA";
     let signature = signing_key.sign(message);
 
-    let result = verify_cose_signature(&cose_key, message, &signature.to_bytes());
+    let result = verify_cose_signature(&cose_key, message, signature.as_ref());
     assert!(result.is_ok());
 }
 
 // WebAuthn L2 §7.2 step 20: an altered signature does not verify.
 #[test]
 fn test_eddsa_signature_tampered() {
-    use ed25519_dalek::{Signer, SigningKey};
+    let signing_key = ed25519_key(42);
 
-    let signing_key = SigningKey::from_bytes(&[42u8; 32]);
-    let verifying_key = signing_key.verifying_key();
-
-    let cose_key = make_eddsa_cose_key(verifying_key.as_bytes());
+    let cose_key = make_eddsa_cose_key(signing_key.public_key().as_ref());
     let message = b"test message for EdDSA";
-    let mut signature = signing_key.sign(message).to_bytes();
+    let mut signature = signing_key.sign(message).as_ref().to_vec();
 
     // Tamper with signature
     signature[0] ^= 0xFF;
@@ -343,17 +340,14 @@ fn test_eddsa_signature_tampered() {
 // WebAuthn L2 §7.2 step 20: a signature over different data does not verify.
 #[test]
 fn test_eddsa_wrong_message() {
-    use ed25519_dalek::{Signer, SigningKey};
+    let signing_key = ed25519_key(42);
 
-    let signing_key = SigningKey::from_bytes(&[42u8; 32]);
-    let verifying_key = signing_key.verifying_key();
-
-    let cose_key = make_eddsa_cose_key(verifying_key.as_bytes());
+    let cose_key = make_eddsa_cose_key(signing_key.public_key().as_ref());
     let message = b"original message";
     let signature = signing_key.sign(message);
 
     // Verify with different message
-    let result = verify_cose_signature(&cose_key, b"different message", &signature.to_bytes());
+    let result = verify_cose_signature(&cose_key, b"different message", signature.as_ref());
     assert!(matches!(result, Err(VerifyError::SignatureInvalid)));
 }
 

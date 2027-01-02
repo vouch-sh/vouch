@@ -7,7 +7,7 @@
 )]
 
 use super::*;
-use crate::crypto::document_crypto::PlaintextDocumentCrypto;
+use crate::crypto::document_crypto::{DocumentKeys, PlaintextDocumentCrypto};
 use crate::db::document_type::IndexEntry;
 use crate::db::pool::{self, PoolConfig};
 use serde::{Deserialize, Serialize};
@@ -50,7 +50,20 @@ impl DocumentType for ExpiringDoc {
     }
 }
 
+/// A document of a type `index_entries_of` does not list.
+pub(crate) fn unregistered_doc() -> impl DocumentType {
+    TestDoc {
+        name: "unregistered".to_string(),
+        value: 0,
+    }
+}
+
 async fn test_store() -> DocumentStore {
+    DocumentStore::new(test_pool().await, Arc::new(PlaintextDocumentCrypto))
+}
+
+/// An in-memory SQLite pool holding the two document tables, empty.
+pub(crate) async fn test_pool() -> Pool {
     let pool = Pool::connect("sqlite::memory:", &PoolConfig::default())
         .await
         .unwrap();
@@ -90,8 +103,7 @@ async fn test_store() -> DocumentStore {
     .await
     .unwrap();
 
-    let crypto = Arc::new(PlaintextDocumentCrypto);
-    DocumentStore::new(pool, crypto)
+    pool
 }
 
 #[tokio::test]
@@ -767,6 +779,14 @@ impl DocumentCrypto for HashingTestCrypto {
 
     fn hmac_index(&self, value: &str) -> String {
         format!("hashed:{value}")
+    }
+
+    fn hmac_index_candidates(&self, value: &str) -> Vec<String> {
+        vec![self.hmac_index(value)]
+    }
+
+    fn keys(&self) -> Option<DocumentKeys> {
+        None
     }
 
     fn is_encrypted(&self) -> bool {

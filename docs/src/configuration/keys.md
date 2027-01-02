@@ -10,13 +10,13 @@ Vouch uses seven kinds of cryptographic keys. This page covers their lifecycle a
 | OIDC Signing Key | P-256 EC (ES256) | Signs access tokens and ID tokens (default) | Env var, S3 config, or KMS |
 | OIDC RSA Signing Key | RSA-3072 (RS256) | Signs ID tokens (per-client, OIDC Core conformance) | Env var, S3 config, or KMS |
 | JWT Secret | HMAC-SHA256 | Signs internal state tokens (authorization codes, WebAuthn state, CSRF) | Env var, S3 config, or KMS |
-| Document Encryption Key | P-384 EC (HPKE) | Encrypts sensitive documents stored alongside S3 config | S3 config (KMS-protected) |
+| Document Encryption Key | P-384 EC (HPKE) | Encrypts the documents stored in the database | S3 config (KMS-protected) |
 | TLS Certificate | EC/RSA | HTTPS transport | Env var or S3 config |
-| Client Key (per-CLI) | P-256 EC (ES256) | FAPI 2.0 client auth, DPoP proofs | macOS: Secure Enclave, no fallback. Windows: TPM 2.0, no fallback. Linux: Secret Service, file fallback |
+| Client Key (per-CLI) | P-256 EC (ES256) | FAPI 2.0 client auth, DPoP proofs | macOS: Secure Enclave, no fallback. Windows: TPM 2.0, no fallback. Linux: kernel keyring (keyutils), file fallback |
 
-All of these keys use classical (pre-quantum) algorithms. For why that is currently the right
-choice for each of them, and what Vouch already does about quantum resistance, see
-[vouch.sh/docs/security](https://vouch.sh/docs/security/). TLS key exchange is the one surface that is
+All of these keys use classical (pre-quantum) algorithms. See
+[Cryptographic Posture](../operations/crypto-posture.md) for what that means against the NIST
+transition dates, and [vouch.sh/docs/security](https://vouch.sh/docs/security/) for the reasoning. TLS key exchange is the one surface that is
 already hybrid post-quantum — see [TLS, Ports, and mTLS](tls.md#post-quantum-key-exchange).
 
 ## SSH CA Key
@@ -56,7 +56,7 @@ looking for the `-----BEGIN` header. The file at `VOUCH_SSH_CA_KEY_PATH` must be
 > certificates, while `/health` stays green. Prefer `VOUCH_SSH_CA_KEY` or
 > `VOUCH_SSH_CA_KMS_KEY_ID` for anything beyond a single-node install — neither auto-generates.
 
-When using KMS, the server calls `kms:Sign` with Ed25519. The KMS key must be an asymmetric signing key with `ECC_EDWARDS_CURVE_25519` key spec. Use a multi-region key (`mrk-` prefix) for high availability.
+When using KMS, the server calls `kms:Sign` with Ed25519. The KMS key must be an asymmetric signing key with `ECC_NIST_EDWARDS25519` key spec. Use a multi-region key (`mrk-` prefix) for high availability.
 
 ### Rotation
 
@@ -208,7 +208,10 @@ Changing the JWT secret (or KMS key) invalidates all existing sessions. Users mu
 
 ## Document Encryption Key
 
-Used for HPKE (Hybrid Public Key Encryption) of sensitive documents stored alongside the S3 configuration. The private key is encrypted by a KMS key and stored in the S3 config as `document_key`.
+Encrypts the documents in the database (users, sessions, authenticators, OAuth clients and
+secrets, SCIM tokens, per-org signing keys) with HPKE. The private key is encrypted by a KMS key
+and stored in the S3 config; the server decrypts it with `kms:Decrypt` at startup and holds it in
+memory for the lifetime of the process.
 
 ### Provisioning
 
@@ -216,50 +219,135 @@ Used for HPKE (Hybrid Public Key Encryption) of sensitive documents stored along
 vouch-server generate-document-key --kms-key-id mrk-<your-kms-key-id>
 ```
 
-This generates a P-384 EC key pair, encrypts the private key with the specified KMS key, and outputs the `document_key` JSON block to add to your S3 config. `--algorithm p384` is the default and currently the only supported algorithm; the flag exists so post-quantum algorithms can be added later without changing the command or config shape.
+KMS generates a P-384 key pair and returns the private key already encrypted; the plaintext
+private key never exists outside KMS and the running server. The command prints a JSON block:
+
+```json
+{
+  "kms_key_id": "mrk-<your-kms-key-id>",
+  "encrypted_private_key": "<base64-encoded KMS ciphertext>",
+  "algorithm": "p384",
+  "public_key": "<base64-encoded public key>",
+  "key_id": "3fa9c1d2a0b4e6f8"
+}
+```
+
+`key_id` is how the server's logs and error messages refer to this key. It and `public_key` are
+there for you; the server ignores them, so paste the block in whole. You do not choose the
+algorithm: `p384` is the only one, and Vouch changes it for you in a later release.
 
 ### Configuration
 
-The `document_key` field in S3 config contains:
+A deployment with one key puts the block in the S3 config as `document_key`:
 
 ```json
 {
   "document_key": {
     "kms_key_id": "mrk-<your-kms-key-id>",
-    "encrypted_private_key": "<base64-encoded KMS ciphertext>",
-    "algorithm": "p384"
+    "encrypted_private_key": "<base64-encoded KMS ciphertext>"
   }
 }
 ```
 
-`algorithm` is optional and defaults to `p384`, so configs provisioned before the field existed keep working unchanged.
+Set it before the server first starts on a new database. Adding a document key to a database that
+already holds unencrypted documents is refused at startup, and so is removing it from one that
+holds encrypted documents.
 
-At startup, the server decrypts the private key via `kms:Decrypt` and holds the key material in memory for the lifetime of the process.
+### Rotation
 
-### Cipher-suite tagging and the post-quantum path
+To replace the document key, list both keys under `document_keys` and mark one of them
+`is_primary`. The **primary** key is the only one new documents are encrypted with. Every other
+key in the list is **secondary**: the server uses it only to read documents that have not been
+moved to the primary key yet. The server moves them itself, in the background.
 
-Every document row records the HPKE cipher suite it was sealed with: the stored
-encapsulated key is prefixed `hpke:<kem_id>:<kdf_id>:<aead_id>:` using the RFC 9180
-codepoints (`hpke:0011:0002:0002:` for the current DHKEM(P-384) + HKDF-SHA384 +
-AES-256-GCM suite). Rows written before tagging existed are plain base64 and are read
-as that same P-384 suite. Rows sealed under different suites can therefore coexist in
-one database, which is what makes a future key-encapsulation migration — e.g. to the
-ML-KEM hybrid suites from draft-ietf-hpke-pq — an operational rotation rather than a
-breaking format change.
+Document keys are read at startup only, so each step below ends with restarting every server.
 
-There is no document-key rotation mechanism today. When post-quantum suites become
-available in the underlying libraries (rustls / aws-lc-rs), the expected migration is:
+1. **Upgrade first.** Every server must run a release that understands `document_keys` before
+   you use it. An older server ignores the list and starts with no document key at all.
 
-1. Provision a new `document_key` with the new algorithm (one new
-   `generate-document-key --algorithm` value).
-2. Run a dual-key read period: the server decrypts old rows with the old private key
-   (selected by each row's suite tag) while sealing new writes under the new suite.
-3. Re-encrypt existing rows opportunistically on write, plus an offline sweep for the
-   remainder; then retire the old key.
+2. **Generate the new key** with `generate-document-key` and note its `key_id`.
 
-Steps 2–3 are not implemented yet — only the storage format and configuration
-groundwork exist. Do not remove the old key from KMS until every row carries the new
-suite tag.
+3. **Add the new key beside the current one.** Replace the `document_key` block with a list. The
+   current key stays primary:
+
+   ```json
+   {
+     "document_keys": [
+       { "kms_key_id": "mrk-...", "encrypted_private_key": "<current>", "is_primary": true },
+       { "kms_key_id": "mrk-...", "encrypted_private_key": "<new>" }
+     ]
+   }
+   ```
+
+   Restart every server. Each logs the keys it loaded:
+
+   ```text
+   Document encryption initialized (KMS HPKE): ..., primary document key 77b0e4aa5c1d2e3f
+   Secondary document key 3fa9c1d2a0b4e6f8 loaded: ...
+   ```
+
+   Do not skip this step. Servers restart one at a time, and a server that has not loaded the new
+   key cannot read what another server writes with it.
+
+4. **Make the new key primary.** Move `"is_primary": true` to the new entry and restart every
+   server. New documents are now encrypted with the new key, and the background task moves the
+   existing ones: up to 5,000 documents per cleanup cycle (`cleanup_interval_minutes`, 15 by
+   default). It logs its progress each cycle and once when it has finished:
+
+   ```text
+   Document re-seal: moved 5000 documents to the primary document key this cycle, 2911 remain
+   Document re-seal: 2911 documents remain on secondary key 77b0e4aa5c1d2e3f
+   Document re-seal: complete, every document is sealed with the primary document key ...
+   ```
+
+5. **Remove the old key from the list** once the server has logged `Document re-seal: complete`
+   and your audit retention period has passed (see below). Restart every server.
+
+6. **Keep the old entry and its KMS key** somewhere safe for as long as you keep database backups
+   taken before step 5. Restoring one of those backups needs the old key: add its entry back to
+   the list and the server reads the restored documents and moves them again.
+
+After step 3 you cannot go back to a release that predates `document_keys`: such a server cannot
+read documents written since.
+
+#### What the server refuses to do
+
+A mistake in the key list is caught at startup, before anything is written. The server does not
+start, and the log says what to put back:
+
+| You did | Startup error | Fix |
+|---|---|---|
+| Replaced the key with a new one instead of adding it | `none of the configured document keys can open the stored documents` | Add the previous key back to `document_keys` without `is_primary`. |
+| Removed a key before the re-seal finished | `stored documents are sealed with document key <key_id>, which is not configured` | Add that key's entry back. Remove it only after `Document re-seal: complete`. |
+| Removed every document key | `the database holds encrypted documents, but no document key is configured` | Restore the key. |
+| Marked no entry, or more than one, `is_primary` | `document_keys must have exactly one entry with "is_primary": true` | Mark exactly one. |
+| Set both `document_key` and `document_keys` | `S3 config has both document_key and document_keys` | Move the block into the list and delete `document_key`. |
+
+None of these loses data: restoring the configuration restores the deployment. The one thing that
+cannot be undone is deleting a KMS key that documents or backups still depend on.
+
+#### Audit search by email
+
+Audit events are not re-written by a rotation. Each event stores a keyed hash of the email
+address, and the hashing key is derived from the document key that was primary when the event was
+recorded. While the old key is in the list, searching audit events by email finds events recorded
+under either key. After you remove it, a search by email no longer finds events recorded before
+the rotation. Those events are still there and still match searches by user ID, domain, event
+type and date.
+
+Authentication and OAuth events are deleted after `auth_events_retention_days` and
+`oauth_events_retention_days`. Keeping the old key in the list for that long after step 4 means
+no search misses them. Administrative and organization events are kept indefinitely, so removing
+the old key always ends email search over the older ones.
+
+### How documents record their key
+
+Every document row records the HPKE cipher suite it was sealed with, as a prefix on the stored
+encapsulated key using the RFC 9180 codepoints (`hpke:0011:0002:0002:` for the current
+DHKEM(P-384) + HKDF-SHA384 + AES-256-GCM suite). Under `document_keys` the prefix also carries the
+`key_id` of the key that sealed the row. That is what lets rows under different keys, and later
+under different algorithms, coexist in one database, and what lets the server tell exactly which
+keys the stored documents still need.
 
 ## Per-Org Issuer Signing Keys
 

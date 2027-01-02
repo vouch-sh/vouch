@@ -45,6 +45,7 @@
 - [Software Updates](operations/updates.md)
 - [Troubleshooting](operations/troubleshooting.md)
 - [Security Incident Runbook](operations/incident-runbook.md)
+- [Cryptographic Posture](operations/crypto-posture.md)
 
 # Advanced Topics
 

@@ -16,6 +16,8 @@
 spec_id	scope	roles	reason
 ctap-2.0-ps-20190130	implements	client,platform	CLI drives CTAP2 makeCredential/getAssertion over HID.
 draft-ietf-hpke-pq-05	reference	-	Cited in document_crypto.rs only as the source of future hybrid KEM codepoints; no PQ KEM is implemented.
+draft-ietf-sshm-composite-sigs-01	reference	-	Cached for the planned composite SSH CA (issue 1932); Vouch issues no composite signatures yet.
+draft-irtf-cfrg-hybrid-kems-12	reference	-	Cached for the planned hybrid document key (issue 1932); no hybrid KEM is implemented.
 draft-miller-ssh-agent-17	implements	agent	vouch-agent implements the SSH agent protocol server side.
 fapi-2_0-message-signing	implements	authorization-server	Certified profile; message signing over /oauth and /v1.
 fapi-2_0-security-profile	implements	authorization-server	Certified profile. The primary conformance surface.

@@ -70,8 +70,12 @@ part of your backup set:
 - **The KMS customer master key** cannot be exported. Protect it instead: enable deletion
   protection, enable automatic key rotation only if you understand the implications for existing
   ciphertext, and replicate it as a multi-region key if you run in more than one region.
-- **The `document_key` block** in the S3 configuration holds the KMS-encrypted private key. Back it
-  up with the rest of the configuration document; S3 versioning gives you this for free.
+- **The `document_key` block** (or each entry of `document_keys`) in the S3 configuration holds
+  the KMS-encrypted private key. Back it up with the rest of the configuration document; S3
+  versioning gives you this for free.
+- **After a [document key rotation](../configuration/keys.md#rotation)**, a database backup taken
+  before the old key was removed still needs the old key. Keep the old entry and its KMS key for
+  as long as you keep those backups.
 
 Both are required. The block without the KMS key is undecryptable, and the KMS key without the
 block has nothing to decrypt.

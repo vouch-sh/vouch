@@ -148,8 +148,11 @@ seals every stored document. Compromise of that key is compromise of everything 
 
 1. Disable the KMS key and review CloudTrail for `kms:Decrypt` calls you cannot account for.
 2. Rotate every secret the documents contained: OAuth client secrets, SCIM tokens.
-3. There is no in-place document-key rotation mechanism. Provisioning a replacement requires
-   `vouch-server generate-document-key` and a coordinated re-encryption.
+3. Replace the document key by following
+   [Document key rotation](../configuration/keys.md#rotation), wrapping the new key with a
+   different KMS key. The server re-encrypts every document in the background and logs when the
+   old key is no longer needed. Re-enable the old KMS key for the duration: the server needs it
+   to read the documents it is moving.
 
 > **Do not delete the old KMS key.** Documents sealed with it become permanently unreadable, and
 > that includes your audit history. See

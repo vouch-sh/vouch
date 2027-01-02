@@ -8,6 +8,9 @@
 //! - Old audit events (retention per `AuditEventKind` registry class)
 //! - Old token exchange records
 //! - DPoP nonces and JTI cache
+//!
+//! During a document-key rotation the same task also moves documents from
+//! the secondary keys to the primary key ([`run_reseal`]).
 
 use crate::db;
 use crate::db::audit::AuditStore;
@@ -46,6 +49,13 @@ const PENDING_DOMAIN_TTL_DAYS: i64 = 7;
 /// the cleanup task. Gives the admin a grace window to fix DNS after a
 /// re-verification flip before the entry is removed entirely.
 const UNVERIFIED_DOMAIN_TTL_DAYS: i64 = 14;
+
+/// Most documents one cleanup tick moves to the primary document key.
+///
+/// Each document is one short transaction, so this bounds the extra database
+/// load a rotation puts on a tick. At the default 15-minute interval it is
+/// 20,000 documents an hour per server.
+const RESEAL_ROWS_PER_TICK: u64 = 5_000;
 
 /// Build a [`Span`] of `days` worth of hours.
 ///
@@ -129,6 +139,7 @@ pub fn start_cleanup_task(
         );
         tokio::time::sleep(initial_delay).await;
 
+        let mut reseal = ResealProgress::default();
         loop {
             tracing::debug!("Running background cleanup tasks");
 
@@ -140,6 +151,10 @@ pub fn start_cleanup_task(
                 oauth_events_retention_days,
             )
             .await;
+
+            // After the cleanup, so documents it just deleted are not
+            // re-sealed first.
+            run_reseal(&store, &mut reseal).await;
 
             // Sleep with jitter before the next run
             let jitter = random_jitter(max_jitter_secs);
@@ -153,6 +168,68 @@ pub fn start_cleanup_task(
             tokio::time::sleep(sleep_duration).await;
         }
     })
+}
+
+/// What the re-seal pass last told the operator, so a finished rotation is
+/// announced once rather than on every tick.
+#[derive(Debug, Default)]
+pub(crate) struct ResealProgress {
+    announced_complete: bool,
+}
+
+/// Run one re-seal pass and log where the rotation stands.
+///
+/// A no-op unless a secondary document key is loaded. While documents remain
+/// on a secondary key, every tick logs how many were moved and how many
+/// remain on each key. When none remain it says so once: that line is the
+/// operator's signal that the secondary keys are no longer needed to read
+/// documents.
+pub(crate) async fn run_reseal(store: &DocumentStore, progress: &mut ResealProgress) {
+    let report = match store.reseal_pass(RESEAL_ROWS_PER_TICK).await {
+        Ok(Some(report)) => report,
+        Ok(None) => return,
+        Err(e) => {
+            tracing::warn!("Document re-seal: pass failed, will retry next cycle: {e:#}");
+            return;
+        }
+    };
+
+    let Some(rows) = &report.rows else {
+        // Nothing was off the primary key.
+        if !progress.announced_complete {
+            progress.announced_complete = true;
+            tracing::info!(
+                "Document re-seal: complete, every document is sealed with the primary \
+                 document key. The secondary document keys are no longer needed to read \
+                 documents; see the key rotation guide before removing them"
+            );
+        }
+        return;
+    };
+    progress.announced_complete = false;
+
+    let remaining = rows.remaining();
+    tracing::info!(
+        resealed = report.resealed,
+        remaining,
+        on_primary_key = rows.primary,
+        naming_no_key = rows.unnamed,
+        "Document re-seal: moved {} documents to the primary document key this cycle, {} remain",
+        report.resealed,
+        remaining,
+    );
+    for (key_id, on_key) in &rows.secondary {
+        tracing::info!("Document re-seal: {on_key} documents remain on secondary key {key_id}");
+    }
+    if report.failed > 0 {
+        tracing::warn!(
+            failed = report.failed,
+            "Document re-seal: {} documents could not be moved and stay on their key; do not \
+             remove a secondary document key while this is reported. First failure: {}",
+            report.failed,
+            report.first_failure.as_deref().unwrap_or("unknown"),
+        );
+    }
 }
 
 /// Run all cleanup tasks once.

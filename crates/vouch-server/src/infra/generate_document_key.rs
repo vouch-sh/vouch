@@ -18,6 +18,10 @@
 //! ```
 //!
 //! Then merge the output into your S3 config JSON under `"document_key"`.
+//! To replace an existing key, follow the rotation procedure in the operator
+//! docs (`docs/src/configuration/keys.md`): the new key is first added to the
+//! `"document_keys"` list beside the current one, and is marked
+//! `"is_primary": true` once every server has loaded it.
 
 use anyhow::{Context, Result};
 use base64::Engine;
@@ -25,6 +29,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use clap::Args;
 
 use crate::config;
+use crate::crypto::document_crypto;
 use crate::infra::s3_config::DocumentKeyAlgorithm;
 
 /// Generate a document encryption key pair via KMS
@@ -90,18 +95,26 @@ pub async fn run(args: GenerateDocumentKeyArgs) -> Result<()> {
     // 5. Output JSON
     // `kms_key_id` + `encrypted_private_key` + `algorithm` map to
     // S3DocumentKeyConfig fields.
-    // `public_key` is informational for operators (not consumed by the server).
+    // `public_key` and `key_id` are informational for operators (not consumed
+    // by the server). `key_id` is how the server's logs refer to this key.
+    let key_id = match args.algorithm {
+        DocumentKeyAlgorithm::P384 => {
+            document_crypto::p384_key_id_from_spki_der(public_key_der_blob.as_ref())
+                .context("KMS returned an unexpected public key")?
+        }
+    };
     let output = serde_json::json!({
         "kms_key_id": args.kms_key_id,
         "encrypted_private_key": BASE64.encode(encrypted_private_key_blob.as_ref()),
         "algorithm": args.algorithm,
         "public_key": BASE64.encode(public_key_der_blob.as_ref()),
+        "key_id": key_id.as_str(),
     });
 
     let json = serde_json::to_string_pretty(&output).context("Failed to serialize output JSON")?;
     println!("{json}");
 
-    tracing::info!("Document key JSON written to stdout");
+    tracing::info!("Document key {key_id} written to stdout as JSON");
 
     Ok(())
 }
