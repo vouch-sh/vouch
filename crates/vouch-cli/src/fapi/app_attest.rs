@@ -4,14 +4,14 @@
 //!
 //! <https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity>
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use block2::RcBlock;
 use core_foundation::base::TCFType;
-use core_foundation::bundle::CFBundle;
-use core_foundation::url::CFURLRef;
+use core_foundation::url::{CFURL, CFURLRef};
 use objc2_device_check::DCAppAttestService;
 use objc2_foundation::{NSData, NSError, NSString};
 
@@ -80,12 +80,30 @@ pub(super) fn attest(client_data_hash: &[u8; 32]) -> Result<Vec<u8>> {
 /// run from a terminal.
 #[expect(unsafe_code, reason = "Launch Services has no safe binding")]
 fn register_bundle() {
-    let Some(url) = CFBundle::main_bundle().bundle_url() else {
+    let Some(url) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| app_bundle(&exe))
+        .and_then(|app| CFURL::from_path(app, true))
+    else {
+        tracing::debug!("This program is not in an app bundle");
         return;
     };
     // SAFETY: `url` is a valid CFURL for the duration of the call.
     let status = unsafe { LSRegisterURL(url.as_concrete_TypeRef(), 1) };
     tracing::debug!("Registered this app with Launch Services: status {status}");
+}
+
+/// The app bundle that holds `exe`, if one does.
+///
+/// Follows symlinks: Homebrew and the installer package both put a link to
+/// `vouch` on `PATH`, and the main bundle of a program started through a link
+/// is the directory of the link, not the app.
+fn app_bundle(exe: &Path) -> Option<PathBuf> {
+    exe.canonicalize()
+        .ok()?
+        .ancestors()
+        .find(|dir| dir.extension().is_some_and(|ext| ext == "app"))
+        .map(Path::to_path_buf)
 }
 
 fn describe(error: Option<&NSError>) -> String {
@@ -99,4 +117,37 @@ fn answer<T>(receiver: &Receiver<Result<T, String>>) -> Result<T> {
         .recv_timeout(TIMEOUT)
         .context(tr!("err-app-attest-timeout"))?
         .map_err(|error| anyhow::anyhow!(tr_args!("err-app-attest", error = error)))
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::unwrap_used,
+    reason = "test code: panic on assertion failure is acceptable"
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_app_directly_and_through_a_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("Vouch.app");
+        let exe = app.join("Contents/MacOS/vouch");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "").unwrap();
+        let link = dir.path().join("vouch");
+        std::os::unix::fs::symlink(&exe, &link).unwrap();
+
+        let app = app.canonicalize().unwrap();
+        assert_eq!(app_bundle(&exe), Some(app.clone()));
+        assert_eq!(app_bundle(&link), Some(app));
+    }
+
+    #[test]
+    fn finds_no_app_for_a_bare_or_missing_program() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("vouch");
+        assert_eq!(app_bundle(&exe), None);
+        std::fs::write(&exe, "").unwrap();
+        assert_eq!(app_bundle(&exe), None);
+    }
 }
