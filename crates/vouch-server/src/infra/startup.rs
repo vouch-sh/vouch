@@ -26,6 +26,7 @@ use crate::services::oidc::mtls::ClientCertTrust;
 use crate::{
     AppState, config,
     crypto::{
+        app_attest,
         keys::{OidcRsaSigningKey, OidcSigningKey},
         ssh_ca, tpm_decrypt,
     },
@@ -648,6 +649,13 @@ async fn build_app_state(
         tracing::info!("Document encryption: plaintext (no document key configured)");
         std::sync::Arc::new(PlaintextDocumentCrypto)
     };
+
+    if config.require_app_attest {
+        tracing::info!("App Attest: required (app ID {})", app_attest::APP_ID);
+    } else {
+        tracing::info!("App Attest: not required");
+    }
+
     let store = DocumentStore::new(db.clone(), crypto.clone());
     let audit = AuditStore::new(db.clone(), crypto);
 
