@@ -191,6 +191,30 @@ impl HpkeSuiteId {
             "unknown"
         }
     }
+
+    /// The tag prefix of an encapsulated key sealed under this suite, naming
+    /// `key_id` when given.
+    fn tag_prefix(self, key_id: Option<&DocumentKeyId>) -> String {
+        let mut prefix = format!(
+            "{SUITE_TAG_PREFIX}{:04x}:{:04x}:{:04x}:",
+            self.kem_id, self.kdf_id, self.aead_id
+        );
+        if let Some(key_id) = key_id {
+            prefix.push_str(key_id.as_str());
+            prefix.push(':');
+        }
+        prefix
+    }
+
+    /// Encode an encapsulated key with its tag:
+    /// `hpke:<kem_id>:<kdf_id>:<aead_id>:<base64>`, or with the sealing key
+    /// named, `hpke:<kem_id>:<kdf_id>:<aead_id>:<key_id>:<base64>`
+    /// (codepoints as four-digit lowercase hex).
+    fn encode_encapped_key(self, key_id: Option<&DocumentKeyId>, enc: &[u8]) -> String {
+        let mut encoded = self.tag_prefix(key_id);
+        encoded.push_str(&BASE64.encode(enc));
+        encoded
+    }
 }
 
 impl std::fmt::Display for HpkeSuiteId {
@@ -268,6 +292,39 @@ impl DocumentKeyId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The ID of the P-384 document key whose public key is `spki_der`, a DER
+    /// `SubjectPublicKeyInfo` as AWS KMS returns it.
+    ///
+    /// Lets `generate-document-key` print the ID the server will log for the key
+    /// it just created, so an operator can tell which configuration block a log
+    /// line is about.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `spki_der` is not an uncompressed P-384 public key.
+    pub(crate) fn from_p384_spki_der(spki_der: &[u8]) -> Result<Self> {
+        /// RFC 5480 `SubjectPublicKeyInfo` for `id-ecPublicKey` on `secp384r1`,
+        /// up to and including the BIT STRING's unused-bits octet. The 97-byte
+        /// uncompressed point follows.
+        const P384_SPKI_HEADER: [u8; 23] = [
+            0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06,
+            0x05, 0x2b, 0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00,
+        ];
+
+        let point = spki_der
+            .strip_prefix(&P384_SPKI_HEADER)
+            .filter(|point| point.len() == 97 && point.first() == Some(&0x04))
+            .context(
+                "public key is not a DER SubjectPublicKeyInfo for an uncompressed P-384 key",
+            )?;
+        Ok(Self::derive(point))
+    }
+
+    /// The ID of the key a stored encapsulated key names, if it names one.
+    pub(crate) fn named_in(encapped_key: &str) -> Option<Self> {
+        decode_encapped_key(encapped_key).ok()?.key_id
+    }
 }
 
 impl std::fmt::Display for DocumentKeyId {
@@ -276,42 +333,11 @@ impl std::fmt::Display for DocumentKeyId {
     }
 }
 
-/// The ID of the P-384 document key whose public key is `spki_der`, a DER
-/// `SubjectPublicKeyInfo` as AWS KMS returns it.
-///
-/// Lets `generate-document-key` print the ID the server will log for the key
-/// it just created, so an operator can tell which configuration block a log
-/// line is about.
-///
-/// # Errors
-///
-/// Returns an error if `spki_der` is not an uncompressed P-384 public key.
-pub(crate) fn p384_key_id_from_spki_der(spki_der: &[u8]) -> Result<DocumentKeyId> {
-    /// RFC 5480 `SubjectPublicKeyInfo` for `id-ecPublicKey` on `secp384r1`,
-    /// up to and including the BIT STRING's unused-bits octet. The 97-byte
-    /// uncompressed point follows.
-    const P384_SPKI_HEADER: [u8; 23] = [
-        0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05,
-        0x2b, 0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00,
-    ];
-
-    let point = spki_der
-        .strip_prefix(&P384_SPKI_HEADER)
-        .filter(|point| point.len() == 97 && point.first() == Some(&0x04))
-        .context("public key is not a DER SubjectPublicKeyInfo for an uncompressed P-384 key")?;
-    Ok(DocumentKeyId::derive(point))
-}
-
 /// `LIKE` pattern matching every encapsulated key that names its sealing
 /// key, whichever key that is: four-digit suite codepoints, a 16-digit key
 /// ID, then the key material. Standard base64 holds no `:`, so a value that
 /// names no key cannot match.
 pub(crate) const NAMED_KEY_LIKE_PATTERN: &str = "hpke:____:____:____:________________:%";
-
-/// The ID of the key a stored encapsulated key names, if it names one.
-pub(crate) fn named_key_id(encapped_key: &str) -> Option<DocumentKeyId> {
-    decode_encapped_key(encapped_key).ok()?.key_id
-}
 
 /// One loaded document key, as the store sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -338,30 +364,6 @@ impl DocumentKeys {
     pub(crate) fn all(&self) -> impl Iterator<Item = &KeyTag> {
         std::iter::once(&self.primary).chain(&self.secondary)
     }
-}
-
-/// The tag prefix of an encapsulated key sealed under `suite`, naming
-/// `key_id` when given.
-fn tag_prefix(suite: HpkeSuiteId, key_id: Option<&DocumentKeyId>) -> String {
-    let mut prefix = format!(
-        "{SUITE_TAG_PREFIX}{:04x}:{:04x}:{:04x}:",
-        suite.kem_id, suite.kdf_id, suite.aead_id
-    );
-    if let Some(key_id) = key_id {
-        prefix.push_str(key_id.as_str());
-        prefix.push(':');
-    }
-    prefix
-}
-
-/// Encode an encapsulated key with its tag:
-/// `hpke:<kem_id>:<kdf_id>:<aead_id>:<base64>`, or with the sealing key named,
-/// `hpke:<kem_id>:<kdf_id>:<aead_id>:<key_id>:<base64>` (codepoints as
-/// four-digit lowercase hex).
-fn encode_encapped_key(suite: HpkeSuiteId, key_id: Option<&DocumentKeyId>, enc: &[u8]) -> String {
-    let mut encoded = tag_prefix(suite, key_id);
-    encoded.push_str(&BASE64.encode(enc));
-    encoded
 }
 
 /// A stored encapsulated key, decoded.
@@ -481,7 +483,7 @@ impl LoadedKey {
     fn tag(&self) -> KeyTag {
         KeyTag {
             key_id: self.id.clone(),
-            tag_prefix: tag_prefix(self.suite_id, Some(&self.id)),
+            tag_prefix: self.suite_id.tag_prefix(Some(&self.id)),
         }
     }
 }
@@ -677,7 +679,7 @@ impl DocumentCrypto for HpkeDocumentCrypto {
 
         let key_id = self.names_key.then_some(&self.primary.id);
         Ok(EncryptedDocument {
-            encapped_key: Some(encode_encapped_key(self.primary.suite_id, key_id, &enc.0)),
+            encapped_key: Some(self.primary.suite_id.encode_encapped_key(key_id, &enc.0)),
             data: BASE64.encode(&ciphertext),
         })
     }
@@ -1153,14 +1155,14 @@ mod tests {
             aead_id: 0x0002,
         };
         let bytes = vec![0u8, 1, 2, 255];
-        let encoded = encode_encapped_key(suite, None, &bytes);
+        let encoded = suite.encode_encapped_key(None, &bytes);
         let decoded = decode_encapped_key(&encoded).unwrap();
         assert_eq!(decoded.suite, suite);
         assert_eq!(decoded.key_id, None);
         assert_eq!(decoded.enc, bytes);
 
         let key_id = DocumentKeyId::derive(b"some public key");
-        let encoded = encode_encapped_key(suite, Some(&key_id), &bytes);
+        let encoded = suite.encode_encapped_key(Some(&key_id), &bytes);
         let decoded = decode_encapped_key(&encoded).unwrap();
         assert_eq!(decoded.suite, suite);
         assert_eq!(decoded.key_id, Some(key_id));
@@ -1173,7 +1175,7 @@ mod tests {
         // deployment with one key writes.
         let crypto = make_test_crypto();
         let sealed = crypto.seal(b"user", b"doc-123", b"payload").unwrap();
-        assert_eq!(named_key_id(&sealed.encapped_key.unwrap()), None);
+        assert_eq!(DocumentKeyId::named_in(&sealed.encapped_key.unwrap()), None);
     }
 
     #[test]
@@ -1184,7 +1186,7 @@ mod tests {
         let encapped = sealed.encapped_key.clone().unwrap();
 
         assert_eq!(
-            named_key_id(&encapped).as_ref(),
+            DocumentKeyId::named_in(&encapped).as_ref(),
             Some(rotated.primary_key_id())
         );
         assert!(encapped.starts_with(&rotated.keys().unwrap().primary.tag_prefix));
@@ -1200,7 +1202,7 @@ mod tests {
         crypto.name_key_on_write();
         let sealed = crypto.seal(b"user", b"doc-123", b"payload").unwrap();
         assert_eq!(
-            named_key_id(&sealed.encapped_key.clone().unwrap()).as_ref(),
+            DocumentKeyId::named_in(&sealed.encapped_key.clone().unwrap()).as_ref(),
             Some(crypto.primary_key_id())
         );
         assert_eq!(
@@ -1289,7 +1291,7 @@ mod tests {
         assert!(again.keys().unwrap().secondary.is_empty());
         // One key loaded, so no rotation starts and no key is named.
         let sealed = again.seal(b"user", b"doc-1", b"payload").unwrap();
-        assert_eq!(named_key_id(&sealed.encapped_key.unwrap()), None);
+        assert_eq!(DocumentKeyId::named_in(&sealed.encapped_key.unwrap()), None);
     }
 
     #[test]
@@ -1363,10 +1365,10 @@ mod tests {
                 .unwrap();
 
         assert_eq!(
-            &p384_key_id_from_spki_der(spki.as_ref()).unwrap(),
+            &DocumentKeyId::from_p384_spki_der(spki.as_ref()).unwrap(),
             loaded.primary_key_id()
         );
-        assert!(p384_key_id_from_spki_der(b"not a key").is_err());
+        assert!(DocumentKeyId::from_p384_spki_der(b"not a key").is_err());
     }
 
     const KEY_ID_OF_EMPTY_INPUT: &str = "3d94042f58415151";

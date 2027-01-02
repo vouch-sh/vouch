@@ -21,7 +21,7 @@ use sea_query::{Expr, ExprTrait, Query};
 
 use super::Documents;
 use crate::crypto::document_crypto::{
-    DocumentCrypto, DocumentKeys, EncryptedDocument, NAMED_KEY_LIKE_PATTERN, named_key_id,
+    DocumentCrypto, DocumentKeyId, DocumentKeys, EncryptedDocument, NAMED_KEY_LIKE_PATTERN,
 };
 use crate::db::pool::Pool;
 
@@ -120,7 +120,7 @@ pub(crate) async fn check_document_keys(
     }
 
     if let Some(orphan) = first_encapped_key(pool, Some(true), &loaded_patterns(&keys)).await? {
-        let key_id = named_key_id(&orphan)
+        let key_id = DocumentKeyId::named_in(&orphan)
             .map_or_else(|| "(unreadable tag)".to_string(), |id| id.to_string());
         return Err(DocumentKeyCheckError::Missing { key_id }.into());
     }

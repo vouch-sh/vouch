@@ -29,7 +29,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use clap::Args;
 
 use crate::config;
-use crate::crypto::document_crypto;
+use crate::crypto::document_crypto::DocumentKeyId;
 use crate::infra::s3_config::DocumentKeyAlgorithm;
 
 /// Generate a document encryption key pair via KMS
@@ -99,7 +99,7 @@ pub async fn run(args: GenerateDocumentKeyArgs) -> Result<()> {
     // by the server). `key_id` is how the server's logs refer to this key.
     let key_id = match args.algorithm {
         DocumentKeyAlgorithm::P384 => {
-            document_crypto::p384_key_id_from_spki_der(public_key_der_blob.as_ref())
+            DocumentKeyId::from_p384_spki_der(public_key_der_blob.as_ref())
                 .context("KMS returned an unexpected public key")?
         }
     };

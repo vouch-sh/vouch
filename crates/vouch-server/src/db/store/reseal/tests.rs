@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use super::*;
-use crate::crypto::document_crypto::{HpkeDocumentCrypto, named_key_id};
+use crate::crypto::document_crypto::{DocumentKeyId, HpkeDocumentCrypto};
 use crate::db::documents::scim::ScimTokenDoc;
 use crate::db::pool::Pool;
 use crate::db::store::tests::{test_pool, unregistered_doc};
@@ -190,7 +190,7 @@ async fn staging_a_secondary_key_makes_rows_name_the_primary_key() {
     let old = HpkeDocumentCrypto::generate_for_test();
     let doc = store_with(&pool, &old).insert(&token("t")).await.unwrap();
     assert!(
-        named_key_id(&raw_row(&pool, &doc.id).await.0).is_none(),
+        DocumentKeyId::named_in(&raw_row(&pool, &doc.id).await.0).is_none(),
         "a deployment with one key writes the tag older servers can read"
     );
 
@@ -199,7 +199,7 @@ async fn staging_a_secondary_key_makes_rows_name_the_primary_key() {
     let report = store.reseal_pass(100).await.unwrap().unwrap();
     assert_eq!(report.resealed, 1);
 
-    let named = named_key_id(&raw_row(&pool, &doc.id).await.0);
+    let named = DocumentKeyId::named_in(&raw_row(&pool, &doc.id).await.0);
     assert_eq!(named.as_ref(), Some(old.primary_key_id()));
 }
 
